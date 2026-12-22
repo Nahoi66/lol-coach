@@ -1896,6 +1896,51 @@ def get_live_build_advice(
     }
 
 
+def compute_player_style(analysis: dict) -> dict:
+    """Genera un perfil táctico/psicológico de estilo de jugador basado en métricas reales."""
+    role = analysis.get("main_role", "ADC")
+    k = float(analysis.get("avg_kills", 0.0))
+    d = float(analysis.get("avg_deaths", 0.0))
+    a = float(analysis.get("avg_assists", 0.0))
+    cs = float(analysis.get("avg_cs_min", 0.0))
+    pinks = float(analysis.get("avg_pinks", 0.0))
+
+    aggr = "Alta" if k >= 7.5 else ("Media" if k >= 4.5 else "Baja")
+    surv = "Alta" if d <= 4.2 else ("Media" if d <= 5.8 else "Baja")
+    farm = "Élite" if cs >= 7.5 else ("Bueno" if cs >= 6.5 else ("N/A (Soporte)" if role == "Support" else "Bajo"))
+    vis = "Alta" if pinks >= 2.0 else ("Media" if pinks >= 1.0 else "Baja")
+
+    if k >= 7.5 and d >= 5.5:
+        archetype = "⚔️ Carry Agresivo Sin Freno"
+        note = "Generas muchísimas kills y presión, pero regalas bounties por sobreextender. Si bajas 1.5 muertes por partida subes división rápido."
+    elif k >= 7.0 and cs >= 7.2 and pinks < 1.0:
+        archetype = "🔥 Mecánico pero Desprotegido"
+        note = "Tienes manos y farmeo de elo alto, pero juegas a ciegas sin Pinks: un solo ward de control antes de dragón evita tus muertes evitables."
+    elif cs >= 7.0 and d <= 4.5 and k >= 6.0:
+        archetype = "🎯 Carry Metódico y Consistente"
+        note = "Perfil ideal para escalar: farmeas limpio y mueres poco. Enfócate en convertir tu ventaja en objetivos y torres antes del min 20."
+    elif role == "Support" or a >= 10.0:
+        archetype = "🛡️ Jugador de Equipo / Playmaker"
+        note = "Tu impacto está en abrir peleas y asistir. Controla tus muertes al iniciar y asegura visión profunda 45 s antes de cada objetivo."
+    elif d >= 6.2:
+        archetype = "🎲 Buscador de Peleas (Alto Riesgo)"
+        note = "Fuerzas demasiados intercambios 50/50. Prioriza oleadas seguras y pelea solo cuando tengas ventaja numérica o de enfriamientos."
+    else:
+        archetype = "⚖️ Jugador Equilibrado en Crecimiento"
+        note = "Base estable sin extremos negativos; afina tu pool a 2–3 campeones en forma y sube tu impacto en objetivos."
+
+    return {
+        "archetype": archetype,
+        "traits": [
+            f"Agresividad: {aggr}",
+            f"Supervivencia: {surv}",
+            f"Farmeo: {farm}",
+            f"Visión: {vis}",
+        ],
+        "tactical_note": note,
+    }
+
+
 def generate_profile_diagnosis(analysis: dict) -> dict:
     """
     Genera un diagnóstico honesto + 3 errores + pool sugerido + 3 metas numéricas
@@ -1936,6 +1981,7 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
 
     result = {
         "source": "local",
+        "player_style": compute_player_style(analysis),
         "summary": f"{analysis.get('rank_label')} · {wr}% WR en últimas {analysis.get('games_analyzed')}p ({avg_d} muertes, {avg_cs} CS/m, {avg_pinks} Pinks/p).",
         "errors": errors[:3],
         "pool_plan": pool_line,
@@ -1986,6 +2032,7 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
                 if parsed and parsed.get("summary") and isinstance(parsed.get("errors"), list):
                     result = {
                         "source": "gemini",
+                        "player_style": result["player_style"],
                         "summary": str(parsed["summary"]).strip(),
                         "errors": [str(e).strip() for e in parsed["errors"][:3] if str(e).strip()],
                         "pool_plan": str(parsed.get("pool_plan", pool_line)).strip(),

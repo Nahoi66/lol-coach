@@ -179,6 +179,29 @@ def poll_champ_select() -> dict | None:
     }
 
 
+def fetch_last_eog_result() -> str:
+    """
+    Lee en solo lectura /lol-end-of-game/v1/eog-stats-block al finalizar la partida
+    para obtener Victoria ('V') o Derrota ('D') con 100% precisión.
+    """
+    creds = _find_lockfile_credentials()
+    if not creds:
+        return ""
+    port, password = creds
+    token = base64.b64encode(f"riot:{password}".encode("utf-8")).decode("utf-8")
+    headers = {"Authorization": f"Basic {token}"}
+    eog = _lcu_get(port, headers, "/lol-end-of-game/v1/eog-stats-block", timeout=2.0)
+    if not isinstance(eog, dict):
+        return ""
+    local_player = eog.get("localPlayer") or {}
+    stats = local_player.get("stats") or {}
+    if stats.get("WIN") == 1 or local_player.get("win") is True:
+        return "V"
+    if stats.get("LOSE") == 1 or local_player.get("win") is False:
+        return "D"
+    return ""
+
+
 def get_current_queue_label() -> str | None:
     """
     Lee en solo lectura /lol-gameflow/v1/session para detectar la cola exacta:

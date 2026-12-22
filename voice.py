@@ -72,28 +72,48 @@ class VoiceCoach:
             return True
 
     def evaluate_live_milestones(self, live_data: dict):
-        """Evalúa los 3 hitos exactos configurados por el usuario."""
+        """Evalúa los hitos de partida y alertas de macro basadas en eventos reales (Torre/Dragón)."""
         me = live_data.get("me", {})
         role = me.get("role", "")
         game_sec = float(live_data.get("game_time_sec", 0.0))
         deaths = int(me.get("deaths", 0))
         cs_min = float(me.get("cs_per_min", 0.0))
+        macro = live_data.get("macro_events") or {}
 
-        # 1) Min 14:00 (si juega ADC)
-        if role == "ADC" and game_sec >= 14 * 60:
+        # 1) Rotación inteligente: Torre de Bot destruida (si juega ADC) o Min 14:00
+        if role == "ADC" and macro.get("bot_tower_down") and game_sec >= 480:
             self.trigger_once(
-                "min14_adc",
+                "adc_mid_rotate",
+                "Torre de Bot destruida: rota a Mid ahora, compra un Pink y libera a tu soporte.",
+            )
+        elif role == "ADC" and game_sec >= 14 * 60:
+            self.trigger_once(
+                "adc_mid_rotate",
                 "Minuto 14: rota a Mid, compra un Pink y no farmees sidelane solo.",
             )
 
-        # 2) Al llegar a 4 muertes
+        # 2) Preparación de Dragón (45 seg antes de que salga, solo Grieta)
+        next_drake = macro.get("next_dragon_in_sec")
+        drake_num = int(macro.get("dragon_kills", 0) or 0) + 1
+        if (
+            live_data.get("game_mode") == "CLASSIC"
+            and next_drake is not None
+            and 25.0 <= float(next_drake) <= 50.0
+            and game_sec >= 240.0
+        ):
+            self.trigger_once(
+                f"dragon_prep:{drake_num}",
+                "Dragón en 45 segundos: vuelve a base ahora para llegar con ítems y visión.",
+            )
+
+        # 3) Al llegar a 4 muertes
         if deaths >= 4:
             self.trigger_once(
                 "deaths_4",
                 "Cuatro muertes: juega detrás de tu frontline.",
             )
 
-        # 3) Min 15:00 si CS/min < 6.8 (como ADC)
+        # 4) Min 15:00 si CS/min < 6.8 (como ADC)
         if role == "ADC" and game_sec >= 15 * 60 and cs_min < 6.8:
             self.trigger_once(
                 "min15_low_cs",

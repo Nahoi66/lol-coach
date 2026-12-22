@@ -30,15 +30,42 @@ def poll_live_game() -> dict | None:
     game_time = float(game_data.get("gameTime", 0.0))
     game_mode = str(game_data.get("gameMode", "CLASSIC")).upper()
 
-    # Detectar resultado oficial si Riot ya emitió el evento GameEnd
+    # Detectar resultado oficial y eventos de macro (Torre de Bot, Dragones) desde events.Events
     game_result = ""
+    bot_tower_down = False
+    dragon_kills = 0
+    last_dragon_time = None
     for ev in (data.get("events", {}) or {}).get("Events", []) or []:
-        if ev.get("EventName") == "GameEnd":
+        ename = ev.get("EventName", "")
+        etime = float(ev.get("EventTime", 0.0) or 0.0)
+        if ename == "GameEnd":
             res_str = str(ev.get("Result", "")).strip().lower()
             if res_str == "win":
                 game_result = "V"
             elif res_str == "lose":
                 game_result = "D"
+        elif ename == "TurretKilled":
+            tname = str(ev.get("TurretKilled", "") or "")
+            # R_03 corresponde a la torre exterior de Bot en Grieta del Invocador
+            if "R_03" in tname:
+                bot_tower_down = True
+        elif ename == "DragonKill":
+            dragon_kills += 1
+            last_dragon_time = etime
+
+    # Calcular segundos hasta el próximo Dragón (solo Grieta 5v5)
+    next_dragon_in_sec = None
+    if game_mode == "CLASSIC":
+        if dragon_kills == 0:
+            next_dragon_time = 300.0  # Primer dragón 5:00
+        elif dragon_kills < 4 and last_dragon_time is not None:
+            next_dragon_time = last_dragon_time + 300.0
+        elif last_dragon_time is not None:
+            next_dragon_time = last_dragon_time + 360.0  # Dragón Ancestral 6:00
+        else:
+            next_dragon_time = None
+        if next_dragon_time is not None and next_dragon_time >= game_time:
+            next_dragon_in_sec = round(next_dragon_time - game_time, 1)
     is_ranked_eligible = (game_mode == "CLASSIC") and (len(all_players) == 10)
     if game_mode == "ARAM":
         mode_label = "Modo Prueba/ARAM"
@@ -146,6 +173,11 @@ def poll_live_game() -> dict | None:
         "game_result": game_result,
         "is_ranked_eligible": is_ranked_eligible,
         "mode_label": mode_label,
+        "macro_events": {
+            "bot_tower_down": bot_tower_down,
+            "dragon_kills": dragon_kills,
+            "next_dragon_in_sec": next_dragon_in_sec,
+        },
         "game_time_sec": round(game_time, 1),
         "game_time_str": f"{int(game_time // 60):02d}:{int(game_time % 60):02d}",
         "me": {

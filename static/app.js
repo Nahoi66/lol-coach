@@ -609,6 +609,16 @@ function renderProfileAnalysis(a) {
     <div class="muted" style="margin-top:3px;">${a.ranked_record} · ${a.queue_analyzed} (${a.games_analyzed}p: ${a.recent_wr}% WR) · Prom: ${a.avg_kills}/${a.avg_deaths}/${a.avg_assists} · ${a.avg_cs_min} CS/m · ${a.avg_pinks} Pinks/p</div>
     <div style="margin-top:6px;font-size:0.88rem;">${d.summary}</div>
   `;
+  const styleBox = document.getElementById('pa-style-box');
+  if (styleBox && d.player_style) {
+    styleBox.classList.remove('hidden');
+    document.getElementById('pa-style-archetype').textContent = d.player_style.archetype || '';
+    document.getElementById('pa-style-traits').innerHTML = (d.player_style.traits || [])
+      .map(t => `<span class="badge">${t}</span>`).join('');
+    document.getElementById('pa-style-note').textContent = d.player_style.tactical_note || '';
+  } else if (styleBox) {
+    styleBox.classList.add('hidden');
+  }
   setList('pa-errors', d.errors || []);
   document.getElementById('pa-pool-plan').textContent = d.pool_plan || '';
   setList('pa-goals', d.goals || []);

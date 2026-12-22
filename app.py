@@ -47,7 +47,12 @@ from history import (
     rebuild_coach_memory,
     save_game_snapshot,
 )
-from lcu_client import fetch_lcu_profile_analysis, get_current_queue_label, poll_champ_select
+from lcu_client import (
+    fetch_last_eog_result,
+    fetch_lcu_profile_analysis,
+    get_current_queue_label,
+    poll_champ_select,
+)
 from live_client import poll_live_game
 from opgg_fallback import fetch_opgg_profile_analysis
 from voice import VoiceCoach
@@ -388,12 +393,16 @@ def _background_poller():
             time.sleep(1.0 if waiting_gemini else LIVE_POLL_SECONDS)
             continue
 
-        # Si acabamos de salir de una partida activa, guardar en su pestaña de Cola exacta (jamás Práctica ni remakes <3m)
+        # Si acabamos de salir de una partida activa, leer EOG de LCU para V/D exacto y guardar en su Cola
         if _active_game_snapshot is not None:
             _missed_live_polls += 1
             if _missed_live_polls >= 2:
                 q_lbl = str(_active_game_snapshot.get("queue_label", "Normal"))
                 if q_lbl != "Práctica" and float(_active_game_snapshot.get("game_time_sec", 0.0)) >= 180.0:
+                    if not _active_game_snapshot.get("game_result"):
+                        eog_res = fetch_last_eog_result()
+                        if eog_res:
+                            _active_game_snapshot["game_result"] = eog_res
                     saved = save_game_snapshot(_active_game_snapshot, queue_label=q_lbl)
                     with state_lock:
                         app_state["last_saved_game"] = saved
