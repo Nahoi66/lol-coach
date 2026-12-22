@@ -409,6 +409,25 @@ def count_completed_items(item_ids: list[str] | set[str], map_id: str = "11") ->
     return count
 
 
+def get_owned_completed_item_ids(item_ids: list[str] | set[str], map_id: str = "11") -> list[str]:
+    """Devuelve los itemIDs de ítems legendarios completos (>= 2100g, sin botas) que ya compró el jugador."""
+    if not _loaded:
+        load_ddragon_items()
+    m = map_id if map_id in ("11", "12") else "11"
+    meta_map = _map_item_meta[m]
+    owned = []
+    for raw_id in (item_ids or []):
+        iid = str(raw_id).strip()
+        info = meta_map.get(iid)
+        if not info:
+            continue
+        if "Boots" in info.get("tags", []):
+            continue
+        if info.get("total_gold", 0) >= 2100 and iid not in owned:
+            owned.append(iid)
+    return owned
+
+
 def get_owned_tier2_boot_id(item_ids: list[str] | set[str], map_id: str = "11") -> str | None:
     """Devuelve el itemID si el jugador ya compró unas Botas Tier 2."""
     if not _loaded:

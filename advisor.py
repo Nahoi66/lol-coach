@@ -3,9 +3,11 @@ import threading
 import requests
 import config
 from config import GEMINI_MODEL, get_base_pool
+from champion_builds import EXPERT_CHAMPION_PROFILES, get_expert_profile
 from history import get_champ_memory_status, get_coach_memory, get_recent_5_profile
 from item_data import (
     get_ddragon_version,
+    get_owned_completed_item_ids,
     get_owned_tier2_boot_id,
     get_valid_items_for_archetype,
     map_id_for_mode,
@@ -1473,6 +1475,52 @@ def get_live_build_advice(
             "Malla de Espinas / Randuin castigan a quienes te golpean mientras aplicas tu pasiva.",
         ]
 
+    elif get_expert_profile(champ):
+        prof = get_expert_profile(champ)
+        build_style = prof["style"]
+        forbidden_ids = set(prof.get("forbidden", set()))
+        boots = prof["boots"]
+        core_1, core_2 = prof["core"][0], prof["core"][1]
+        item_3, item_4, item_5 = prof["item3"], prof["item4"], prof["item5"]
+        kit_reasons = list(prof.get("reasons", []))
+
+        # Adaptación en vivo de slots situacionales (3/4/5) según amenazas reales de la partida
+        if archetype == "Tirador AD":
+            if need_antiheal:
+                item_3 = "Mortal Reminder (Anti-curación + Pen)"
+                if item_4 in ("Mortal Reminder", "Lord Dominik's Regards"):
+                    item_4 = prof["item3"] if prof["item3"] != "Mortal Reminder" else "Bloodthirster"
+            elif need_pen and "Lord Dominik" not in (item_3, item_4):
+                item_4 = "Lord Dominik's Regards (Pen Armadura)"
+            if heavy_cc:
+                item_5 = "Mercurial Scimitar (QSS contra CC)"
+            elif fed_ap:
+                item_5 = "Maw of Malmortius (Anti-AP)"
+            elif fed_ad:
+                item_5 = "Immortal Shieldbow" if map_id_for_mode(game_mode) == "12" else "Guardian Angel (Anti-AD)"
+        elif archetype == "Mago AP":
+            if need_antiheal and "Morellonomicon" not in (core_1, core_2, item_3):
+                item_4 = "Morellonomicon (Anti-curación)"
+            if fed_ap and item_5 != "Banshee's Veil":
+                item_5 = "Banshee's Veil (Anti-AP)"
+            elif fed_ad and "Zhonya" not in (core_1, core_2, item_3):
+                item_3 = "Zhonya's Hourglass (Anti-AD)"
+        elif archetype in ("Luchador AD", "Asesino AD"):
+            if need_antiheal:
+                item_4 = "Chempunk Chainsword (Anti-curación)"
+            if fed_ap:
+                item_5 = "Maw of Malmortius (Anti-AP)"
+        elif archetype == "Tanque":
+            if need_antiheal and "Thornmail" not in (core_1, core_2):
+                item_3 = "Thornmail (Anti-curación)"
+            if fed_ap:
+                item_4 = "Kaenic Rookern (Anti-AP)"
+        elif archetype == "Soporte":
+            if need_antiheal:
+                item_4 = "Morellonomicon (Anti-curación)"
+            if heavy_cc:
+                item_5 = "Mikael's Blessing (Contra CC)"
+
     else:
         # 6 plantillas de respaldo separadas por arquetipo real (Data Dragon es_MX)
         if archetype == "Tirador AD":
@@ -1531,11 +1579,12 @@ def get_live_build_advice(
             item_4 = "Morellonomicón (Anti-curación)" if need_antiheal else "Báculo del Vacío"
             item_5 = "Velo de la Banshee" if fed_ap else "Reloj de Arena de Zhonya"
 
-    # Resolver siempre los 6 slots con cero duplicados, botas Tier 2, Core congelado y 5º slot defensivo
+    # Resolver siempre los 6 slots con cero duplicados, botas Tier 2, Core congelado y respeto a ítems ya comprados
     map_id = map_id_for_mode(game_mode)
     patch_ver = get_ddragon_version()
     force_mortal_reminder = (len(threats["healers"]) >= 2) and (archetype == "Tirador AD")
     owned_t2_boot_id = get_owned_tier2_boot_id(my_item_ids or [], map_id=map_id)
+    owned_completed_ids = get_owned_completed_item_ids(my_item_ids or [], map_id=map_id)
 
     def _resolve_6_slots(
         raw_list: list[str],
@@ -1544,37 +1593,49 @@ def get_live_build_advice(
     ) -> list[dict]:
         used_ids: set[str] = set()
         out: list[dict] = []
-        for idx, raw_val in enumerate(raw_list):
-            # Si el Core (Botas, 1º Núcleo, 2º Núcleo) ya está congelado, respetarlo siempre
-            if freeze_core and idx < 3 and idx < len(freeze_core) and freeze_core[idx]:
-                frozen_item = dict(freeze_core[idx])
-                if idx == 0 and owned_t2_boot_id and str(frozen_item.get("id")) != owned_t2_boot_id:
-                    frozen_item = resolve_item(
-                        owned_t2_boot_id, map_id=map_id, archetype=archetype, is_boots=True
-                    )
-                if frozen_item.get("id"):
-                    used_ids.add(str(frozen_item["id"]))
-                out.append(frozen_item)
-                continue
+        owned_queue = list(owned_completed_ids)
 
-            if idx == 0 and owned_t2_boot_id:
-                obj = resolve_item(owned_t2_boot_id, map_id=map_id, archetype=archetype, is_boots=True)
+        for idx, raw_val in enumerate(raw_list):
+            if idx == 0:
+                if owned_t2_boot_id:
+                    obj = resolve_item(owned_t2_boot_id, map_id=map_id, archetype=archetype, is_boots=True)
+                elif freeze_core and len(freeze_core) > 0 and freeze_core[0]:
+                    obj = dict(freeze_core[0])
+                else:
+                    obj = resolve_item(raw_val, map_id=map_id, archetype=archetype, is_boots=True)
                 if obj.get("id"):
                     used_ids.add(str(obj["id"]))
                 out.append(obj)
                 continue
 
+            # Si el jugador ya compró un ítem completo para este slot (1..5), mostrar lo que realmente compró
+            if owned_queue:
+                owned_iid = owned_queue.pop(0)
+                if owned_iid not in used_ids:
+                    obj = resolve_item(owned_iid, map_id=map_id, archetype=archetype)
+                    if obj.get("id"):
+                        used_ids.add(str(obj["id"]))
+                    out.append(obj)
+                    continue
+
+            if freeze_core and idx < 3 and idx < len(freeze_core) and freeze_core[idx]:
+                frozen_item = dict(freeze_core[idx])
+                fid = str(frozen_item.get("id") or "")
+                if fid and fid not in used_ids:
+                    used_ids.add(fid)
+                    out.append(frozen_item)
+                    continue
+
             fb_val = fb_list[idx] if (fb_list and idx < len(fb_list)) else None
             cand_raw = raw_val
             if force_mortal_reminder and ("lord dominik" in str(cand_raw).lower() or str(cand_raw).strip() == "3036"):
                 cand_raw = "Mortal Reminder (Anti-curación + Pen)"
-            # Bloquear ítems prohibidos por sinergia mecánica (anti-troll) + duplicados
             obj = resolve_item(
                 cand_raw,
                 fallback_value=fb_val,
                 map_id=map_id,
                 archetype=archetype,
-                is_boots=(idx == 0),
+                is_boots=False,
                 is_defensive=(idx == 5),
                 exclude_ids=used_ids | forbidden_ids,
             )
@@ -1623,9 +1684,12 @@ def get_live_build_advice(
     gemini_note = None
     build_source = "local"
     mode_upper = (game_mode or "CLASSIC").upper()
+    has_expert_local = (
+        champ in ("Ashe", "Varus", "Vex", "Neeko", "Braum", "Ezreal", "Kog'Maw", "Vayne", "Kai'Sa", "Graves")
+        or champ in EXPERT_CHAMPION_PROFILES
+    )
     use_gemini_full_build = bool(config.GEMINI_API_KEY) and (
-        champ not in ("Ashe", "Varus", "Vex", "Neeko", "Braum", "Ezreal", "Kog'Maw", "Vayne", "Kai'Sa", "Graves")
-        or mode_upper != "CLASSIC"
+        (not has_expert_local) or mode_upper != "CLASSIC"
     )
 
     if config.GEMINI_API_KEY and champ and enemies_data:

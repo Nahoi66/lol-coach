@@ -62,13 +62,15 @@ TANK_CHAMPS = {
 
 AP_THREAT_CHAMPS = {
     "Ahri", "Akali", "Amumu", "Anivia", "Annie", "Aurelion Sol", "Aurora", "Azir",
-    "Brand", "Cassiopeia", "Cho'Gath", "Diana", "Ekko", "Elise", "Evelynn",
+    "Bard", "Brand", "Cassiopeia", "Cho'Gath", "Diana", "Ekko", "Elise", "Evelynn",
     "Fiddlesticks", "Fizz", "Galio", "Gragas", "Gwen", "Heimerdinger", "Hwei",
-    "Karthus", "Kassadin", "Katarina", "Kennen", "LeBlanc", "Lillia", "Lissandra",
-    "Lux", "Malphite", "Malzahar", "Maokai", "Mel", "Mordekaiser", "Morgana",
-    "Neeko", "Nidalee", "Nunu & Willump", "Orianna", "Rumble", "Ryze", "Singed",
-    "Swain", "Sylas", "Syndra", "Taliyah", "Teemo", "Twisted Fate", "Veigar",
-    "Vel'Koz", "Vex", "Viktor", "Vladimir", "Xerath", "Zac", "Ziggs", "Zoe", "Zyra",
+    "Ivern", "Janna", "Karma", "Karthus", "Kassadin", "Katarina", "Kennen",
+    "LeBlanc", "Lillia", "Lissandra", "Lulu", "Lux", "Malphite", "Malzahar",
+    "Maokai", "Mel", "Milio", "Mordekaiser", "Morgana", "Nami", "Neeko", "Nidalee",
+    "Nunu & Willump", "Orianna", "Renata Glasc", "Rumble", "Ryze", "Seraphine",
+    "Singed", "Sona", "Soraka", "Swain", "Sylas", "Syndra", "Taliyah", "Taric",
+    "Teemo", "Twisted Fate", "Veigar", "Vel'Koz", "Vex", "Viktor", "Vladimir",
+    "Xerath", "Yuumi", "Zac", "Ziggs", "Zoe", "Zyra",
 }
 
 AD_ASSASSIN_DIVE_CHAMPS = {
