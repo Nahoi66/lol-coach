@@ -49,6 +49,7 @@ from history import (
 )
 from lcu_client import fetch_lcu_profile_analysis, get_current_queue_label, poll_champ_select
 from live_client import poll_live_game
+from opgg_fallback import fetch_opgg_profile_analysis
 from voice import VoiceCoach
 
 app = Flask(__name__)
@@ -600,15 +601,28 @@ def api_analyze_profile():
         saved = get_saved_profile_analysis()
         return jsonify({"ok": bool(saved), "analysis": saved})
 
+    # Capa 1: intentar leer historial directo del cliente de LoL (LCU + puuid)
     analysis = fetch_lcu_profile_analysis()
-    if not analysis.get("ok"):
-        return jsonify(analysis), 400
 
-    # Si el jugador aún tiene el Riot ID placeholder, auto-completarlo desde el cliente de LoL
-    detected_id = str(analysis.get("riot_id", "")).strip()
-    if detected_id and "#" in detected_id and config.ACCOUNT_NAME in ("", "TuNombre#LAS"):
-        config.ACCOUNT_NAME = detected_id
-        update_env_values({"ACCOUNT_NAME": detected_id})
+    # Si LCU detectó el Riot ID real del jugador conectado, actualizarlo si era placeholder
+    if analysis.get("ok"):
+        detected_id = str(analysis.get("riot_id", "")).strip()
+        if detected_id and "#" in detected_id and config.ACCOUNT_NAME in ("", "TuNombre#LAS"):
+            config.ACCOUNT_NAME = detected_id
+            update_env_values({"ACCOUNT_NAME": detected_id})
+
+    # Capa 2: Respaldo automático en OP.GG si LoL está cerrado o si el cliente borró el historial (< 5 partidas)
+    if (not analysis.get("ok")) or int(analysis.get("games_analyzed", 0) or 0) < 5:
+        target_id = (
+            str(analysis.get("riot_id", "")).strip()
+            if analysis.get("riot_id") and "#" in str(analysis.get("riot_id"))
+            else config.ACCOUNT_NAME
+        )
+        opgg_analysis = fetch_opgg_profile_analysis(target_id, config.ACCOUNT_REGION)
+        if opgg_analysis.get("ok"):
+            analysis = opgg_analysis
+        elif not analysis.get("ok"):
+            return jsonify(opgg_analysis), 400
 
     diagnosis = generate_profile_diagnosis(analysis)
     full = merge_lcu_analysis_into_memory(analysis, diagnosis)

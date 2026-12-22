@@ -260,6 +260,7 @@ def fetch_lcu_profile_analysis() -> dict:
     summ = _lcu_get(port, headers, "/lol-summoner/v1/current-summoner") or {}
     game_name = str(summ.get("gameName") or summ.get("displayName") or "").strip()
     tag_line = str(summ.get("tagLine") or "").strip()
+    puuid = str(summ.get("puuid") or "").strip()
     riot_id = f"{game_name}#{tag_line}" if (game_name and tag_line) else (game_name or "Jugador")
 
     ranked = _lcu_get(port, headers, "/lol-ranked/v1/current-ranked-stats") or {}
@@ -286,6 +287,16 @@ def fetch_lcu_profile_analysis() -> dict:
             raw_games = games_obj.get("games", []) or []
         elif isinstance(games_obj, list):
             raw_games = games_obj
+
+    # Respaldo LCU por puuid directo si current-summoner/matches devolvió vacío
+    if not raw_games and puuid:
+        mh2 = _lcu_get(port, headers, f"/lol-match-history/v1/products/lol/{puuid}/matches?begIndex=0&endIndex=20", timeout=6.0) or {}
+        if isinstance(mh2, dict):
+            g2 = mh2.get("games", {})
+            if isinstance(g2, dict):
+                raw_games = g2.get("games", []) or []
+            elif isinstance(g2, list):
+                raw_games = g2
 
     # Priorizar Solo/Dúo (420); si hay menos de 5, incluir Grieta (Flex/Normal: 440, 400, 430, 490)
     solo_games = [g for g in raw_games if int(g.get("queueId", 0) or 0) == 420 and int(g.get("gameDuration", 0) or 0) >= 300]

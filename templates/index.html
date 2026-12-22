@@ -280,10 +280,10 @@
   <div id="modal-profile-analysis" class="modal-backdrop hidden" onclick="closeModalBackdrop(event, 'modal-profile-analysis')">
     <div class="modal-card" style="max-width: 680px; max-height: 88vh; overflow-y: auto;">
       <div class="card-header">
-        <h2>🔍 Diagnóstico de Perfil (Cliente LoL)</h2>
+        <h2>🔍 Diagnóstico de Perfil (LoL + Respaldo OP.GG)</h2>
         <button class="btn-chip" onclick="closeModal('modal-profile-analysis')">✕</button>
       </div>
-      <div id="pa-status" class="muted">Haz clic en "Analizar ahora" con tu cliente de LoL abierto para leer tus últimas 20 partidas y entrenar la Memoria del Coach.</div>
+      <div id="pa-status" class="muted">Lee tus partidas desde el cliente de LoL y, si el historial fue borrado o LoL está cerrado, rescata automáticamente tu perfil desde OP.GG.</div>
       <div id="pa-content" class="hidden mt-12">
         <div id="pa-header-summary" class="summoner-box"></div>
         <div class="plan-box">
@@ -307,7 +307,7 @@
       </div>
       <div class="modal-actions mt-12">
         <button class="btn btn-ghost" onclick="closeModal('modal-profile-analysis')">Cerrar</button>
-        <button id="btn-run-analysis" class="btn btn-primary" onclick="runProfileAnalysis()">🔄 Analizar ahora desde LoL</button>
+        <button id="btn-run-analysis" class="btn btn-primary" onclick="runProfileAnalysis()">🔄 Analizar perfil ahora</button>
       </div>
     </div>
   </div>
