@@ -1765,3 +1765,104 @@ def get_live_build_advice(
         "gemini_tip": gemini_note["tip"] if gemini_note else None,
         "gemini_enabled": bool(config.GEMINI_API_KEY),
     }
+
+
+def generate_profile_diagnosis(analysis: dict) -> dict:
+    """
+    Genera un diagnóstico honesto + 3 errores + pool sugerido + 3 metas numéricas
+    usando SOLO los datos reales leídos de LCU (con Gemini si hay API key, o motor local).
+    """
+    role = analysis.get("main_role", "ADC")
+    avg_d = float(analysis.get("avg_deaths", 0.0))
+    avg_cs = float(analysis.get("avg_cs_min", 0.0))
+    avg_pinks = float(analysis.get("avg_pinks", 0.0))
+    wr = float(analysis.get("recent_wr", 0.0))
+    hot = analysis.get("hot_champs", [])
+    cold = analysis.get("cold_champs", [])
+    champs = analysis.get("champions", [])
+
+    # Diagnóstico local de respaldo 100% basado en los números reales
+    errors = []
+    if avg_d > 5.0:
+        errors.append(f"Demasiadas muertes promedio ({avg_d}/p): te saca del mapa antes de objetivos clave.")
+    if role in ("ADC", "Mid", "Top") and avg_cs < 6.8:
+        errors.append(f"Farmeo mejorable ({avg_cs} CS/m): pierdes oro seguro en mid-game.")
+    if avg_pinks < 1.0:
+        errors.append(f"Poca inversión en visión ({avg_pinks} Pinks/p): compra al menos 1–2 Centinelas de Control.")
+    if cold:
+        errors.append(f"Fuga de LP en picks fríos ({', '.join(cold[:3])}): baja tu winrate general.")
+    if not errors:
+        errors.append(f"Base sólida ({wr}% WR reciente): enfócate en consistencia y cerrar partidas con ventaja.")
+
+    top_picks = hot[:3] if hot else [c["champ"] for c in champs[:3]]
+    pool_line = (
+        f"Rol {role} · Deja fijos: {', '.join(top_picks)}."
+        + (f" Evita en ranked: {', '.join(cold[:3])}." if cold else "")
+    )
+    goals = [
+        f"Muertes ≤ {round(max(3.5, min(4.8, avg_d - 1.0)), 1)} por partida",
+        f"Farmeo ≥ {round(max(6.8, avg_cs + 0.5), 1)} CS/m" if role in ("ADC", "Mid", "Top") else "Pinks ≥ 3 por partida y presencia en objetivos",
+        f"Al menos {'2' if role == 'Support' else '1'} Pink comprado en cada partida",
+    ]
+
+    result = {
+        "source": "local",
+        "summary": f"{analysis.get('rank_label')} · {wr}% WR en últimas {analysis.get('games_analyzed')}p ({avg_d} muertes, {avg_cs} CS/m, {avg_pinks} Pinks/p).",
+        "errors": errors[:3],
+        "pool_plan": pool_line,
+        "goals": goals,
+    }
+
+    if config.GEMINI_API_KEY:
+        try:
+            champs_txt = ", ".join(
+                f"{c['champ']}({c['wins']}V-{c['losses']}D, {c['wr_pct']}%, {c['avg_deaths']}D, {c['avg_cs']}CS/m)"
+                for c in champs[:6]
+            )
+            prompt = (
+                f'Eres coach de LoL en español Latinoamérica (LAS). Devuelve SOLO JSON con claves exactas: '
+                f'"summary" (1 frase directa), "errors" (lista de 3 errores estadísticos cortos), '
+                f'"pool_plan" (1 frase con qué 2-3 campeones fijar y cuáles dejar), "goals" (lista de 3 metas numéricas). '
+                f"Usa ÚNICAMENTE estos datos reales (prohibido inventar datos): "
+                f"Jugador: {analysis.get('riot_id')}. Rango: {analysis.get('rank_label')}. Record Solo/Duo: {analysis.get('ranked_record')}. "
+                f"Cola analizada: {analysis.get('queue_analyzed')} ({analysis.get('games_analyzed')}p, {wr}% WR). "
+                f"Rol principal: {role}. Promedios: {analysis.get('avg_kills')}/{avg_d}/{analysis.get('avg_assists')}, "
+                f"{avg_cs} CS/m, {avg_pinks} Pinks/p. Campeones: {champs_txt}."
+            )
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{GEMINI_MODEL}:generateContent?key={config.GEMINI_API_KEY}"
+            )
+            resp = requests.post(
+                url,
+                json={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {
+                        "temperature": 0.25,
+                        "maxOutputTokens": 450,
+                        "responseMimeType": "application/json",
+                    },
+                },
+                timeout=12,
+            )
+            if resp.status_code == 200:
+                raw = (
+                    resp.json()
+                    .get("candidates", [{}])[0]
+                    .get("content", {})
+                    .get("parts", [{}])[0]
+                    .get("text", "")
+                )
+                parsed = _extract_json_object(raw)
+                if parsed and parsed.get("summary") and isinstance(parsed.get("errors"), list):
+                    result = {
+                        "source": "gemini",
+                        "summary": str(parsed["summary"]).strip(),
+                        "errors": [str(e).strip() for e in parsed["errors"][:3] if str(e).strip()],
+                        "pool_plan": str(parsed.get("pool_plan", pool_line)).strip(),
+                        "goals": [str(g).strip() for g in parsed.get("goals", goals)[:3] if str(g).strip()],
+                    }
+        except Exception:
+            pass
+
+    return result

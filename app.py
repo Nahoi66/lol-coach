@@ -9,6 +9,7 @@ from flask import Flask, Response, jsonify, render_template, request
 
 from advisor import (
     champ_covers_team_need,
+    generate_profile_diagnosis,
     get_ban_recommendation,
     get_champ_select_advice,
     get_draft_counterpick,
@@ -39,11 +40,13 @@ from history import (
     get_block_summary,
     get_champ_memory_status,
     get_coach_memory,
+    get_saved_profile_analysis,
+    merge_lcu_analysis_into_memory,
     read_history,
     rebuild_coach_memory,
     save_game_snapshot,
 )
-from lcu_client import poll_champ_select
+from lcu_client import fetch_lcu_profile_analysis, poll_champ_select
 from live_client import poll_live_game
 from voice import VoiceCoach
 
@@ -571,6 +574,27 @@ def api_settings():
             "opgg_url": opgg_url,
         }
     )
+
+
+@app.route("/api/analyze-profile", methods=["GET", "POST"])
+def api_analyze_profile():
+    if request.method == "GET":
+        saved = get_saved_profile_analysis()
+        return jsonify({"ok": bool(saved), "analysis": saved})
+
+    analysis = fetch_lcu_profile_analysis()
+    if not analysis.get("ok"):
+        return jsonify(analysis), 400
+
+    # Si el jugador aún tiene el Riot ID placeholder, auto-completarlo desde el cliente de LoL
+    detected_id = str(analysis.get("riot_id", "")).strip()
+    if detected_id and "#" in detected_id and config.ACCOUNT_NAME in ("", "TuNombre#LAS"):
+        config.ACCOUNT_NAME = detected_id
+        update_env_values({"ACCOUNT_NAME": detected_id})
+
+    diagnosis = generate_profile_diagnosis(analysis)
+    full = merge_lcu_analysis_into_memory(analysis, diagnosis)
+    return jsonify({"ok": True, "analysis": full})
 
 
 @app.route("/api/feedback", methods=["POST"])

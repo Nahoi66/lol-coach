@@ -29,6 +29,7 @@
         <option value="es-MX-DaliaNeural">Dalia (México)</option>
       </select>
       <button id="btn-test-voice" class="btn btn-secondary" onclick="testVoice()">🎙️ Probar voz</button>
+      <button class="btn btn-primary" onclick="openProfileAnalysisModal()" title="Analiza tus últimas 20 partidas directo desde el cliente de LoL">🔍 Analizar perfil</button>
       <button class="btn btn-secondary" onclick="openFeedbackModal()" title="Enviar comentario o bug con captura de la partida">💬 Feedback</button>
       <button class="btn btn-ghost" onclick="openSettingsModal()" title="Cambiar cuenta local, GitHub o Webhook Discord">⚙️ Perfil</button>
       <a id="link-porofessor" class="btn btn-primary" href="{{ porofessor_url }}" target="_blank" rel="noopener">Porofessor Live ↗</a>
@@ -265,6 +266,42 @@
       </div>
     </section>
   </main>
+
+  <!-- Modal: Diagnóstico de Perfil (LCU) -->
+  <div id="modal-profile-analysis" class="modal-backdrop hidden" onclick="closeModalBackdrop(event, 'modal-profile-analysis')">
+    <div class="modal-card" style="max-width: 680px; max-height: 88vh; overflow-y: auto;">
+      <div class="card-header">
+        <h2>🔍 Diagnóstico de Perfil (Cliente LoL)</h2>
+        <button class="btn-chip" onclick="closeModal('modal-profile-analysis')">✕</button>
+      </div>
+      <div id="pa-status" class="muted">Haz clic en "Analizar ahora" con tu cliente de LoL abierto para leer tus últimas 20 partidas y entrenar la Memoria del Coach.</div>
+      <div id="pa-content" class="hidden mt-12">
+        <div id="pa-header-summary" class="summoner-box"></div>
+        <div class="plan-box">
+          <div class="label">Top 3 errores estadísticos</div>
+          <ul id="pa-errors" class="clean-list"></ul>
+        </div>
+        <div class="plan-box">
+          <div class="label">Plan de Champion Pool</div>
+          <div id="pa-pool-plan" style="margin-top:4px;font-size:0.88rem;"></div>
+        </div>
+        <div class="plan-box">
+          <div class="label">3 Metas numéricas para tus próximas 20 partidas</div>
+          <ul id="pa-goals" class="clean-list"></ul>
+        </div>
+        <div class="table-wrap mt-12">
+          <table>
+            <thead><tr><th>Campeón</th><th>Partidas</th><th>WR%</th><th>KDA</th><th>Muertes/p</th><th>CS/m</th></tr></thead>
+            <tbody id="pa-champs-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-actions mt-12">
+        <button class="btn btn-ghost" onclick="closeModal('modal-profile-analysis')">Cerrar</button>
+        <button id="btn-run-analysis" class="btn btn-primary" onclick="runProfileAnalysis()">🔄 Analizar ahora desde LoL</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal: Enviar Feedback / Bug -->
   <div id="modal-feedback" class="modal-backdrop hidden" onclick="closeModalBackdrop(event, 'modal-feedback')">

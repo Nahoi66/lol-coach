@@ -7,6 +7,7 @@ from champion_data import normalize_champ_name
 
 CSV_HEADERS = ["Fecha", "Champ", "Rol", "K", "D", "A", "CS_min", "KP", "Duracion_min", "Resultado"]
 COACH_MEMORY_PATH = BASE_DIR / "coach_memory.json"
+PROFILE_ANALYSIS_PATH = BASE_DIR / "cache" / "profile_analysis.json"
 
 # 3 niveles adaptativos de metas (sube automáticamente al cumplir 2 bloques seguidos = 6 partidas)
 ADAPTIVE_LEVELS = [
@@ -280,6 +281,76 @@ def rebuild_coach_memory(rows: list[dict] | None = None, write_disk: bool = True
             pass
 
     return memory
+
+
+def get_saved_profile_analysis() -> dict | None:
+    if not PROFILE_ANALYSIS_PATH.exists():
+        return None
+    try:
+        data = json.loads(PROFILE_ANALYSIS_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) and data.get("ok") else None
+    except Exception:
+        return None
+
+
+def merge_lcu_analysis_into_memory(analysis: dict, diagnosis: dict) -> dict:
+    """
+    Guarda el diagnóstico del perfil en cache/profile_analysis.json y alimenta
+    coach_memory.json con los campeones reales en forma / fríos del jugador.
+    """
+    full_payload = {
+        **analysis,
+        "diagnosis": diagnosis,
+        "analyzed_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+    }
+    try:
+        PROFILE_ANALYSIS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        PROFILE_ANALYSIS_PATH.write_text(
+            json.dumps(full_payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except Exception:
+        pass
+
+    mem = rebuild_coach_memory(write_disk=False)
+    hot_set = list(mem.get("hot_pool", []))
+    cold_set = list(mem.get("cold_picks", []))
+
+    for c in analysis.get("cold_champs", []):
+        nc = normalize_champ_name(c)
+        if nc and nc not in cold_set:
+            cold_set.append(nc)
+        if nc in hot_set:
+            hot_set.remove(nc)
+
+    for c in analysis.get("hot_champs", []):
+        nc = normalize_champ_name(c)
+        if nc and nc not in hot_set and nc not in cold_set:
+            hot_set.append(nc)
+
+    mem["hot_pool"] = hot_set
+    mem["cold_picks"] = sorted(cold_set)
+    mem["best_role"] = analysis.get("main_role") or mem.get("best_role", "ADC")
+    mem["learning_summary"] = (
+        f"Perfil LCU ({analysis.get('rank_label', 'Sin clasificar')}): Rol {mem['best_role']} · "
+        f"{analysis.get('recent_wr', 0)}% WR en últimas {analysis.get('games_analyzed', 0)}p · "
+        f"{analysis.get('avg_deaths', 0)} muertes · {analysis.get('avg_cs_min', 0)} CS/m · {analysis.get('avg_pinks', 0)} Pinks/p."
+    )
+    hot_txt = ", ".join(hot_set[:6]) if hot_set else "aprendiendo"
+    cold_txt = ", ".join(cold_set) if cold_set else "ninguno"
+    mem["gemini_memory_prompt"] = (
+        f"Memoria evolutiva del jugador ({mem.get('active_level', 'Nivel 1')}): "
+        f"Pool en forma: {hot_txt}. Picks fríos a evitar: {cold_txt}. {mem['learning_summary']}"
+    )
+    mem["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    try:
+        COACH_MEMORY_PATH.write_text(
+            json.dumps(mem, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except Exception:
+        pass
+
+    return full_payload
 
 
 def get_coach_memory(rows: list[dict] | None = None) -> dict:

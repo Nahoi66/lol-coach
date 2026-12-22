@@ -562,6 +562,69 @@ async function fetchState() {
   }
 }
 
+function renderProfileAnalysis(a) {
+  if (!a || !a.diagnosis) return;
+  const d = a.diagnosis;
+  document.getElementById('pa-content').classList.remove('hidden');
+  document.getElementById('pa-header-summary').innerHTML = `
+    <div style="font-size:1.05rem;font-weight:700;color:#fde047;">${a.riot_id} · ${a.rank_label}</div>
+    <div class="muted" style="margin-top:3px;">${a.ranked_record} · ${a.queue_analyzed} (${a.games_analyzed}p: ${a.recent_wr}% WR) · Prom: ${a.avg_kills}/${a.avg_deaths}/${a.avg_assists} · ${a.avg_cs_min} CS/m · ${a.avg_pinks} Pinks/p</div>
+    <div style="margin-top:6px;font-size:0.88rem;">${d.summary}</div>
+  `;
+  setList('pa-errors', d.errors || []);
+  document.getElementById('pa-pool-plan').textContent = d.pool_plan || '';
+  setList('pa-goals', d.goals || []);
+  const tbody = document.getElementById('pa-champs-body');
+  tbody.innerHTML = (a.champions || []).map(c => {
+    const tag = c.tier === 'hot' ? '🔥 ' : (c.tier === 'cold' ? '⚠️ ' : '');
+    return `<tr>
+      <td><strong>${tag}${c.champ}</strong></td>
+      <td>${c.wins}V ${c.losses}D (${c.games})</td>
+      <td>${c.wr_pct}%</td>
+      <td>${c.kda}</td>
+      <td>${c.avg_deaths}</td>
+      <td>${c.avg_cs}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function openProfileAnalysisModal() {
+  document.getElementById('modal-profile-analysis').classList.remove('hidden');
+  const statusEl = document.getElementById('pa-status');
+  try {
+    const res = await fetch('/api/analyze-profile');
+    const data = await res.json();
+    if (data.ok && data.analysis) {
+      statusEl.textContent = `Último análisis: ${data.analysis.analyzed_at || 'reciente'} (Memoria del Coach sincronizada).`;
+      renderProfileAnalysis(data.analysis);
+    } else {
+      statusEl.textContent = 'Con tu cliente de LoL abierto, haz clic en "Analizar ahora desde LoL" para leer tus últimas 20 partidas y entrenar el coach.';
+    }
+  } catch (e) {}
+}
+
+async function runProfileAnalysis() {
+  const statusEl = document.getElementById('pa-status');
+  const btn = document.getElementById('btn-run-analysis');
+  if (btn) btn.disabled = true;
+  statusEl.textContent = 'Leyendo tus últimas 20 partidas desde el cliente de LoL y generando diagnóstico...';
+  try {
+    const res = await fetch('/api/analyze-profile', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      statusEl.textContent = `❌ ${data.error || 'No se pudo analizar el perfil.'}`;
+      return;
+    }
+    statusEl.textContent = `✅ Análisis completado (${data.analysis.analyzed_at}) y guardado en tu Memoria del Coach.`;
+    renderProfileAnalysis(data.analysis);
+    fetchState();
+  } catch (e) {
+    statusEl.textContent = '❌ Error de conexión local.';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function openFeedbackModal() {
   document.getElementById('fb-status').textContent = '';
   document.getElementById('fb-comment').value = '';

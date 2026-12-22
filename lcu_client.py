@@ -177,3 +177,214 @@ def poll_champ_select() -> dict | None:
         "enemies": enemies,
         "banned_champs": banned_champs,
     }
+
+
+def _lcu_get(port: str, headers: dict, path: str, timeout: float = 4.0) -> dict | list | None:
+    try:
+        resp = requests.get(f"https://127.0.0.1:{port}{path}", headers=headers, verify=False, timeout=timeout)
+        if resp.status_code == 200:
+            return resp.json()
+    except Exception:
+        pass
+    return None
+
+
+def _tier_es(tier: str) -> str:
+    t = (tier or "").upper()
+    mapping = {
+        "IRON": "Hierro",
+        "BRONZE": "Bronce",
+        "SILVER": "Plata",
+        "GOLD": "Oro",
+        "PLATINUM": "Platino",
+        "EMERALD": "Esmeralda",
+        "DIAMOND": "Diamante",
+        "MASTER": "Maestro",
+        "GRANDMASTER": "Gran Maestro",
+        "CHALLENGER": "Retador",
+    }
+    return mapping.get(t, "Sin clasificar")
+
+
+def fetch_lcu_profile_analysis() -> dict:
+    """
+    Lee en SOLO LECTURA desde el cliente de LoL local (LCU API):
+      - Riot ID del jugador conectado
+      - Rango, LP y WR en Clasificatoria Solo/Dúo
+      - Últimas 20 partidas (priorizando Solo/Dúo; respaldo Grieta si hay pocas)
+    """
+    creds = _find_lockfile_credentials()
+    if not creds:
+        return {"ok": False, "error": "Abre primero el cliente de League of Legends para analizar tu perfil."}
+
+    port, password = creds
+    token = base64.b64encode(f"riot:{password}".encode("utf-8")).decode("utf-8")
+    headers = {"Authorization": f"Basic {token}"}
+
+    summ = _lcu_get(port, headers, "/lol-summoner/v1/current-summoner") or {}
+    game_name = str(summ.get("gameName") or summ.get("displayName") or "").strip()
+    tag_line = str(summ.get("tagLine") or "").strip()
+    riot_id = f"{game_name}#{tag_line}" if (game_name and tag_line) else (game_name or "Jugador")
+
+    ranked = _lcu_get(port, headers, "/lol-ranked/v1/current-ranked-stats") or {}
+    qmap = ranked.get("queueMap", {}) if isinstance(ranked, dict) else {}
+    solo = qmap.get("RANKED_SOLO_5x5", {}) if isinstance(qmap, dict) else {}
+    tier_raw = str(solo.get("tier", "UNRANKED"))
+    div_raw = str(solo.get("division", ""))
+    lp = int(solo.get("leaguePoints", 0) or 0)
+    r_wins = int(solo.get("wins", 0) or 0)
+    r_losses = int(solo.get("losses", 0) or 0)
+    r_total = r_wins + r_losses
+    r_wr = round((r_wins / r_total) * 100.0, 1) if r_total > 0 else 0.0
+    rank_label = (
+        f"{_tier_es(tier_raw)} {div_raw} ({lp} LP)".strip()
+        if tier_raw.upper() not in ("", "NONE", "UNRANKED")
+        else "Sin clasificar"
+    )
+
+    mh = _lcu_get(port, headers, "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=20", timeout=6.0) or {}
+    raw_games = []
+    if isinstance(mh, dict):
+        games_obj = mh.get("games", {})
+        if isinstance(games_obj, dict):
+            raw_games = games_obj.get("games", []) or []
+        elif isinstance(games_obj, list):
+            raw_games = games_obj
+
+    # Priorizar Solo/Dúo (420); si hay menos de 5, incluir Grieta (Flex/Normal: 440, 400, 430, 490)
+    solo_games = [g for g in raw_games if int(g.get("queueId", 0) or 0) == 420 and int(g.get("gameDuration", 0) or 0) >= 300]
+    if len(solo_games) >= 5:
+        selected = solo_games[:20]
+        queue_label = "Clasificatoria Solo/Dúo"
+    else:
+        sr_games = [g for g in raw_games if int(g.get("queueId", 0) or 0) in (420, 440, 400, 430, 490) and int(g.get("gameDuration", 0) or 0) >= 300]
+        selected = sr_games[:20] if sr_games else [g for g in raw_games if int(g.get("gameDuration", 0) or 0) >= 300][:20]
+        queue_label = "Grieta del Invocador (Solo/Flex/Normal)" if sr_games else "Partidas recientes"
+
+    if not selected:
+        return {
+            "ok": False,
+            "error": "No se encontraron partidas recientes en el historial del cliente de LoL.",
+        }
+
+    total_g = 0
+    wins = 0
+    k_sum = d_sum = a_sum = pinks_sum = cs_min_sum = 0.0
+    role_counts: dict[str, int] = {}
+    champ_map: dict[str, dict] = {}
+
+    for g in selected:
+        dur_sec = max(float(g.get("gameDuration", 0) or 0), 60.0)
+        dur_min = dur_sec / 60.0
+        parts = g.get("participants", []) or []
+        if not parts:
+            continue
+        p = parts[0]
+        st = p.get("stats", {}) or {}
+        tl = p.get("timeline", {}) or {}
+
+        cid = int(p.get("championId", 0) or 0)
+        cname = get_champion_name(cid)
+        if cname == "Sin elegir":
+            continue
+
+        win = bool(st.get("win", False))
+        k = int(st.get("kills", 0) or 0)
+        d = int(st.get("deaths", 0) or 0)
+        a = int(st.get("assists", 0) or 0)
+        cs = int(st.get("totalMinionsKilled", 0) or 0) + int(st.get("neutralMinionsKilled", 0) or 0)
+        pinks = int(st.get("visionWardsBoughtInGame", 0) or 0)
+        cs_m = cs / dur_min
+
+        lane_raw = str(tl.get("lane", "") or "").upper()
+        role_raw = str(tl.get("role", "") or "").upper()
+        if lane_raw == "BOTTOM":
+            role_lbl = "Support" if "SUPPORT" in role_raw else "ADC"
+        elif lane_raw == "MIDDLE":
+            role_lbl = "Mid"
+        elif lane_raw == "TOP":
+            role_lbl = "Top"
+        elif lane_raw == "JUNGLE":
+            role_lbl = "Jungla"
+        else:
+            role_lbl = infer_role_from_champ(cname, "")
+
+        total_g += 1
+        if win:
+            wins += 1
+        k_sum += k
+        d_sum += d
+        a_sum += a
+        pinks_sum += pinks
+        cs_min_sum += cs_m
+        role_counts[role_lbl] = role_counts.get(role_lbl, 0) + 1
+
+        cm = champ_map.setdefault(
+            cname,
+            {"champ": cname, "games": 0, "wins": 0, "losses": 0, "k": 0, "d": 0, "a": 0, "cs_m_sum": 0.0, "pinks": 0},
+        )
+        cm["games"] += 1
+        if win:
+            cm["wins"] += 1
+        else:
+            cm["losses"] += 1
+        cm["k"] += k
+        cm["d"] += d
+        cm["a"] += a
+        cm["cs_m_sum"] += cs_m
+        cm["pinks"] += pinks
+
+    if total_g == 0:
+        return {"ok": False, "error": "No se pudieron leer estadísticas válidas de tus partidas recientes."}
+
+    champions = []
+    hot_champs = []
+    cold_champs = []
+    for cm in champ_map.values():
+        n = cm["games"]
+        wr = round((cm["wins"] / n) * 100.0, 1)
+        avg_d = round(cm["d"] / n, 1)
+        avg_cs = round(cm["cs_m_sum"] / n, 1)
+        kda = round((cm["k"] + cm["a"]) / max(1, cm["d"]), 2)
+        tier = "neutral"
+        if n >= 2 and wr >= 55.0:
+            tier = "hot"
+            hot_champs.append(cm["champ"])
+        elif n >= 3 and wr <= 40.0:
+            tier = "cold"
+            cold_champs.append(cm["champ"])
+        champions.append(
+            {
+                "champ": cm["champ"],
+                "games": n,
+                "wins": cm["wins"],
+                "losses": cm["losses"],
+                "wr_pct": wr,
+                "kda": kda,
+                "avg_deaths": avg_d,
+                "avg_cs": avg_cs,
+                "tier": tier,
+            }
+        )
+
+    champions.sort(key=lambda x: (-x["games"], -x["wr_pct"]))
+    main_role = max(role_counts.items(), key=lambda x: x[1])[0] if role_counts else "ADC"
+
+    return {
+        "ok": True,
+        "riot_id": riot_id,
+        "rank_label": rank_label,
+        "ranked_record": f"{r_wins}V {r_losses}D ({r_wr}%)" if r_total > 0 else "Sin partidas Solo/Dúo",
+        "queue_analyzed": queue_label,
+        "games_analyzed": total_g,
+        "recent_wr": round((wins / total_g) * 100.0, 1),
+        "main_role": main_role,
+        "avg_kills": round(k_sum / total_g, 1),
+        "avg_deaths": round(d_sum / total_g, 1),
+        "avg_assists": round(a_sum / total_g, 1),
+        "avg_cs_min": round(cs_min_sum / total_g, 1),
+        "avg_pinks": round(pinks_sum / total_g, 1),
+        "hot_champs": hot_champs,
+        "cold_champs": cold_champs,
+        "champions": champions[:8],
+    }
