@@ -2,10 +2,12 @@
 .env
 historial.csv
 coach_memory.json
+coach_preferences.json
 cache/
 feedback/
 ddragon_cache.json
 ddragon_items_cache.json
+LoL-Coach-Hermano.zip
 
 # Python
 __pycache__/

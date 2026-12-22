@@ -36,17 +36,20 @@ from config import (
 )
 from feedback import save_and_send_feedback
 from history import (
+    build_live_micro_challenge,
     compute_adaptive_level,
     ensure_history_file,
     get_block_summary,
     get_champ_memory_status,
     get_coach_memory,
+    get_recent_loss_streak,
     get_saved_profile_analysis,
     merge_lcu_analysis_into_memory,
     read_history,
     rebuild_coach_memory,
     save_game_snapshot,
 )
+from preferences import load_preferences, save_preferences
 from lcu_client import (
     fetch_last_eog_result,
     fetch_lcu_profile_analysis,
@@ -261,11 +264,14 @@ def _build_demo_state(mode: str, demo_role: str = "bottom") -> dict:
             my_item_ids=live["me"]["item_ids"],
         )
         live_checklist = _build_live_checklist(live, pink_bought=True)
+        prefs = load_preferences()
+        micro_ch = build_live_micro_challenge(live, pink_bought=True) if prefs.get("micro_challenge", True) else None
         return {
             "phase": "IN_GAME",
             "live_game": live,
             "live_build": build,
             "live_checklist": live_checklist,
+            "micro_challenge": micro_ch,
         }
 
     return {"phase": "IDLE"}
@@ -379,13 +385,20 @@ def _background_poller():
                     _last_defensive_alert_ts = time.time()
                 _last_defensive_item = def_item
 
-            voice_coach.evaluate_live_milestones(live_data)
+            prefs = load_preferences()
+            voice_coach.evaluate_live_milestones(live_data, build=build, prefs=prefs)
+            micro_ch = (
+                build_live_micro_challenge(live_data, pink_bought=_game_pink_bought)
+                if prefs.get("micro_challenge", True)
+                else None
+            )
 
             with state_lock:
                 app_state["phase"] = "IN_GAME"
                 app_state["live_game"] = live_data
                 app_state["live_build"] = build
                 app_state["live_checklist"] = live_checklist
+                app_state["micro_challenge"] = micro_ch
                 app_state["champ_select"] = None
                 app_state["champ_select_advice"] = None
                 app_state["last_updated"] = datetime.now().strftime("%H:%M:%S")
@@ -526,6 +539,14 @@ def api_state():
     }
     selected_queue = (request.args.get("queue") or "Solo/Dúo").strip()
     snapshot["block"] = get_block_summary(queue_filter=selected_queue)
+    prefs = load_preferences()
+    snapshot["preferences"] = prefs
+    loss_streak = get_recent_loss_streak() if prefs.get("anti_tilt", True) else 0
+    snapshot["anti_tilt_banner"] = (
+        f"🛡️ Detector Anti-Tilt: llevas {loss_streak} derrotas seguidas. Tómate 10 minutos de pausa o juega un ARAM antes de volver a Ranked."
+        if loss_streak >= 2
+        else None
+    )
     poro_url, opgg_url = build_profile_urls(config.ACCOUNT_NAME, config.ACCOUNT_REGION)
     snapshot["gemini_enabled"] = bool(config.GEMINI_API_KEY)
     snapshot["discord_enabled"] = bool(config.DISCORD_WEBHOOK_URL)
@@ -550,6 +571,7 @@ def api_settings():
                 "github_repo": config.GITHUB_REPO,
                 "gemini_configured": bool(config.GEMINI_API_KEY),
                 "discord_configured": bool(config.DISCORD_WEBHOOK_URL),
+                "preferences": load_preferences(),
             }
         )
 
@@ -588,6 +610,10 @@ def api_settings():
         if "MAIN_POOL" in updates:
             rebuild_coach_memory(write_disk=True)
 
+    prefs = load_preferences()
+    if isinstance(body.get("preferences"), dict):
+        prefs = save_preferences(body["preferences"])
+
     poro_url, opgg_url = build_profile_urls(config.ACCOUNT_NAME, config.ACCOUNT_REGION)
     return jsonify(
         {
@@ -598,6 +624,7 @@ def api_settings():
             "github_repo": config.GITHUB_REPO,
             "gemini_configured": bool(config.GEMINI_API_KEY),
             "discord_configured": bool(config.DISCORD_WEBHOOK_URL),
+            "preferences": prefs,
             "porofessor_url": poro_url,
             "opgg_url": opgg_url,
         }

@@ -217,6 +217,17 @@ def get_item_icon_url(item_id: str | None) -> str | None:
     return f"https://ddragon.leagueoflegends.com/cdn/{_version}/img/item/{item_id}.png"
 
 
+def get_item_total_gold(item_id: str | None, map_id: str = "11") -> int:
+    """Devuelve el precio total en oro del ítem en Data Dragon para el mapa indicado."""
+    if not item_id:
+        return 0
+    if not _loaded:
+        load_ddragon_items()
+    m = map_id if map_id in ("11", "12") else "11"
+    meta = _map_item_meta.get(m, {}).get(str(item_id).strip(), {})
+    return int(meta.get("total_gold", 0) or 0)
+
+
 def _find_item_id_for_map(raw_name: str, map_id: str) -> str | None:
     if not _loaded:
         load_ddragon_items()

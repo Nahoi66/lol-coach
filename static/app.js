@@ -352,6 +352,18 @@ function renderLiveGame(data) {
   document.getElementById('live-vision-gold').textContent = `${me.ward_score} vis · ${me.gold}g`;
   renderLiveChecklist(data.live_checklist);
 
+  const mcBox = document.getElementById('live-micro-challenge');
+  if (mcBox && data.micro_challenge) {
+    mcBox.classList.remove('hidden');
+    document.getElementById('mc-title').textContent = data.micro_challenge.title || '';
+    document.getElementById('mc-detail').textContent = data.micro_challenge.detail || '';
+    const mcBadge = document.getElementById('mc-badge');
+    mcBadge.textContent = data.micro_challenge.badge || '--';
+    mcBadge.className = 'pill ' + (data.micro_challenge.status === 'ok' ? 'pill-green' : (data.micro_challenge.status === 'bad' ? 'pill-danger' : 'pill-gold'));
+  } else if (mcBox) {
+    mcBox.classList.add('hidden');
+  }
+
   const stylePill = document.getElementById('build-style-pill');
   if (stylePill) {
     stylePill.textContent = build.build_style || 'Auto-actualizable';
@@ -594,6 +606,14 @@ async function fetchState() {
       secIdle.classList.remove('hidden');
     }
 
+    const tiltBox = document.getElementById('anti-tilt-banner');
+    if (tiltBox && data.anti_tilt_banner) {
+      tiltBox.classList.remove('hidden');
+      document.getElementById('anti-tilt-text').textContent = data.anti_tilt_banner;
+    } else if (tiltBox) {
+      tiltBox.classList.add('hidden');
+    }
+
     renderBlock(data.block);
   } catch (e) {
     // Silencioso si el servidor está reiniciando
@@ -696,6 +716,12 @@ async function openSettingsModal() {
     document.getElementById('set-discord').placeholder = s.discord_configured
       ? 'Webhook ya configurado (deja vacío para mantenerlo)'
       : 'https://discord.com/api/webhooks/...';
+    const p = s.preferences || {};
+    document.getElementById('pref-power-spike').checked = p.power_spike_alerts !== false;
+    document.getElementById('pref-level6').checked = p.level6_alerts !== false;
+    document.getElementById('pref-macro').checked = p.macro_alerts !== false;
+    document.getElementById('pref-micro-challenge').checked = p.micro_challenge !== false;
+    document.getElementById('pref-anti-tilt').checked = p.anti_tilt !== false;
   } catch (e) {}
   document.getElementById('modal-settings').classList.remove('hidden');
 }
@@ -745,6 +771,13 @@ async function saveSettings() {
     account_region: document.getElementById('set-region').value.trim(),
     main_pool: document.getElementById('set-pool').value.trim(),
     github_repo: document.getElementById('set-github').value.trim(),
+    preferences: {
+      power_spike_alerts: document.getElementById('pref-power-spike').checked,
+      level6_alerts: document.getElementById('pref-level6').checked,
+      macro_alerts: document.getElementById('pref-macro').checked,
+      micro_challenge: document.getElementById('pref-micro-challenge').checked,
+      anti_tilt: document.getElementById('pref-anti-tilt').checked,
+    },
   };
   const gem = document.getElementById('set-gemini').value.trim();
   if (gem) payload.gemini_api_key = gem;

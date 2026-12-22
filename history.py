@@ -582,3 +582,83 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
         "error_1": error_1,
         "next_rule": next_rule,
     }
+
+
+def get_recent_loss_streak(queue_filter: str | None = None) -> int:
+    """Cuenta cuántas derrotas seguidas ('D') lleva el jugador en sus últimas partidas guardadas."""
+    rows = read_history(queue_filter=queue_filter)
+    streak = 0
+    for g in reversed(rows):
+        res = str(g.get("Resultado", "") or "").strip().upper()
+        if res == "D":
+            streak += 1
+        elif res == "V":
+            break
+        else:
+            break
+    return streak
+
+
+def build_live_micro_challenge(live_data: dict, pink_bought: bool = False) -> dict:
+    """
+    Genera 1 solo Micro-Reto personalizado para esta partida basado en el punto débil real
+    del jugador (análisis de perfil / promedio móvil) y su estado en vivo.
+    """
+    me = live_data.get("me", {}) or {}
+    role = str(me.get("role", "ADC"))
+    game_mode = str(live_data.get("game_mode", "CLASSIC")).upper()
+    game_sec = float(live_data.get("game_time_sec", 0.0) or 0.0)
+    deaths = int(me.get("deaths", 0) or 0)
+    cs_min = float(me.get("cs_per_min", 0.0) or 0.0)
+    kp_pct = float(me.get("kp_pct", 0.0) or 0.0)
+
+    profile = get_saved_profile_analysis() or {}
+    adaptive = compute_adaptive_level(read_history(queue_filter="Solo/Dúo"))
+    prof_deaths = float(profile.get("avg_deaths", 0.0) or 0.0)
+    prof_pinks = float(profile.get("avg_pinks", 0.0) or 0.0)
+    prof_cs = float(profile.get("avg_cs_min", 0.0) or 0.0)
+
+    # Prioridad 1: Demasiadas muertes -> Reto de supervivencia temprana
+    if prof_deaths >= 4.8 or (prof_deaths == 0.0 and role in ("ADC", "Mid")):
+        ok = deaths <= 2 if game_sec < 900 else deaths <= int(adaptive["max_deaths"])
+        if game_sec < 900:
+            return {
+                "title": "🎯 Misión de la partida: Máx. 2 muertes antes del min 15",
+                "detail": f"Llevas {deaths}/2 muertes ({live_data.get('game_time_str', '00:00')}). Prioriza posicionamiento seguro.",
+                "status": "ok" if ok else "bad",
+                "badge": "✅ En camino" if ok else "❌ Superado",
+            }
+        return {
+            "title": f"🎯 Misión de la partida: Terminar con ≤ {int(adaptive['max_deaths'])} muertes",
+            "detail": f"Llevas {deaths} muertes. Juega detrás de tu frontline.",
+            "status": "ok" if ok else "bad",
+            "badge": "✅ Cumpliendo" if ok else "❌ Superado",
+        }
+
+    # Prioridad 2: Pocos Pinks en Grieta -> Reto de visión
+    if game_mode == "CLASSIC" and prof_pinks < 1.0:
+        return {
+            "title": "🎯 Misión de la partida: Comprar al menos 1 Pink (Centinela de Control)",
+            "detail": "Colócalo en el río o arbusto de Dragón antes de rotar.",
+            "status": "ok" if pink_bought else "warn",
+            "badge": "✅ Completada" if pink_bought else "⏳ Pendiente",
+        }
+
+    # Prioridad 3: CS/min bajo en ADC
+    if role == "ADC" and prof_cs > 0 and prof_cs < adaptive["min_cs"]:
+        ok = (cs_min >= adaptive["min_cs"]) or (game_sec < 180)
+        return {
+            "title": f"🎯 Misión de la partida: Mantener ≥ {adaptive['min_cs']} CS/min",
+            "detail": f"Actual: {cs_min} CS/min. No regales oleadas por peleas sin objetivo.",
+            "status": "ok" if ok else "warn",
+            "badge": "✅ En meta" if ok else "⏳ Sube farm",
+        }
+
+    # Prioridad 4: Participación en peleas (KP%)
+    ok = (kp_pct >= adaptive["min_kp"]) or (game_sec < 300)
+    return {
+        "title": f"🎯 Misión de la partida: Mantener ≥ {int(adaptive['min_kp'])}% participación (KP%)",
+        "detail": f"Actual: {kp_pct}% KP. Rota a objetivos 30s antes con tu equipo.",
+        "status": "ok" if ok else "warn",
+        "badge": "✅ En meta" if ok else "⏳ Rota más",
+    }

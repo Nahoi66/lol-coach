@@ -56,6 +56,9 @@
         <div id="idle-pool-badges" class="pool-badges">
           <span class="badge">🧠 Modo adaptativo: aprendiendo tu pool automáticamente</span>
         </div>
+        <div id="anti-tilt-banner" class="ban-banner hidden mt-12" style="text-align:left;">
+          <div id="anti-tilt-text" class="cp-reason"></div>
+        </div>
       </div>
     </section>
 
@@ -177,6 +180,15 @@
 
       <!-- Barra compacta de Checklist en Vivo (1 línea) -->
       <div id="live-checklist-bar" class="live-checklist-bar mt-12"></div>
+
+      <!-- Micro-Reto de la partida (opcional desde ⚙️ Perfil) -->
+      <div id="live-micro-challenge" class="live-checklist-bar mt-12 hidden" style="justify-content:space-between;">
+        <div>
+          <strong id="mc-title" style="color:#fde047;">🎯 Misión</strong>
+          <span id="mc-detail" class="muted" style="margin-left:8px;"></span>
+        </div>
+        <span id="mc-badge" class="pill pill-cyan">--</span>
+      </div>
 
       <div class="grid-2 mt-16">
         <div class="card">
@@ -352,7 +364,7 @@
 
   <!-- Modal: Perfil / Multi-Cuenta / Auto-Update -->
   <div id="modal-settings" class="modal-backdrop hidden" onclick="closeModalBackdrop(event, 'modal-settings')">
-    <div class="modal-card">
+    <div class="modal-card" style="max-height: 88vh; overflow-y: auto;">
       <div class="card-header">
         <h2>⚙️ Perfil local y Sincronización</h2>
         <button class="btn-chip" onclick="closeModal('modal-settings')">✕</button>
@@ -387,10 +399,28 @@
         <label class="label">Webhook de Discord (opcional, para recibir bugs al celular)</label>
         <input id="set-discord" class="input-field" type="password" placeholder="https://discord.com/api/webhooks/..." />
       </div>
+      <div class="plan-box mt-12" style="padding:10px 12px;">
+        <div class="label" style="margin-bottom:8px;">🎛️ Módulos y Alertas Opcionales (ON / OFF)</div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;margin-bottom:6px;cursor:pointer;">
+          <input type="checkbox" id="pref-power-spike" checked /> 💰 Alertas de Power Spike / Recall por Oro real
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;margin-bottom:6px;cursor:pointer;">
+          <input type="checkbox" id="pref-level6" checked /> ⚠️ Alerta de Nivel 6 de amenazas rivales
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;margin-bottom:6px;cursor:pointer;">
+          <input type="checkbox" id="pref-macro" checked /> 🐉 Alertas de Macro (Torre de Bot y Dragón 45s)
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;margin-bottom:6px;cursor:pointer;">
+          <input type="checkbox" id="pref-micro-challenge" checked /> 🎯 Micro-Reto de la partida (1 misión en vivo)
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;cursor:pointer;">
+          <input type="checkbox" id="pref-anti-tilt" checked /> 🛡️ Detector Anti-Tilt (muertes rápidas y rachas)
+        </label>
+      </div>
       <div id="set-status" class="muted mt-12"></div>
       <div class="modal-actions mt-12">
         <button class="btn btn-ghost" onclick="closeModal('modal-settings')">Cerrar</button>
-        <button class="btn btn-primary" onclick="saveSettings()">Guardar en .env</button>
+        <button class="btn btn-primary" onclick="saveSettings()">Guardar perfil</button>
       </div>
     </div>
   </div>
