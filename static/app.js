@@ -459,7 +459,15 @@ function renderBlock(block) {
     const coldEl = document.getElementById('mem-cold-picks');
     const learnEl = document.getElementById('mem-learning');
     if (hotEl) {
-      hotEl.textContent = (mem.hot_pool && mem.hot_pool.length) ? mem.hot_pool.join(', ') : 'Sin datos aún';
+      hotEl.textContent = (mem.hot_pool && mem.hot_pool.length) ? mem.hot_pool.join(', ') : 'Aprendiendo de tus partidas (o configura tus mains en ⚙️ Perfil)';
+    }
+    const idleBadges = document.getElementById('idle-pool-badges');
+    if (idleBadges) {
+      if (mem.hot_pool && mem.hot_pool.length) {
+        idleBadges.innerHTML = `<span class="badge">🔥 Tu Pool Activo: <strong>${mem.hot_pool.join(', ')}</strong></span>`;
+      } else {
+        idleBadges.innerHTML = `<span class="badge">🧠 Modo adaptativo: juega cualquier campeón y el coach aprenderá tu pool (o define tus mains en ⚙️ Perfil)</span>`;
+      }
     }
     if (coldEl) {
       coldEl.textContent = (mem.cold_picks && mem.cold_picks.length) ? mem.cold_picks.join(', ') : 'Ninguno todavía';
@@ -567,6 +575,11 @@ async function openSettingsModal() {
     const s = await res.json();
     document.getElementById('set-account').value = s.account_name || '';
     document.getElementById('set-region').value = s.account_region || 'LAS';
+    document.getElementById('set-pool').value = s.main_pool || '';
+    document.getElementById('set-gemini').value = '';
+    document.getElementById('set-gemini').placeholder = s.gemini_configured
+      ? 'Clave Gemini activa (deja vacío para mantenerla)'
+      : 'Pega tu clave de Google AI Studio';
     document.getElementById('set-github').value = s.github_repo || '';
     document.getElementById('set-discord').value = '';
     document.getElementById('set-discord').placeholder = s.discord_configured
@@ -619,8 +632,11 @@ async function saveSettings() {
   const payload = {
     account_name: document.getElementById('set-account').value.trim(),
     account_region: document.getElementById('set-region').value.trim(),
+    main_pool: document.getElementById('set-pool').value.trim(),
     github_repo: document.getElementById('set-github').value.trim(),
   };
+  const gem = document.getElementById('set-gemini').value.trim();
+  if (gem) payload.gemini_api_key = gem;
   const disc = document.getElementById('set-discord').value.trim();
   if (disc) payload.discord_webhook_url = disc;
 

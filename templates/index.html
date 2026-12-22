@@ -50,11 +50,9 @@
     <section id="section-idle" class="card">
       <div class="idle-box">
         <h2>Esperando Selección de Campeones o Partida en Vivo</h2>
-        <p>Abre el cliente de League of Legends y entra a cola. El panel cambiará automáticamente al detectar tu draft o el inicio de la partida.</p>
-        <div class="pool-badges">
-          <span class="badge">Pool ADC: <strong>Ashe, Varus</strong></span>
-          <span class="badge">Mid: <strong>Vex</strong></span>
-          <span class="badge">Support: <strong>Neeko, Braum</strong></span>
+        <p>Abre el cliente de League of Legends y entra a cola. El panel se adapta automáticamente a cualquier campeón, rol y draft.</p>
+        <div id="idle-pool-badges" class="pool-badges">
+          <span class="badge">🧠 Modo adaptativo: aprendiendo tu pool automáticamente</span>
         </div>
       </div>
     </section>
@@ -316,6 +314,14 @@
           <option value="BR">BR</option>
           <option value="EUW">EUW</option>
         </select>
+      </div>
+      <div class="form-group mt-12">
+        <label class="label">Mis campeones principales (opcional, separados por coma)</label>
+        <input id="set-pool" class="input-field" type="text" placeholder="Ej: Jhin, Caitlyn, Thresh (o déjalo vacío para aprender solo)" />
+      </div>
+      <div class="form-group mt-12">
+        <label class="label">Clave Gemini API (opcional, para builds IA de todos los campeones)</label>
+        <input id="set-gemini" class="input-field" type="password" placeholder="Pega tu clave de Google AI Studio" />
       </div>
       <div class="form-group mt-12">
         <label class="label">Repo GitHub (para auto-update)</label>

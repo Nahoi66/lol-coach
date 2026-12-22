@@ -1,7 +1,8 @@
 import csv
 import json
 from datetime import datetime
-from config import ALLOWED_POOL, BASE_DIR, HISTORY_CSV_PATH
+import config
+from config import BASE_DIR, HISTORY_CSV_PATH, get_base_pool
 from champion_data import normalize_champ_name
 
 CSV_HEADERS = ["Fecha", "Champ", "Rol", "K", "D", "A", "CS_min", "KP", "Duracion_min", "Resultado"]
@@ -140,7 +141,8 @@ def rebuild_coach_memory(rows: list[dict] | None = None, write_disk: bool = True
     """
     all_rows = rows if rows is not None else read_history()
     lvl = compute_adaptive_level(all_rows)
-    base_pool = sorted(ALLOWED_POOL)
+    base_pool = sorted({normalize_champ_name(c) for c in get_base_pool() if c})
+    base_set = set(base_pool)
 
     champ_stats: dict[str, dict] = {}
     role_counts: dict[str, int] = {}
@@ -196,7 +198,7 @@ def rebuild_coach_memory(rows: list[dict] | None = None, write_disk: bool = True
         elif is_hot:
             tier = "hot"
             hot_pool.append(c)
-        elif c in ALLOWED_POOL:
+        elif c in base_set:
             tier = "hot"
             hot_pool.append(c)
         else:
@@ -239,15 +241,20 @@ def rebuild_coach_memory(rows: list[dict] | None = None, write_disk: bool = True
             f"Rol principal: {best_role} · Últimas {r9['count']} rankeds: "
             f"{r9['avg_deaths']} muertes, {cs9_txt}, {r9['avg_kp']}% KP ({lvl['name']})."
         )
+    elif base_pool:
+        learning_summary = (
+            f"Pool inicial configurado ({', '.join(base_pool)}). Al terminar tus rankeds el coach promoverá tus picks con ≥55% WR y marcará fríos ≤40% WR."
+        )
     else:
         learning_summary = (
-            f"Base inicial lista ({', '.join(base_pool)}). Al terminar tus rankeds el coach promoverá tus picks con ≥55% WR y marcará fríos ≤40% WR."
+            "Modo adaptativo activo: juega tus primeras partidas (o agrega tus mains en ⚙️ Perfil) y el coach aprenderá tu pool automáticamente."
         )
 
+    hot_txt = ", ".join(hot_pool[:6]) if hot_pool else "aprendiendo de tus partidas"
     cold_txt = ", ".join(cold_picks) if cold_picks else "ninguno"
     gemini_memory_prompt = (
         f"Memoria evolutiva del jugador ({lvl['name']}): "
-        f"Pool en forma: {', '.join(hot_pool[:6])}. "
+        f"Pool en forma: {hot_txt}. "
         f"Picks fríos a evitar: {cold_txt}. {learning_summary}"
     )
 

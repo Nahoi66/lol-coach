@@ -496,7 +496,7 @@ def api_state():
     }
     snapshot["block"] = get_block_summary()
     poro_url, opgg_url = build_profile_urls(config.ACCOUNT_NAME, config.ACCOUNT_REGION)
-    snapshot["gemini_enabled"] = bool(GEMINI_API_KEY)
+    snapshot["gemini_enabled"] = bool(config.GEMINI_API_KEY)
     snapshot["discord_enabled"] = bool(config.DISCORD_WEBHOOK_URL)
     snapshot["github_repo"] = config.GITHUB_REPO
     snapshot["account"] = {
@@ -515,7 +515,9 @@ def api_settings():
             {
                 "account_name": config.ACCOUNT_NAME,
                 "account_region": config.ACCOUNT_REGION,
+                "main_pool": config.MAIN_POOL_RAW,
                 "github_repo": config.GITHUB_REPO,
+                "gemini_configured": bool(config.GEMINI_API_KEY),
                 "discord_configured": bool(config.DISCORD_WEBHOOK_URL),
             }
         )
@@ -530,6 +532,16 @@ def api_settings():
         val = str(body["account_region"]).strip().upper()
         config.ACCOUNT_REGION = val
         updates["ACCOUNT_REGION"] = val
+    if "main_pool" in body:
+        val = str(body["main_pool"]).strip()
+        config.MAIN_POOL_RAW = val
+        config.ALLOWED_POOL = set(config.get_base_pool())
+        updates["MAIN_POOL"] = val
+    if "gemini_api_key" in body:
+        val = str(body["gemini_api_key"]).strip()
+        if val:
+            config.GEMINI_API_KEY = val
+            updates["GEMINI_API_KEY"] = val
     if "github_repo" in body:
         val = str(body["github_repo"]).strip()
         config.GITHUB_REPO = val
@@ -542,6 +554,8 @@ def api_settings():
 
     if updates:
         update_env_values(updates)
+        if "MAIN_POOL" in updates:
+            rebuild_coach_memory(write_disk=True)
 
     poro_url, opgg_url = build_profile_urls(config.ACCOUNT_NAME, config.ACCOUNT_REGION)
     return jsonify(
@@ -549,7 +563,9 @@ def api_settings():
             "ok": True,
             "account_name": config.ACCOUNT_NAME,
             "account_region": config.ACCOUNT_REGION,
+            "main_pool": config.MAIN_POOL_RAW,
             "github_repo": config.GITHUB_REPO,
+            "gemini_configured": bool(config.GEMINI_API_KEY),
             "discord_configured": bool(config.DISCORD_WEBHOOK_URL),
             "porofessor_url": poro_url,
             "opgg_url": opgg_url,

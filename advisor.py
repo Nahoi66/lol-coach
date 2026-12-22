@@ -1,7 +1,8 @@
 import json
 import threading
 import requests
-from config import ALLOWED_POOL, GEMINI_API_KEY, GEMINI_MODEL
+import config
+from config import GEMINI_MODEL, get_base_pool
 from history import get_champ_memory_status, get_coach_memory, get_recent_5_profile
 from item_data import (
     get_ddragon_version,
@@ -45,7 +46,7 @@ def _count_matches(enemies: list[str], group: set[str]) -> list[str]:
 
 def _request_gemini_async(cache_key: str, prompt: str):
     """Llama a Gemini de forma asíncrona SOLO si GEMINI_API_KEY está configurada (nota corta)."""
-    if not GEMINI_API_KEY:
+    if not config.GEMINI_API_KEY:
         return
 
     with _gemini_lock:
@@ -57,7 +58,7 @@ def _request_gemini_async(cache_key: str, prompt: str):
         try:
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+                f"{GEMINI_MODEL}:generateContent?key={config.GEMINI_API_KEY}"
             )
             payload = {
                 "contents": [{"parts": [{"text": prompt}]}],
@@ -113,7 +114,7 @@ def _request_gemini_build_json_async(cache_key: str, prompt: str, use_grounding:
     el meta real Esmeralda+/Maestro+ del parche actual; si no está disponible o da 429/400,
     hace fallback automático a JSON estricto sin Grounding.
     """
-    if not GEMINI_API_KEY:
+    if not config.GEMINI_API_KEY:
         return
 
     with _gemini_lock:
@@ -308,7 +309,7 @@ def get_ban_recommendation(
 
 def _request_gemini_counterpick_async(cache_key: str, prompt: str):
     """Pide a Gemini en JSON el mejor counter fácil de jugar para autofill (Top/Jungla)."""
-    if not GEMINI_API_KEY:
+    if not config.GEMINI_API_KEY:
         return
     with _gemini_lock:
         if cache_key in _gemini_cp_cache or cache_key in _gemini_in_flight:
@@ -319,7 +320,7 @@ def _request_gemini_counterpick_async(cache_key: str, prompt: str):
         try:
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+                f"{GEMINI_MODEL}:generateContent?key={config.GEMINI_API_KEY}"
             )
             payload = {
                 "contents": [{"parts": [{"text": prompt}]}],
@@ -688,7 +689,7 @@ def get_draft_counterpick(
         flex_opt = _build_flex_option(role, comp, unavailable | {normalize_champ_name(safe["pick"]).lower()}, divers, tanks)
 
     # Enriquecimiento opcional con Gemini para Opción Flex si hay enemigos revelados
-    if allow_gemini and GEMINI_API_KEY and clean_enemies:
+    if allow_gemini and config.GEMINI_API_KEY and clean_enemies:
         c_key = f"flex_v2:{role}:{opp or ''}:{comp['summary']}:{','.join(sorted(clean_enemies))}"
         with _gemini_lock:
             g_cp = _gemini_cp_cache.get(c_key)
@@ -1092,7 +1093,7 @@ def get_champ_select_advice(
     # Enriquecimiento opcional con Gemini si GEMINI_API_KEY está configurada (respeta debounce allow_gemini)
     gemini_note = None
     player_profile = get_recent_5_profile()
-    if GEMINI_API_KEY and champ and champ != "Sin elegir" and clean_enemies:
+    if config.GEMINI_API_KEY and champ and champ != "Sin elegir" and clean_enemies:
         cache_key = f"cs_v2:{champ}:{role}:{opp or ''}:{','.join(sorted(clean_enemies))}:{player_profile.get('weakness', '')}"
         with _gemini_lock:
             gemini_note = _gemini_cache.get(cache_key)
@@ -1123,7 +1124,7 @@ def get_champ_select_advice(
             "ap": ap_enemies,
         },
         "gemini_tip": gemini_note["tip"] if gemini_note else None,
-        "gemini_enabled": bool(GEMINI_API_KEY),
+        "gemini_enabled": bool(config.GEMINI_API_KEY),
     }
 
 
@@ -1622,9 +1623,12 @@ def get_live_build_advice(
     gemini_note = None
     build_source = "local"
     mode_upper = (game_mode or "CLASSIC").upper()
-    use_gemini_full_build = bool(GEMINI_API_KEY) and (champ not in ALLOWED_POOL or mode_upper != "CLASSIC")
+    use_gemini_full_build = bool(config.GEMINI_API_KEY) and (
+        champ not in ("Ashe", "Varus", "Vex", "Neeko", "Braum", "Ezreal", "Kog'Maw", "Vayne", "Kai'Sa", "Graves")
+        or mode_upper != "CLASSIC"
+    )
 
-    if GEMINI_API_KEY and champ and enemies_data:
+    if config.GEMINI_API_KEY and champ and enemies_data:
         time_bucket = int(game_time_sec // 300)
         locked_core_desc = (
             f"Core YA FIJO (no lo cambies): Botas={locked_core[0]['name']}, 1º={locked_core[1]['name']}, 2º={locked_core[2]['name']}."
@@ -1759,5 +1763,5 @@ def get_live_build_advice(
         "reasons": reasons or ["Comp equilibrada: sigue el núcleo estándar y compra 1 Pink antes de objetivos."],
         "threats": threats,
         "gemini_tip": gemini_note["tip"] if gemini_note else None,
-        "gemini_enabled": bool(GEMINI_API_KEY),
+        "gemini_enabled": bool(config.GEMINI_API_KEY),
     }

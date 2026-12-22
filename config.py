@@ -23,15 +23,17 @@ def build_profile_urls(account_name: str, region: str) -> tuple[str, str]:
 
 POROFESSOR_URL, OPGG_URL = build_profile_urls(ACCOUNT_NAME, ACCOUNT_REGION)
 
-# Pool base inicial del jugador (el sistema evolutivo lo adapta con coach_memory.json)
-ALLOWED_POOL = {"Ashe", "Varus", "Vex", "Neeko", "Braum"}
-POOL_ROLES = {
-    "Ashe": "ADC",
-    "Varus": "ADC",
-    "Vex": "Mid",
-    "Neeko": "Support",
-    "Braum": "Support",
-}
+# Pool base inicial del jugador (opcional en .env; si está vacío el coach aprende solo de historial.csv)
+MAIN_POOL_RAW = os.getenv("MAIN_POOL", "").strip()
+
+
+def get_base_pool() -> list[str]:
+    if not MAIN_POOL_RAW:
+        return []
+    return [c.strip() for c in MAIN_POOL_RAW.split(",") if c.strip()]
+
+
+ALLOWED_POOL = set(get_base_pool())
 
 # Metas base del bloque de 3 partidas (Nivel 1 · Oro)
 TARGET_MAX_DEATHS = 4.5
