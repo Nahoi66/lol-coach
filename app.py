@@ -46,7 +46,7 @@ from history import (
     rebuild_coach_memory,
     save_game_snapshot,
 )
-from lcu_client import fetch_lcu_profile_analysis, poll_champ_select
+from lcu_client import fetch_lcu_profile_analysis, get_current_queue_label, poll_champ_select
 from live_client import poll_live_game
 from voice import VoiceCoach
 
@@ -295,6 +295,21 @@ def _background_poller():
                 _game_pink_bought = False
                 _game_start_announced = False
                 _game_start_ts = time.time()
+                # Detectar cola exacta (Solo/Dúo, Flexible, Normal, ARAM, Práctica)
+                q_lcu = get_current_queue_label()
+                if q_lcu:
+                    live_data["queue_label"] = q_lcu
+                else:
+                    gm = str(live_data.get("game_mode", "CLASSIC")).upper()
+                    n_players = len(live_data.get("allies", [])) + len(live_data.get("enemies", []))
+                    if n_players < 10 or "PRACTICE" in gm:
+                        live_data["queue_label"] = "Práctica"
+                    elif gm in ("ARAM", "KIWI"):
+                        live_data["queue_label"] = "ARAM"
+                    else:
+                        live_data["queue_label"] = "Normal"
+            else:
+                live_data["queue_label"] = _active_game_snapshot.get("queue_label", "Solo/Dúo")
             _active_game_snapshot = live_data
 
             me = live_data["me"]
@@ -371,18 +386,19 @@ def _background_poller():
             time.sleep(1.0 if waiting_gemini else LIVE_POLL_SECONDS)
             continue
 
-        # Si acabamos de salir de una partida activa, confirmar cierre y guardar solo si es Grieta 5v5
+        # Si acabamos de salir de una partida activa, guardar en su pestaña de Cola exacta (jamás Práctica ni remakes <3m)
         if _active_game_snapshot is not None:
             _missed_live_polls += 1
             if _missed_live_polls >= 2:
-                is_eligible = bool(_active_game_snapshot.get("is_ranked_eligible", False))
-                if is_eligible and float(_active_game_snapshot.get("game_time_sec", 0.0)) >= 180.0:
-                    saved = save_game_snapshot(_active_game_snapshot)
+                q_lbl = str(_active_game_snapshot.get("queue_label", "Normal"))
+                if q_lbl != "Práctica" and float(_active_game_snapshot.get("game_time_sec", 0.0)) >= 180.0:
+                    saved = save_game_snapshot(_active_game_snapshot, queue_label=q_lbl)
                     with state_lock:
                         app_state["last_saved_game"] = saved
                 _active_game_snapshot = None
                 _missed_live_polls = 0
                 _last_defensive_item = None
+                _locked_core_slots = None
                 voice_coach.reset_game_milestones()
 
         # 2) Verificar si estamos en Selección de Campeones (LCU API local)
@@ -497,7 +513,8 @@ def api_state():
         "short": format_patch_short(patch_ver),
         "label": f"Parche {format_patch_short(patch_ver)} · LAS",
     }
-    snapshot["block"] = get_block_summary()
+    selected_queue = (request.args.get("queue") or "Solo/Dúo").strip()
+    snapshot["block"] = get_block_summary(queue_filter=selected_queue)
     poro_url, opgg_url = build_profile_urls(config.ACCOUNT_NAME, config.ACCOUNT_REGION)
     snapshot["gemini_enabled"] = bool(config.GEMINI_API_KEY)
     snapshot["discord_enabled"] = bool(config.DISCORD_WEBHOOK_URL)

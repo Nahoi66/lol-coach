@@ -4,6 +4,7 @@ import requests
 import config
 from config import GEMINI_MODEL, get_base_pool
 from champion_builds import EXPERT_CHAMPION_PROFILES, get_expert_profile
+from ddragon_sync import META_BUILDS_PATCH_PATH
 from history import get_champ_memory_status, get_coach_memory, get_recent_5_profile
 from item_data import (
     get_ddragon_version,
@@ -34,12 +35,35 @@ from champion_data import (
     normalize_champ_name,
 )
 
-# Caché en memoria para respuestas opcionales de Gemini (evita llamadas repetidas)
+# Caché en memoria + disco (cache/meta_builds_patch.json) que se invalida sola al cambiar de parche
 _gemini_cache: dict[str, dict] = {}
 _gemini_build_cache: dict[str, dict] = {}
 _gemini_cp_cache: dict[str, dict] = {}
 _gemini_in_flight: set[str] = set()
 _gemini_lock = threading.Lock()
+
+
+def _load_patch_meta_cache():
+    if META_BUILDS_PATCH_PATH.exists():
+        try:
+            data = json.loads(META_BUILDS_PATCH_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                _gemini_build_cache.update(data)
+        except Exception:
+            pass
+
+
+def _save_patch_meta_cache():
+    try:
+        META_BUILDS_PATCH_PATH.parent.mkdir(parents=True, exist_ok=True)
+        META_BUILDS_PATCH_PATH.write_text(
+            json.dumps(_gemini_build_cache, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except Exception:
+        pass
+
+
+_load_patch_meta_cache()
 
 
 def _count_matches(enemies: list[str], group: set[str]) -> list[str]:
@@ -188,6 +212,7 @@ def _request_gemini_build_json_async(cache_key: str, prompt: str, use_grounding:
                         "grounded": grounded,
                         "model": GEMINI_MODEL,
                     }
+                    _save_patch_meta_cache()
         except Exception:
             pass
         finally:

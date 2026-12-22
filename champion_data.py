@@ -301,6 +301,9 @@ def normalize_champ_name(name: str) -> str:
         "AurelionSol": "Aurelion Sol",
         "Renata": "Renata Glasc",
         "Nunu": "Nunu & Willump",
+        "Nunu y Willump": "Nunu & Willump",
+        "Maestro Yi": "Master Yi",
+        "Bardo": "Bard",
     }
     return aliases.get(cleaned, cleaned)
 

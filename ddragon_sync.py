@@ -11,6 +11,7 @@ CHAMPION_ES_MX_PATH = CACHE_DIR / "champion_es_MX.json"
 ITEM_ES_MX_PATH = CACHE_DIR / "item_es_MX.json"
 ITEM_EN_US_PATH = CACHE_DIR / "item_en_US.json"
 RUNES_ES_MX_PATH = CACHE_DIR / "runesReforged_es_MX.json"
+META_BUILDS_PATCH_PATH = CACHE_DIR / "meta_builds_patch.json"
 
 _sync_lock = threading.Lock()
 _synced_version: str | None = None
@@ -104,6 +105,12 @@ def sync_ddragon(force: bool = False) -> str:
                 ),
                 encoding="utf-8",
             )
+            # Al cambiar de parche, invalidar caché de meta builds del parche anterior para re-aprender el nuevo meta
+            if cached_ver and cached_ver != latest_ver and META_BUILDS_PATCH_PATH.exists():
+                try:
+                    META_BUILDS_PATCH_PATH.unlink()
+                except Exception:
+                    pass
             _synced_version = latest_ver
         except Exception:
             _synced_version = cached_ver or latest_ver

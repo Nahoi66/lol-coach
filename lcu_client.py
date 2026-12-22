@@ -179,6 +179,42 @@ def poll_champ_select() -> dict | None:
     }
 
 
+def get_current_queue_label() -> str | None:
+    """
+    Lee en solo lectura /lol-gameflow/v1/session para detectar la cola exacta:
+      420 -> Solo/Dúo | 440 -> Flexible | 450/2400/920 -> ARAM | 400/430/490 -> Normal
+    """
+    creds = _find_lockfile_credentials()
+    if not creds:
+        return None
+    port, password = creds
+    token = base64.b64encode(f"riot:{password}".encode("utf-8")).decode("utf-8")
+    headers = {"Authorization": f"Basic {token}"}
+    sess = _lcu_get(port, headers, "/lol-gameflow/v1/session", timeout=1.5)
+    if not isinstance(sess, dict):
+        return None
+    q = (sess.get("gameData") or {}).get("queue") or {}
+    qid = int(q.get("id", 0) or 0)
+    if qid == 420:
+        return "Solo/Dúo"
+    if qid == 440:
+        return "Flexible"
+    if qid in (450, 2400, 920):
+        return "ARAM"
+    if qid in (400, 430, 490):
+        return "Normal"
+    qtype = str(q.get("type", "") or "").upper()
+    if "SOLO" in qtype:
+        return "Solo/Dúo"
+    if "FLEX" in qtype:
+        return "Flexible"
+    if "ARAM" in qtype or "KIWI" in qtype:
+        return "ARAM"
+    if "PRACTICE" in qtype or "CUSTOM" in qtype:
+        return "Práctica"
+    return None
+
+
 def _lcu_get(port: str, headers: dict, path: str, timeout: float = 4.0) -> dict | list | None:
     try:
         resp = requests.get(f"https://127.0.0.1:{port}{path}", headers=headers, verify=False, timeout=timeout)

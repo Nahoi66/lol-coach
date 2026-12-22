@@ -5,7 +5,8 @@ import config
 from config import BASE_DIR, HISTORY_CSV_PATH, get_base_pool
 from champion_data import normalize_champ_name
 
-CSV_HEADERS = ["Fecha", "Champ", "Rol", "K", "D", "A", "CS_min", "KP", "Duracion_min", "Resultado"]
+CSV_HEADERS = ["Fecha", "Cola", "Champ", "Rol", "K", "D", "A", "CS_min", "KP", "Duracion_min", "Resultado"]
+VALID_QUEUES = ("Solo/Dúo", "Flexible", "Normal", "ARAM")
 COACH_MEMORY_PATH = BASE_DIR / "coach_memory.json"
 PROFILE_ANALYSIS_PATH = BASE_DIR / "cache" / "profile_analysis.json"
 
@@ -24,16 +25,29 @@ def ensure_history_file():
             writer.writerow(CSV_HEADERS)
 
 
-def save_game_snapshot(live_snapshot: dict) -> dict:
-    """Guarda el último snapshot válido en historial.csv y actualiza coach_memory.json."""
+def _normalize_queue_name(raw: str) -> str:
+    s = (raw or "").strip().lower()
+    if "flex" in s:
+        return "Flexible"
+    if "aram" in s or "kiwi" in s:
+        return "ARAM"
+    if "norm" in s:
+        return "Normal"
+    return "Solo/Dúo"
+
+
+def save_game_snapshot(live_snapshot: dict, queue_label: str = "Solo/Dúo") -> dict:
+    """Guarda el último snapshot válido en historial.csv etiquetado por Cola y actualiza coach_memory.json."""
     ensure_history_file()
     me = live_snapshot.get("me", {})
     dur_min = round(float(live_snapshot.get("game_time_sec", 0.0)) / 60.0, 1)
     result = str(live_snapshot.get("game_result", "")).strip().upper()
     if result not in ("V", "D"):
         result = ""
+    cola = _normalize_queue_name(queue_label)
     row = {
         "Fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "Cola": cola,
         "Champ": normalize_champ_name(me.get("champion", "Desconocido")),
         "Rol": me.get("role", "ADC"),
         "K": int(me.get("kills", 0)),
@@ -44,14 +58,20 @@ def save_game_snapshot(live_snapshot: dict) -> dict:
         "Duracion_min": dur_min,
         "Resultado": result,
     }
-    with open(HISTORY_CSV_PATH, "a", newline="", encoding="utf-8") as f:
+    # Si el CSV antiguo no tiene la columna Cola, migrarlo en caliente sin perder filas
+    existing = read_history()
+    with open(HISTORY_CSV_PATH, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=CSV_HEADERS)
+        writer.writeheader()
+        for old_r in existing:
+            writer.writerow({k: old_r.get(k, "") for k in CSV_HEADERS})
         writer.writerow(row)
-    rebuild_coach_memory()
+    if cola == "Solo/Dúo":
+        rebuild_coach_memory()
     return row
 
 
-def read_history() -> list[dict]:
+def read_history(queue_filter: str | None = None) -> list[dict]:
     ensure_history_file()
     rows = []
     try:
@@ -59,9 +79,13 @@ def read_history() -> list[dict]:
             reader = csv.DictReader(f)
             for r in reader:
                 try:
+                    cola = _normalize_queue_name(r.get("Cola", "Solo/Dúo"))
+                    if queue_filter and cola != _normalize_queue_name(queue_filter):
+                        continue
                     rows.append(
                         {
                             "Fecha": r.get("Fecha", ""),
+                            "Cola": cola,
                             "Champ": normalize_champ_name(r.get("Champ", "")),
                             "Rol": r.get("Rol", "ADC"),
                             "K": int(float(r.get("K", 0))),
@@ -135,12 +159,12 @@ def compute_adaptive_level(all_rows: list[dict]) -> dict:
 
 def rebuild_coach_memory(rows: list[dict] | None = None, write_disk: bool = True) -> dict:
     """
-    Construye y guarda coach_memory.json leyendo historial.csv:
+    Construye y guarda coach_memory.json leyendo SOLO partidas de Solo/Dúo de historial.csv:
       - 🔥 En forma / Pool Activo: >= 55% WR (en >= 3 partidas) o base inicial sin caer en frío.
       - ⚠️ Pick frío (quema LP): <= 40% WR en >= 4 partidas.
       - Tendencias reales de muertes, CS/m, KP% y mejor rol.
     """
-    all_rows = rows if rows is not None else read_history()
+    all_rows = rows if rows is not None else read_history(queue_filter="Solo/Dúo")
     lvl = compute_adaptive_level(all_rows)
     base_pool = sorted({normalize_champ_name(c) for c in get_base_pool() if c})
     base_set = set(base_pool)
@@ -430,17 +454,26 @@ def get_recent_5_profile(rows: list[dict] | None = None) -> dict:
     }
 
 
-def get_block_summary(rows: list[dict] | None = None) -> dict:
-    """Calcula el progreso del bloque (1/3, 2/3, 3/3), nivel adaptativo, memoria del coach y resumen."""
-    all_rows = rows if rows is not None else read_history()
+def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/Dúo") -> dict:
+    """Calcula el progreso del bloque (1/3, 2/3, 3/3) separado estrictamente por Cola (Solo/Dúo, Flexible, Normal, ARAM)."""
+    q_norm = _normalize_queue_name(queue_filter)
+    all_unfiltered = rows if rows is not None else read_history()
+    queue_counts = {q: 0 for q in VALID_QUEUES}
+    for r in all_unfiltered:
+        qc = _normalize_queue_name(r.get("Cola", "Solo/Dúo"))
+        queue_counts[qc] = queue_counts.get(qc, 0) + 1
+
+    all_rows = [r for r in all_unfiltered if _normalize_queue_name(r.get("Cola", "Solo/Dúo")) == q_norm]
     adaptive = compute_adaptive_level(all_rows)
-    memory = get_coach_memory(rows if rows is not None else None)
+    memory = get_coach_memory(all_rows if rows is not None else None)
     hot_set = set(memory.get("hot_pool", []))
     cold_set = set(memory.get("cold_picks", []))
     total = len(all_rows)
 
     if total == 0:
         return {
+            "queue": q_norm,
+            "queue_counts": queue_counts,
             "total_games": 0,
             "block_number": 1,
             "block_progress": 0,
@@ -451,8 +484,8 @@ def get_block_summary(rows: list[dict] | None = None) -> dict:
             "adherence_label": None,
             "last_3": [],
             "checklist": None,
-            "error_1": "Aún no hay partidas guardadas en historial.csv.",
-            "next_rule": "Juega tu primer bloque de 3 partidas con tu Pool Activo o un flex de equipo.",
+            "error_1": f"Aún no hay partidas de {q_norm} guardadas en historial.csv.",
+            "next_rule": f"Al terminar tu próxima partida de {q_norm} se guardará aquí sin mezclarse con otras colas.",
         }
 
     rem = total % 3
@@ -526,6 +559,8 @@ def get_block_summary(rows: list[dict] | None = None) -> dict:
     adherence_label = f"Cumplimiento: {block_passed}/4 ✅"
 
     return {
+        "queue": q_norm,
+        "queue_counts": queue_counts,
         "total_games": total,
         "block_number": block_number,
         "block_progress": block_progress,

@@ -251,6 +251,7 @@ tr:last-child td { border-bottom: none; }
 .cp-left { display: flex; align-items: center; gap: 10px; }
 .cp-pick { font-size: 1.15rem; color: #fde047; }
 .cp-reason { font-size: 0.9rem; color: var(--text); }
+.queue-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .rolling-bar {
   font-size: 0.8rem; margin-bottom: 10px; padding: 6px 10px;
   background: var(--surface-2); border-radius: 8px; border: 1px solid var(--border);

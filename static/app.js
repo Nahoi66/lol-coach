@@ -1,7 +1,14 @@
 let voiceMuted = false;
 let lastSpokenEventId = null;
 let cachedSpanishVoice = null;
+let selectedQueue = localStorage.getItem('lol_coach_queue') || 'Solo/Dúo';
 const DEFAULT_NEURAL_VOICE = 'es-CL-LorenzoNeural';
+
+function selectQueue(q) {
+  selectedQueue = q;
+  localStorage.setItem('lol_coach_queue', q);
+  fetchState();
+}
 
 // Cola de reproducción HTML5 <audio> para que no se pisen 2 frases seguidas
 const audioQueue = [];
@@ -400,10 +407,25 @@ function renderLiveGame(data) {
 
 function renderBlock(block) {
   if (!block) return;
-  document.getElementById('block-badge').textContent = `Bloque #${block.block_number} · ${block.block_label}`;
-  document.getElementById('total-games-label').textContent = `${block.total_games} partidas en historial.csv`;
+  const activeQ = block.queue || selectedQueue || 'Solo/Dúo';
+  document.getElementById('block-badge').textContent = `${activeQ} · Bloque #${block.block_number} · ${block.block_label}`;
+  document.getElementById('total-games-label').textContent = `${block.total_games} partidas (${activeQ})`;
   document.getElementById('block-error').textContent = block.error_1;
   document.getElementById('block-rule').textContent = block.next_rule;
+
+  const qc = block.queue_counts || {};
+  const tabMap = [
+    ['Solo/Dúo', 'qtab-soloduo', 'qcnt-soloduo'],
+    ['Flexible', 'qtab-flex', 'qcnt-flex'],
+    ['Normal', 'qtab-normal', 'qcnt-normal'],
+    ['ARAM', 'qtab-aram', 'qcnt-aram'],
+  ];
+  tabMap.forEach(([qName, tabId, cntId]) => {
+    const tEl = document.getElementById(tabId);
+    const cEl = document.getElementById(cntId);
+    if (tEl) tEl.classList.toggle('active', activeQ === qName);
+    if (cEl) cEl.textContent = `(${qc[qName] || 0})`;
+  });
 
   const lvlBadge = document.getElementById('adaptive-level-badge');
   const rollBar = document.getElementById('rolling-9-bar');
@@ -503,7 +525,7 @@ function renderBlock(block) {
 
 async function fetchState() {
   try {
-    const res = await fetch('/api/state');
+    const res = await fetch(`/api/state?queue=${encodeURIComponent(selectedQueue)}`);
     const data = await res.json();
 
     updateMuteButton(data.voice && data.voice.muted);
