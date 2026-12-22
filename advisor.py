@@ -820,6 +820,36 @@ def _get_coherent_summoner_for_role(
     }
 
 
+ROLE_QUESTS_2026 = {
+    "ADC": {
+        "badge": "🏹 Misión Bot 2026",
+        "reward": "Slot dedicado de Botas → espacio para 6º ítem completo + bono de oro (+300g y oro extra por minion/takedown).",
+    },
+    "Support": {
+        "badge": "🛡️ Misión Support 2026",
+        "reward": "Slot dedicado de Pinks (bajan de 75g a 40g) → espacio libre para un ítem completo extra.",
+    },
+    "Mid": {
+        "badge": "🔮 Misión Mid 2026",
+        "reward": "Botas Tier 3 gratis + Recall rápido (4 seg) para rotar antes a objetivos.",
+    },
+    "Top": {
+        "badge": "⚔️ Misión Top 2026",
+        "reward": "Nivel máx. 20 + XP extra + Teletransporte gratis (o TP potenciado con escudo si ya llevas TP).",
+    },
+    "Jungla": {
+        "badge": "🌲 Misión Jungla 2026",
+        "reward": "Smite mejorado +10 oro/XP por monstruo grande y velocidad extra en jungla/río.",
+    },
+}
+
+
+def get_role_quest_2026(role: str, game_mode: str = "CLASSIC") -> dict | None:
+    if (game_mode or "CLASSIC").upper() != "CLASSIC":
+        return None
+    return ROLE_QUESTS_2026.get(role)
+
+
 def get_champ_select_advice(
     my_champ: str,
     my_role: str,
@@ -1163,6 +1193,7 @@ def get_champ_select_advice(
         "champ": champ,
         "role": role,
         "direct_opponent": opp,
+        "role_quest": get_role_quest_2026(role, "CLASSIC"),
         "skill_order": skill_order,
         "runes": runes,
         "summoner": summoner,
@@ -1845,6 +1876,35 @@ def get_live_build_advice(
     core_objs = [final_resolved_6[1], final_resolved_6[2]]
     sit_objs = [final_resolved_6[3], final_resolved_6[4], final_resolved_6[5]]
 
+    # Misión de Carril 2026 (ADC en Grieta): las Botas van a su slot dedicado -> 6º ítem completo
+    quest_item_6 = None
+    if role == "ADC" and mode_upper == "CLASSIC":
+        used_6 = {str(x.get("id")) for x in final_resolved_6 if x.get("id")}
+        # Si el jugador ya compró un 6º ítem completo real, respetarlo
+        extra_owned = [iid for iid in owned_completed_ids if iid not in used_6]
+        if extra_owned:
+            quest_item_6 = resolve_item(extra_owned[0], map_id=map_id, archetype=archetype)
+        else:
+            if heavy_cc:
+                cand_6 = "Mercurial Scimitar (Anti-CC)"
+            elif fed_ap:
+                cand_6 = "Maw of Malmortius (Anti-AP)"
+            elif fed_ad:
+                cand_6 = "Guardian Angel (Supervivencia)"
+            elif "letalidad" in build_style.lower() or "brillo" in build_style.lower():
+                cand_6 = "Bloodthirster"
+            else:
+                cand_6 = "Bloodthirster"
+            quest_item_6 = resolve_item(
+                cand_6,
+                fallback_value="Rapid Firecannon",
+                map_id=map_id,
+                archetype=archetype,
+                is_boots=False,
+                is_defensive=False,
+                exclude_ids=used_6 | forbidden_ids,
+            )
+
     # Marcar tickets visuales ESTRICTAMENTE contra itemIDs reales del inventario (sin fallbacks ni fuzzy)
     ignored_ids = {"2003", "2010", "2031", "2052", "2055", "2138", "2139", "2140", "3340", "3363", "3364"}
     owned_ids: set[str] = {
@@ -1859,6 +1919,8 @@ def get_live_build_advice(
     }
 
     ordered_slots = [boots_obj, core_objs[0], core_objs[1], sit_objs[0], sit_objs[1], sit_objs[2]]
+    if quest_item_6:
+        ordered_slots.append(quest_item_6)
     next_assigned = False
     for slot in ordered_slots:
         sid = str(slot.get("id") or "").strip()
@@ -1889,6 +1951,8 @@ def get_live_build_advice(
         "boots_item": boots_obj,
         "core_items": core_objs,
         "situational_items": sit_objs,
+        "quest_item_6": quest_item_6,
+        "role_quest": get_role_quest_2026(role, game_mode),
         "reasons": reasons or ["Comp equilibrada: sigue el núcleo estándar y compra 1 Pink antes de objetivos."],
         "threats": threats,
         "gemini_tip": gemini_note["tip"] if gemini_note else None,

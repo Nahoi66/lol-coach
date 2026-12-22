@@ -155,6 +155,8 @@ class VoiceCoach:
                     all_slots.append(build["boots_item"])
                 all_slots.extend(build.get("core_items") or [])
                 all_slots.extend(build.get("situational_items") or [])
+                if build.get("quest_item_6"):
+                    all_slots.append(build["quest_item_6"])
                 for sl in all_slots:
                     if isinstance(sl, dict) and sl.get("status") == "next":
                         next_item = sl

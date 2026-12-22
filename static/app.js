@@ -254,6 +254,14 @@ function renderChampSelect(data) {
   }
 
   document.getElementById('cs-role-badge').textContent = adv.role || '--';
+  const csQuest = document.getElementById('cs-role-quest');
+  if (csQuest && adv.role_quest) {
+    csQuest.classList.remove('hidden');
+    csQuest.textContent = adv.role_quest.badge;
+    csQuest.title = adv.role_quest.reward;
+  } else if (csQuest) {
+    csQuest.classList.add('hidden');
+  }
   document.getElementById('cs-summoner').textContent = adv.summoner.hechizo;
   document.getElementById('cs-summoner-reason').textContent = adv.summoner.razon;
   setList('cs-plan', adv.plan_lvl_1_3);
@@ -369,12 +377,27 @@ function renderLiveGame(data) {
     stylePill.textContent = build.build_style || 'Auto-actualizable';
   }
 
+  const liveQuest = document.getElementById('live-role-quest');
+  if (liveQuest && build.role_quest) {
+    liveQuest.classList.remove('hidden');
+    liveQuest.innerHTML = `<strong>${build.role_quest.badge}:</strong> ${build.role_quest.reward}`;
+  } else if (liveQuest) {
+    liveQuest.classList.add('hidden');
+  }
+
   renderItemSlot('build-boots', build.boots_item, build.boots);
   renderItemSlot('build-core-1', (build.core_items || [])[0], build.core[0]);
   renderItemSlot('build-core-2', (build.core_items || [])[1], build.core[1]);
   renderItemSlot('build-sit-1', (build.situational_items || [])[0], build.situational[0]);
   renderItemSlot('build-sit-2', (build.situational_items || [])[1], build.situational[1]);
   renderItemSlot('build-sit-3', (build.situational_items || [])[2], build.situational[2]);
+  const row6 = document.getElementById('build-row-6');
+  if (row6 && build.quest_item_6) {
+    row6.classList.remove('hidden');
+    renderItemSlot('build-sit-4', build.quest_item_6, build.quest_item_6.display);
+  } else if (row6) {
+    row6.classList.add('hidden');
+  }
   setList('build-reasons', build.reasons);
 
   const gBox = document.getElementById('live-gemini-box');
