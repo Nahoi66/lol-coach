@@ -10,12 +10,31 @@ VALID_QUEUES = ("Solo/Dúo", "Flexible", "Normal", "ARAM")
 COACH_MEMORY_PATH = BASE_DIR / "coach_memory.json"
 PROFILE_ANALYSIS_PATH = BASE_DIR / "cache" / "profile_analysis.json"
 
-# 3 niveles adaptativos de metas (sube automáticamente al cumplir 2 bloques seguidos = 6 partidas)
+# 4 niveles adaptativos de metas (arranca según el rango real del perfil y sube al cumplir 2 bloques seguidos)
 ADAPTIVE_LEVELS = [
     {"level": 1, "name": "Nivel 1 · Oro", "max_deaths": 4.5, "min_cs": 6.8, "min_kp": 52.0},
     {"level": 2, "name": "Nivel 2 · Platino", "max_deaths": 3.8, "min_cs": 7.2, "min_kp": 56.0},
     {"level": 3, "name": "Nivel 3 · Esmeralda", "max_deaths": 3.2, "min_cs": 7.6, "min_kp": 60.0},
+    {"level": 4, "name": "Nivel 4 · Diamante+", "max_deaths": 2.8, "min_cs": 8.0, "min_kp": 62.0},
 ]
+
+
+def _starting_level_index_from_profile() -> int:
+    """Ajusta el nivel base de metas al rango real detectado en el análisis de perfil (LCU/OP.GG)."""
+    if not PROFILE_ANALYSIS_PATH.exists():
+        return 0
+    try:
+        prof = json.loads(PROFILE_ANALYSIS_PATH.read_text(encoding="utf-8"))
+        rk = f"{prof.get('rank_label', '')} {prof.get('tier', '')}".lower()
+        if any(w in rk for w in ("diamante", "diamond", "maestro", "master", "retador", "challenger")):
+            return 3
+        if any(w in rk for w in ("esmeralda", "emerald")):
+            return 2
+        if any(w in rk for w in ("platino", "platinum")):
+            return 1
+    except Exception:
+        pass
+    return 0
 
 
 def ensure_history_file():
@@ -124,17 +143,19 @@ def _block_meets_level(games: list[dict], lvl: dict) -> bool:
 
 def compute_adaptive_level(all_rows: list[dict]) -> dict:
     """
-    Calcula el nivel activo (Oro -> Platino -> Esmeralda) y el promedio móvil de las últimas 9 partidas.
-    Sube al siguiente nivel si cumple el nivel actual en los últimos 2 bloques (6 partidas).
+    Calcula el nivel activo (Oro -> Platino -> Esmeralda -> Diamante+) y el promedio móvil de las últimas 9 partidas.
+    Parte desde el rango real detectado en el perfil y sube si cumple 2 bloques seguidos (6 partidas).
     """
-    active = ADAPTIVE_LEVELS[0]
+    idx = _starting_level_index_from_profile()
     if len(all_rows) >= 6:
         b1 = all_rows[-6:-3]
         b2 = all_rows[-3:]
-        if _block_meets_level(b1, ADAPTIVE_LEVELS[0]) and _block_meets_level(b2, ADAPTIVE_LEVELS[0]):
-            active = ADAPTIVE_LEVELS[1]
-            if _block_meets_level(b1, ADAPTIVE_LEVELS[1]) and _block_meets_level(b2, ADAPTIVE_LEVELS[1]):
-                active = ADAPTIVE_LEVELS[2]
+        while idx < len(ADAPTIVE_LEVELS) - 1:
+            if _block_meets_level(b1, ADAPTIVE_LEVELS[idx]) and _block_meets_level(b2, ADAPTIVE_LEVELS[idx]):
+                idx += 1
+            else:
+                break
+    active = ADAPTIVE_LEVELS[idx]
 
     last_9 = all_rows[-9:]
     if last_9:
@@ -361,8 +382,12 @@ def merge_lcu_analysis_into_memory(analysis: dict, diagnosis: dict) -> dict:
     )
     hot_txt = ", ".join(hot_set[:6]) if hot_set else "aprendiendo"
     cold_txt = ", ".join(cold_set) if cold_set else "ninguno"
+    rank_lbl = analysis.get("rank_label", "Sin clasificar")
+    lvl_now = compute_adaptive_level(read_history(queue_filter="Solo/Dúo"))
+    mem["active_level"] = lvl_now["name"]
     mem["gemini_memory_prompt"] = (
-        f"Memoria evolutiva del jugador ({mem.get('active_level', 'Nivel 1')}): "
+        f"Memoria evolutiva del jugador (Rango real: {rank_lbl} · {mem['active_level']}): "
+        f"Calibra la profundidad táctica a su elo real ({rank_lbl}); evita consejos básicos si es Platino+. "
         f"Pool en forma: {hot_txt}. Picks fríos a evitar: {cold_txt}. {mem['learning_summary']}"
     )
     mem["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
