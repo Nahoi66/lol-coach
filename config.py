@@ -7,14 +7,14 @@ BASE_DIR = Path(__file__).resolve().parent
 ENV_PATH = BASE_DIR / ".env"
 load_dotenv(ENV_PATH)
 
-ACCOUNT_NAME = os.getenv("ACCOUNT_NAME", "PLN YolaKeria#666").strip() or "PLN YolaKeria#666"
+ACCOUNT_NAME = os.getenv("ACCOUNT_NAME", "TuNombre#LAS").strip() or "TuNombre#LAS"
 ACCOUNT_REGION = os.getenv("ACCOUNT_REGION", "LAS").strip().upper() or "LAS"
 
 
 def build_profile_urls(account_name: str, region: str) -> tuple[str, str]:
     """Construye las URLs oficiales de Porofessor Live y OP.GG para cualquier Riot ID y región."""
     reg = (region or "LAS").strip().lower()
-    slug_raw = (account_name or "PLN YolaKeria#666").strip().replace("#", "-")
+    slug_raw = (account_name or "TuNombre#LAS").strip().replace("#", "-")
     slug = quote(slug_raw, safe="-")
     poro = f"https://porofessor.gg/es/live/{reg}/{slug}"
     opgg = f"https://op.gg/es-419/lol/summoners/{reg}/{slug}"

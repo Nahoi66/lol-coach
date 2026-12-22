@@ -249,7 +249,7 @@ function renderChampSelect(data) {
   if (!adv) {
     document.getElementById('cs-summoner').textContent = 'Pre-selecciona tu campeón';
     document.getElementById('cs-summoner-reason').textContent = 'Las runas y hechizos aparecerán al instante.';
-    setList('cs-plan', ['Selecciona Ashe, Varus, Vex, Neeko o Braum.']);
+    setList('cs-plan', ['Pre-selecciona o fija tu campeón en LoL para ver el plan de línea Nivel 1–3 y las ventanas de castigo.']);
     return;
   }
 
