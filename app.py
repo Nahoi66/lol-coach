@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import threading
 import time
 from collections import OrderedDict
@@ -644,6 +645,16 @@ def api_feedback():
 def api_mute():
     muted = voice_coach.toggle_mute()
     return jsonify({"muted": muted})
+
+
+@app.route("/api/shutdown", methods=["POST"])
+def api_shutdown():
+    def _stop():
+        time.sleep(0.4)
+        os._exit(0)
+
+    threading.Thread(target=_stop, daemon=True).start()
+    return jsonify({"ok": True, "message": "LoL Coach apagado correctamente."})
 
 
 @app.route("/api/tts")

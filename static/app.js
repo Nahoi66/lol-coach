@@ -746,6 +746,19 @@ async function saveSettings() {
   }
 }
 
+async function shutdownCoach() {
+  if (!confirm('¿Apagar el servidor de LoL Coach?')) return;
+  try {
+    await fetch('/api/shutdown', { method: 'POST' });
+    const pill = document.getElementById('phase-pill');
+    if (pill) {
+      pill.textContent = 'Apagado';
+      pill.className = 'pill pill-idle';
+    }
+    alert('LoL Coach se apagó correctamente. Ya puedes cerrar esta pestaña.');
+  } catch (e) {}
+}
+
 initVoiceSelector();
 fetchState();
 setInterval(fetchState, 2000);
