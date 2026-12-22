@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LoL Coach · {{ account_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>LoL Coach <span id="brand-region" class="tag-region">{{ account_region }}</span></h1>
+        <p class="sub"><span id="brand-account">{{ account_name }}</span> · Solo Lectura (LCU + Live Client API)</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <span id="phase-pill" class="pill pill-idle">Esperando cliente...</span>
+      <span id="mode-pill" class="pill pill-warn hidden">Modo Prueba/ARAM</span>
+      <span id="patch-pill" class="pill pill-subtle" title="Sincronizado automáticamente con Riot Data Dragon">Parche -- · LAS</span>
+      <span id="gemini-pill" class="pill pill-subtle" title="Configura GEMINI_API_KEY en .env para enriquecer el análisis">Motor Local</span>
+      <button id="btn-mute" class="btn btn-secondary" onclick="toggleMute()">🔊 Voz: ON</button>
+      <select id="voice-select" class="voice-select" onchange="onVoiceChange()" title="Voz neuronal (Edge TTS)">
+        <option value="es-CL-LorenzoNeural" selected>Lorenzo (Chile)</option>
+        <option value="es-CL-CatalinaNeural">Catalina (Chile)</option>
+        <option value="es-MX-JorgeNeural">Jorge (México)</option>
+        <option value="es-MX-DaliaNeural">Dalia (México)</option>
+      </select>
+      <button id="btn-test-voice" class="btn btn-secondary" onclick="testVoice()">🎙️ Probar voz</button>
+      <button class="btn btn-secondary" onclick="openFeedbackModal()" title="Enviar comentario o bug con captura de la partida">💬 Feedback</button>
+      <button class="btn btn-ghost" onclick="openSettingsModal()" title="Cambiar cuenta local, GitHub o Webhook Discord">⚙️ Perfil</button>
+      <a id="link-porofessor" class="btn btn-primary" href="{{ porofessor_url }}" target="_blank" rel="noopener">Porofessor Live ↗</a>
+      <a id="link-opgg" class="btn btn-ghost" href="{{ opgg_url }}" target="_blank" rel="noopener">OP.GG ↗</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Barra rápida de prueba (útil sin el cliente abierto) -->
+    <section class="demo-bar">
+      <span class="demo-label">Vista rápida / Prueba:</span>
+      <button class="btn-chip" onclick="setDemo('off')" id="demo-off">Auto (Real)</button>
+      <button class="btn-chip" onclick="setDemo('champ_select')" id="demo-cs">Demo Fase 1 (Champ Select)</button>
+      <button class="btn-chip" onclick="setDemo('in_game')" id="demo-live">Demo Fase 2 (En Partida)</button>
+      <span id="last-updated" class="updated-time">--:--:--</span>
+    </section>
+
+    <!-- FASE 0: IDLE -->
+    <section id="section-idle" class="card">
+      <div class="idle-box">
+        <h2>Esperando Selección de Campeones o Partida en Vivo</h2>
+        <p>Abre el cliente de League of Legends y entra a cola. El panel cambiará automáticamente al detectar tu draft o el inicio de la partida.</p>
+        <div class="pool-badges">
+          <span class="badge">Pool ADC: <strong>Ashe, Varus</strong></span>
+          <span class="badge">Mid: <strong>Vex</strong></span>
+          <span class="badge">Support: <strong>Neeko, Braum</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- FASE 1: CHAMP SELECT -->
+    <section id="section-champ-select" class="hidden">
+      <div class="role-detected-bar">
+        <span id="cs-detected-role" class="pill pill-cyan">ROL DETECTADO: --</span>
+        <span id="cs-direct-opponent" class="muted">Rival directo: esperando picks...</span>
+      </div>
+
+      <div id="cs-ban-card" class="ban-banner hidden">
+        <div class="cp-left">
+          <span class="pill pill-danger">🚫 BAN RECOMENDADO</span>
+          <strong id="ban-primary" class="ban-pick">--</strong>
+          <span id="ban-alt" class="muted">--</span>
+        </div>
+        <div id="ban-reason" class="cp-reason">--</div>
+      </div>
+
+      <div id="cs-cold-warning" class="ban-banner hidden">
+        <div id="cs-cold-warning-text" class="cp-reason">--</div>
+      </div>
+
+      <div id="cs-counterpick-card" class="counterpick-dual hidden">
+        <div class="cp-header-row">
+          <span class="pill pill-cyan">Recomendaciones del Draft</span>
+          <span id="cp-team-needs" class="muted">--</span>
+        </div>
+        <div class="cp-options-grid">
+          <div class="cp-opt-box safe">
+            <div class="label">⭐ Opción Segura (En forma)</div>
+            <div class="cp-opt-title"><strong id="cp-safe-pick" class="cp-pick">--</strong> <span id="cp-role" class="muted">--</span></div>
+            <div id="cp-safe-reason" class="cp-reason">--</div>
+          </div>
+          <div class="cp-opt-box flex">
+            <div class="label">🧩 Opción Flex (Necesidad del equipo)</div>
+            <div class="cp-opt-title"><strong id="cp-flex-pick" class="cp-pick-flex">--</strong></div>
+            <div id="cp-flex-reason" class="cp-reason">--</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Fase 1 · Draft & Hechizo</h2>
+            <span id="cs-champ-badge" class="pill pill-gold">--</span>
+          </div>
+          <div class="summoner-box">
+            <div class="label">Hechizo recomendado</div>
+            <div id="cs-summoner" class="highlight-lg">--</div>
+            <div id="cs-summoner-reason" class="muted">--</div>
+          </div>
+          <div class="plan-box">
+            <div class="label">Plan de Línea (Nivel 1–3)</div>
+            <ul id="cs-plan" class="clean-list"></ul>
+          </div>
+          <div id="cs-gemini-box" class="gemini-box hidden">
+            <div class="label">Nota Gemini</div>
+            <p id="cs-gemini-text"></p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Runas Exactas</h2>
+            <span id="cs-role-badge" class="pill pill-subtle">--</span>
+          </div>
+          <div class="runes-grid">
+            <div class="rune-col">
+              <div class="label">Primaria</div>
+              <div id="rune-primary-tree" class="rune-tree">--</div>
+              <div id="rune-keystone" class="rune-keystone">--</div>
+              <ul id="rune-primary-list" class="clean-list"></ul>
+            </div>
+            <div class="rune-col">
+              <div class="label">Secundaria</div>
+              <div id="rune-secondary-tree" class="rune-tree">--</div>
+              <ul id="rune-secondary-list" class="clean-list"></ul>
+              <div class="label mt-12">Fragmentos</div>
+              <ul id="rune-shards" class="clean-list"></ul>
+            </div>
+          </div>
+          <div class="draft-teams">
+            <div><span class="label">Enemigos:</span> <span id="cs-enemies" class="muted">--</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FASE 2: LIVE GAME -->
+    <section id="section-live-game" class="hidden">
+      <div class="metrics-row">
+        <div class="metric-card">
+          <div class="label">Campeón / Tiempo</div>
+          <div id="live-champ-time" class="metric-val">--</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">K / D / A</div>
+          <div id="live-kda" class="metric-val">--</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">CS / min (Meta ≥ 6.8)</div>
+          <div id="live-cs" class="metric-val">--</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">KP% (Meta ≥ 52%)</div>
+          <div id="live-kp" class="metric-val">--</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">Visión / Oro</div>
+          <div id="live-vision-gold" class="metric-val">--</div>
+        </div>
+      </div>
+
+      <!-- Barra compacta de Checklist en Vivo (1 línea) -->
+      <div id="live-checklist-bar" class="live-checklist-bar mt-12"></div>
+
+      <div class="grid-2 mt-16">
+        <div class="card">
+          <div class="card-header">
+            <h2>Build Dinámica en Vivo</h2>
+            <span id="build-style-pill" class="pill pill-cyan">Estilo: --</span>
+          </div>
+          <div class="build-block">
+            <div class="build-row"><span class="slot-tag">Botas</span> <span id="build-boots" class="item-slot">--</span></div>
+            <div class="build-row"><span class="slot-tag">1º Núcleo</span> <span id="build-core-1" class="item-slot">--</span></div>
+            <div class="build-row"><span class="slot-tag">2º Núcleo</span> <span id="build-core-2" class="item-slot">--</span></div>
+            <div class="build-row"><span class="slot-tag sit">3º Sit.</span> <span id="build-sit-1" class="item-slot">--</span></div>
+            <div class="build-row"><span class="slot-tag sit">4º Sit.</span> <span id="build-sit-2" class="item-slot">--</span></div>
+            <div class="build-row"><span class="slot-tag sit">5º Def.</span> <span id="build-sit-3" class="item-slot">--</span></div>
+          </div>
+          <div class="label mt-12">Por qué esta build ahora</div>
+          <ul id="build-reasons" class="clean-list"></ul>
+          <div id="live-gemini-box" class="gemini-box hidden">
+            <div class="label">Nota Gemini</div>
+            <p id="live-gemini-text"></p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Radar Enemigo & Avisos de Voz</h2>
+            <span id="live-fed-badge" class="pill pill-danger hidden">Amenaza detectada</span>
+          </div>
+          <div id="live-enemies-table" class="mini-table-wrap"></div>
+          <div class="label mt-12">Avisos disparados en esta partida</div>
+          <ul id="voice-alerts-list" class="clean-list muted">
+            <li>Sin avisos todavía (Min 14 ADC · 4 muertes · Min 15 CS bajo).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- FASE 3: SIEMPRE VISIBLE — BLOQUE DE 3 & HISTORIAL -->
+    <section id="section-block" class="card mt-16">
+      <div class="card-header">
+        <h2>Fase 3 · Progreso del Bloque (3 Partidas)</h2>
+        <div class="block-progress-wrap">
+          <span id="adaptive-level-badge" class="pill pill-cyan">Nivel 1 · Oro</span>
+          <span id="block-adherence-badge" class="pill pill-green hidden">Cumplimiento: --</span>
+          <span id="block-badge" class="pill pill-gold">Bloque #1 · 0/3</span>
+          <span id="total-games-label" class="muted">0 partidas en historial.csv</span>
+        </div>
+      </div>
+      <div id="rolling-9-bar" class="rolling-bar muted hidden"></div>
+
+      <div id="block-checklist" class="checklist-row"></div>
+
+      <div class="table-wrap mt-12">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Campeón</th>
+              <th>Rol</th>
+              <th>K/D/A</th>
+              <th>CS/m</th>
+              <th>KP%</th>
+              <th>Duración</th>
+              <th>Tickets (Pool·D·CS·KP)</th>
+            </tr>
+          </thead>
+          <tbody id="block-table-body">
+            <tr><td colspan="8" class="muted center">Aún no hay partidas guardadas. Al terminar tu próxima partida se guardará sola.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="verdict-grid mt-12">
+        <div class="verdict-box err">
+          <div class="label">Error #1 del bloque</div>
+          <div id="block-error">--</div>
+        </div>
+        <div class="verdict-box ok">
+          <div class="label">Regla para el próximo bloque</div>
+          <div id="block-rule">--</div>
+        </div>
+      </div>
+
+      <!-- Memoria Evolutiva del Coach (coach_memory.json) -->
+      <div class="memory-box mt-12">
+        <div class="label">🧠 Memoria del Coach (coach_memory.json)</div>
+        <div class="memory-rows">
+          <div><span class="mem-tag hot">🔥 En forma / Pool Activo:</span> <span id="mem-hot-pool">--</span></div>
+          <div><span class="mem-tag cold">⚠️ Picks fríos (queman LP):</span> <span id="mem-cold-picks">--</span></div>
+          <div class="muted" id="mem-learning">--</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Enviar Feedback / Bug -->
+  <div id="modal-feedback" class="modal-backdrop hidden" onclick="closeModalBackdrop(event, 'modal-feedback')">
+    <div class="modal-card">
+      <div class="card-header">
+        <h2>💬 Enviar comentario o bug</h2>
+        <button class="btn-chip" onclick="closeModal('modal-feedback')">✕</button>
+      </div>
+      <p class="muted">Adjunta automáticamente tu campeón, rol, fase y build actual. Se guarda en <code>feedback/</code> y se envía a Discord si está conectado.</p>
+      <div class="form-group mt-12">
+        <label class="label">Tipo</label>
+        <select id="fb-category" class="input-field">
+          <option value="bug">🐛 Bug / algo recomendó mal</option>
+          <option value="idea">💡 Idea / mejora</option>
+          <option value="ok">✅ Todo funcionó bien</option>
+        </select>
+      </div>
+      <div class="form-group mt-12">
+        <label class="label">Comentario</label>
+        <textarea id="fb-comment" class="input-field" rows="3" placeholder="Ej: En Aram con Ezreal me recomendó X ítem raro..."></textarea>
+      </div>
+      <div id="fb-status" class="muted mt-12"></div>
+      <div class="modal-actions mt-12">
+        <button class="btn btn-ghost" onclick="closeModal('modal-feedback')">Cancelar</button>
+        <button class="btn btn-primary" onclick="submitFeedback()">Enviar reporte</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Perfil / Multi-Cuenta / Auto-Update -->
+  <div id="modal-settings" class="modal-backdrop hidden" onclick="closeModalBackdrop(event, 'modal-settings')">
+    <div class="modal-card">
+      <div class="card-header">
+        <h2>⚙️ Perfil local y Sincronización</h2>
+        <button class="btn-chip" onclick="closeModal('modal-settings')">✕</button>
+      </div>
+      <div class="form-group">
+        <label class="label">Riot ID (Nombre#TAG)</label>
+        <input id="set-account" class="input-field" type="text" placeholder="Ej: TuNombre#LAS" />
+      </div>
+      <div class="form-group mt-12">
+        <label class="label">Región</label>
+        <select id="set-region" class="input-field">
+          <option value="LAS">LAS</option>
+          <option value="LAN">LAN</option>
+          <option value="NA">NA</option>
+          <option value="BR">BR</option>
+          <option value="EUW">EUW</option>
+        </select>
+      </div>
+      <div class="form-group mt-12">
+        <label class="label">Repo GitHub (para auto-update)</label>
+        <input id="set-github" class="input-field" type="text" placeholder="ej: tuusuario/lol-coach" />
+      </div>
+      <div class="form-group mt-12">
+        <label class="label">Webhook de Discord (opcional, para recibir bugs al celular)</label>
+        <input id="set-discord" class="input-field" type="password" placeholder="https://discord.com/api/webhooks/..." />
+      </div>
+      <div id="set-status" class="muted mt-12"></div>
+      <div class="modal-actions mt-12">
+        <button class="btn btn-ghost" onclick="closeModal('modal-settings')">Cerrar</button>
+        <button class="btn btn-primary" onclick="saveSettings()">Guardar en .env</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

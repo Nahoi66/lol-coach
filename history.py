@@ -1,0 +1,471 @@
+import csv
+import json
+from datetime import datetime
+from config import ALLOWED_POOL, BASE_DIR, HISTORY_CSV_PATH
+from champion_data import normalize_champ_name
+
+CSV_HEADERS = ["Fecha", "Champ", "Rol", "K", "D", "A", "CS_min", "KP", "Duracion_min", "Resultado"]
+COACH_MEMORY_PATH = BASE_DIR / "coach_memory.json"
+
+# 3 niveles adaptativos de metas (sube automáticamente al cumplir 2 bloques seguidos = 6 partidas)
+ADAPTIVE_LEVELS = [
+    {"level": 1, "name": "Nivel 1 · Oro", "max_deaths": 4.5, "min_cs": 6.8, "min_kp": 52.0},
+    {"level": 2, "name": "Nivel 2 · Platino", "max_deaths": 3.8, "min_cs": 7.2, "min_kp": 56.0},
+    {"level": 3, "name": "Nivel 3 · Esmeralda", "max_deaths": 3.2, "min_cs": 7.6, "min_kp": 60.0},
+]
+
+
+def ensure_history_file():
+    if not HISTORY_CSV_PATH.exists():
+        with open(HISTORY_CSV_PATH, "w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(CSV_HEADERS)
+
+
+def save_game_snapshot(live_snapshot: dict) -> dict:
+    """Guarda el último snapshot válido en historial.csv y actualiza coach_memory.json."""
+    ensure_history_file()
+    me = live_snapshot.get("me", {})
+    dur_min = round(float(live_snapshot.get("game_time_sec", 0.0)) / 60.0, 1)
+    result = str(live_snapshot.get("game_result", "")).strip().upper()
+    if result not in ("V", "D"):
+        result = ""
+    row = {
+        "Fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "Champ": normalize_champ_name(me.get("champion", "Desconocido")),
+        "Rol": me.get("role", "ADC"),
+        "K": int(me.get("kills", 0)),
+        "D": int(me.get("deaths", 0)),
+        "A": int(me.get("assists", 0)),
+        "CS_min": round(float(me.get("cs_per_min", 0.0)), 2),
+        "KP": round(float(me.get("kp_pct", 0.0)), 1),
+        "Duracion_min": dur_min,
+        "Resultado": result,
+    }
+    with open(HISTORY_CSV_PATH, "a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=CSV_HEADERS)
+        writer.writerow(row)
+    rebuild_coach_memory()
+    return row
+
+
+def read_history() -> list[dict]:
+    ensure_history_file()
+    rows = []
+    try:
+        with open(HISTORY_CSV_PATH, "r", newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for r in reader:
+                try:
+                    rows.append(
+                        {
+                            "Fecha": r.get("Fecha", ""),
+                            "Champ": normalize_champ_name(r.get("Champ", "")),
+                            "Rol": r.get("Rol", "ADC"),
+                            "K": int(float(r.get("K", 0))),
+                            "D": int(float(r.get("D", 0))),
+                            "A": int(float(r.get("A", 0))),
+                            "CS_min": float(r.get("CS_min", 0.0)),
+                            "KP": float(r.get("KP", 0.0)),
+                            "Duracion_min": float(r.get("Duracion_min", 0.0)),
+                            "Resultado": str(r.get("Resultado", "") or "").strip().upper(),
+                        }
+                    )
+                except Exception:
+                    continue
+    except Exception:
+        return []
+    return rows
+
+
+def _block_meets_level(games: list[dict], lvl: dict) -> bool:
+    if not games:
+        return False
+    n = len(games)
+    avg_d = sum(g["D"] for g in games) / n
+    avg_kp = sum(g["KP"] for g in games) / n
+    adc_games = [g for g in games if g.get("Rol") == "ADC"]
+    avg_cs = (sum(g["CS_min"] for g in adc_games) / len(adc_games)) if adc_games else None
+
+    if avg_d > lvl["max_deaths"]:
+        return False
+    if avg_kp < lvl["min_kp"]:
+        return False
+    if avg_cs is not None and avg_cs < lvl["min_cs"]:
+        return False
+    return True
+
+
+def compute_adaptive_level(all_rows: list[dict]) -> dict:
+    """
+    Calcula el nivel activo (Oro -> Platino -> Esmeralda) y el promedio móvil de las últimas 9 partidas.
+    Sube al siguiente nivel si cumple el nivel actual en los últimos 2 bloques (6 partidas).
+    """
+    active = ADAPTIVE_LEVELS[0]
+    if len(all_rows) >= 6:
+        b1 = all_rows[-6:-3]
+        b2 = all_rows[-3:]
+        if _block_meets_level(b1, ADAPTIVE_LEVELS[0]) and _block_meets_level(b2, ADAPTIVE_LEVELS[0]):
+            active = ADAPTIVE_LEVELS[1]
+            if _block_meets_level(b1, ADAPTIVE_LEVELS[1]) and _block_meets_level(b2, ADAPTIVE_LEVELS[1]):
+                active = ADAPTIVE_LEVELS[2]
+
+    last_9 = all_rows[-9:]
+    if last_9:
+        n9 = len(last_9)
+        avg_d9 = round(sum(g["D"] for g in last_9) / n9, 2)
+        avg_kp9 = round(sum(g["KP"] for g in last_9) / n9, 1)
+        adc9 = [g for g in last_9 if g.get("Rol") == "ADC"]
+        avg_cs9 = round(sum(g["CS_min"] for g in adc9) / len(adc9), 2) if adc9 else None
+    else:
+        n9, avg_d9, avg_kp9, avg_cs9 = 0, None, None, None
+
+    return {
+        **active,
+        "rolling_9": {
+            "count": n9,
+            "avg_deaths": avg_d9,
+            "avg_cs_adc": avg_cs9,
+            "avg_kp": avg_kp9,
+        },
+    }
+
+
+def rebuild_coach_memory(rows: list[dict] | None = None, write_disk: bool = True) -> dict:
+    """
+    Construye y guarda coach_memory.json leyendo historial.csv:
+      - 🔥 En forma / Pool Activo: >= 55% WR (en >= 3 partidas) o base inicial sin caer en frío.
+      - ⚠️ Pick frío (quema LP): <= 40% WR en >= 4 partidas.
+      - Tendencias reales de muertes, CS/m, KP% y mejor rol.
+    """
+    all_rows = rows if rows is not None else read_history()
+    lvl = compute_adaptive_level(all_rows)
+    base_pool = sorted(ALLOWED_POOL)
+
+    champ_stats: dict[str, dict] = {}
+    role_counts: dict[str, int] = {}
+
+    for g in all_rows:
+        c = normalize_champ_name(g.get("Champ", ""))
+        if not c:
+            continue
+        role = g.get("Rol", "ADC")
+        role_counts[role] = role_counts.get(role, 0) + 1
+        st = champ_stats.setdefault(
+            c,
+            {"champ": c, "games": 0, "wins": 0, "losses": 0, "known_results": 0, "d_sum": 0.0, "cs_sum": 0.0, "kp_sum": 0.0, "roles": {}},
+        )
+        st["games"] += 1
+        st["d_sum"] += float(g.get("D", 0))
+        st["cs_sum"] += float(g.get("CS_min", 0.0))
+        st["kp_sum"] += float(g.get("KP", 0.0))
+        st["roles"][role] = st["roles"].get(role, 0) + 1
+        res = str(g.get("Resultado", "")).upper()
+        if res == "V":
+            st["wins"] += 1
+            st["known_results"] += 1
+        elif res == "D":
+            st["losses"] += 1
+            st["known_results"] += 1
+
+    hot_pool: list[str] = []
+    cold_picks: list[str] = []
+    experimental_picks: list[str] = []
+    champ_summary: dict[str, dict] = {}
+
+    for c, st in champ_stats.items():
+        n = st["games"]
+        known = st["known_results"]
+        wr = round((st["wins"] / known) * 100.0, 1) if known > 0 else None
+        avg_d = round(st["d_sum"] / n, 2)
+        avg_cs = round(st["cs_sum"] / n, 2)
+        avg_kp = round(st["kp_sum"] / n, 1)
+        main_role = max(st["roles"].items(), key=lambda x: x[1])[0] if st["roles"] else "ADC"
+
+        # Clasificación dinámica
+        is_cold = (known >= 4 and wr is not None and wr <= 40.0) or (
+            known == 0 and n >= 4 and avg_d >= 7.0 and avg_kp < 42.0
+        )
+        is_hot = (known >= 3 and wr is not None and wr >= 55.0) or (
+            known == 0 and n >= 3 and avg_d <= lvl["max_deaths"] and avg_kp >= lvl["min_kp"]
+        )
+
+        if is_cold:
+            tier = "cold"
+            cold_picks.append(c)
+        elif is_hot:
+            tier = "hot"
+            hot_pool.append(c)
+        elif c in ALLOWED_POOL:
+            tier = "hot"
+            hot_pool.append(c)
+        else:
+            tier = "experimental"
+            experimental_picks.append(c)
+
+        champ_summary[c] = {
+            "champ": c,
+            "tier": tier,
+            "games": n,
+            "wins": st["wins"],
+            "losses": st["losses"],
+            "wr_pct": wr,
+            "avg_deaths": avg_d,
+            "avg_cs": avg_cs,
+            "avg_kp": avg_kp,
+            "main_role": main_role,
+        }
+
+    # Garantizar que los campeones base que aún no se han jugado estén en hot_pool (salvo si cayeron a cold)
+    for base_c in base_pool:
+        if base_c not in hot_pool and base_c not in cold_picks:
+            hot_pool.append(base_c)
+
+    # Ordenar hot_pool priorizando los promovidos con mejor WR y luego base
+    hot_pool.sort(
+        key=lambda c: (
+            -(champ_summary.get(c, {}).get("wr_pct") or 54.0),
+            -(champ_summary.get(c, {}).get("games") or 0),
+            c,
+        )
+    )
+    cold_picks.sort()
+
+    best_role = max(role_counts.items(), key=lambda x: x[1])[0] if role_counts else "ADC"
+    r9 = lvl["rolling_9"]
+    if r9["count"] > 0:
+        cs9_txt = f"{r9['avg_cs_adc']} CS/m" if r9["avg_cs_adc"] is not None else "N/A"
+        learning_summary = (
+            f"Rol principal: {best_role} · Últimas {r9['count']} rankeds: "
+            f"{r9['avg_deaths']} muertes, {cs9_txt}, {r9['avg_kp']}% KP ({lvl['name']})."
+        )
+    else:
+        learning_summary = (
+            f"Base inicial lista ({', '.join(base_pool)}). Al terminar tus rankeds el coach promoverá tus picks con ≥55% WR y marcará fríos ≤40% WR."
+        )
+
+    cold_txt = ", ".join(cold_picks) if cold_picks else "ninguno"
+    gemini_memory_prompt = (
+        f"Memoria evolutiva del jugador ({lvl['name']}): "
+        f"Pool en forma: {', '.join(hot_pool[:6])}. "
+        f"Picks fríos a evitar: {cold_txt}. {learning_summary}"
+    )
+
+    memory = {
+        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "total_ranked_games": len(all_rows),
+        "active_level": lvl["name"],
+        "best_role": best_role,
+        "hot_pool": hot_pool,
+        "cold_picks": cold_picks,
+        "experimental_picks": experimental_picks,
+        "champions": champ_summary,
+        "learning_summary": learning_summary,
+        "gemini_memory_prompt": gemini_memory_prompt,
+    }
+
+    if write_disk:
+        try:
+            COACH_MEMORY_PATH.write_text(
+                json.dumps(memory, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        except Exception:
+            pass
+
+    return memory
+
+
+def get_coach_memory(rows: list[dict] | None = None) -> dict:
+    if rows is not None:
+        return rebuild_coach_memory(rows=rows, write_disk=False)
+    if not COACH_MEMORY_PATH.exists():
+        return rebuild_coach_memory(write_disk=True)
+    try:
+        data = json.loads(COACH_MEMORY_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and "hot_pool" in data:
+            return data
+    except Exception:
+        pass
+    return rebuild_coach_memory(write_disk=True)
+
+
+def get_champ_memory_status(champ: str, memory: dict | None = None) -> dict:
+    """Clasifica un campeón en 'hot' (En forma), 'cold' (Pick frío) o 'experimental' (0-2p)."""
+    mem = memory or get_coach_memory()
+    c = normalize_champ_name(champ)
+    if c in mem.get("cold_picks", []):
+        st = mem.get("champions", {}).get(c, {})
+        wr = st.get("wr_pct")
+        wr_txt = f"{wr}% WR en {st.get('games', 0)}p" if wr is not None else f"{st.get('games', 0)}p"
+        return {"tier": "cold", "label": f"Pick frío ({wr_txt})", "games": st.get("games", 0)}
+    if c in mem.get("hot_pool", []):
+        st = mem.get("champions", {}).get(c, {})
+        wr = st.get("wr_pct")
+        detail = f"{wr}% WR" if wr is not None else "En forma"
+        return {"tier": "hot", "label": f"En forma ({detail})", "games": st.get("games", 0)}
+    st = mem.get("champions", {}).get(c, {})
+    return {"tier": "experimental", "label": f"Experimental ({st.get('games', 0)}p)", "games": st.get("games", 0)}
+
+
+def get_recent_5_profile(rows: list[dict] | None = None) -> dict:
+    """Promedio real de las últimas 5 partidas + punto débil + memoria evolutiva para Gemini."""
+    all_rows = rows if rows is not None else read_history()
+    lvl = compute_adaptive_level(all_rows)
+    mem = get_coach_memory(rows if rows is not None else None)
+    last_5 = all_rows[-5:]
+    if not last_5:
+        return {
+            "count": 0,
+            "level": lvl,
+            "weakness": "Sin historial aún: enfocar en morir ≤ 4.5, farm ≥ 6.8 CS/m y KP ≥ 52%.",
+            "prompt_line": mem.get("gemini_memory_prompt", ""),
+        }
+
+    n = len(last_5)
+    avg_d = round(sum(g["D"] for g in last_5) / n, 2)
+    avg_kp = round(sum(g["KP"] for g in last_5) / n, 1)
+    adc5 = [g for g in last_5 if g.get("Rol") == "ADC"]
+    avg_cs = round(sum(g["CS_min"] for g in adc5) / len(adc5), 2) if adc5 else None
+
+    weaknesses = []
+    if avg_d > lvl["max_deaths"]:
+        weaknesses.append(f"muertes altas ({avg_d} vs meta ≤ {lvl['max_deaths']})")
+    if avg_kp < lvl["min_kp"]:
+        weaknesses.append(f"KP bajo ({avg_kp}% vs meta ≥ {int(lvl['min_kp'])}%)")
+    if avg_cs is not None and avg_cs < lvl["min_cs"]:
+        weaknesses.append(f"CS bajo ({avg_cs}/m vs meta ≥ {lvl['min_cs']}/m)")
+
+    weakness_txt = "; ".join(weaknesses) if weaknesses else "cumpliendo metas (mantener consistencia)"
+    cs_str = f"{avg_cs} CS/m" if avg_cs is not None else "N/A"
+    prompt_line = (
+        f"{mem.get('gemini_memory_prompt', '')} "
+        f"Últimas {n} rankeds: {avg_d} muertes/p, {cs_str}, {avg_kp}% KP. Punto débil actual: {weakness_txt}."
+    )
+    return {
+        "count": n,
+        "avg_deaths": avg_d,
+        "avg_cs_adc": avg_cs,
+        "avg_kp": avg_kp,
+        "level": lvl,
+        "weakness": weakness_txt,
+        "prompt_line": prompt_line,
+    }
+
+
+def get_block_summary(rows: list[dict] | None = None) -> dict:
+    """Calcula el progreso del bloque (1/3, 2/3, 3/3), nivel adaptativo, memoria del coach y resumen."""
+    all_rows = rows if rows is not None else read_history()
+    adaptive = compute_adaptive_level(all_rows)
+    memory = get_coach_memory(rows if rows is not None else None)
+    hot_set = set(memory.get("hot_pool", []))
+    cold_set = set(memory.get("cold_picks", []))
+    total = len(all_rows)
+
+    if total == 0:
+        return {
+            "total_games": 0,
+            "block_number": 1,
+            "block_progress": 0,
+            "block_label": "0/3",
+            "block_complete": False,
+            "adaptive": adaptive,
+            "memory": memory,
+            "adherence_label": None,
+            "last_3": [],
+            "checklist": None,
+            "error_1": "Aún no hay partidas guardadas en historial.csv.",
+            "next_rule": "Juega tu primer bloque de 3 partidas con tu Pool Activo o un flex de equipo.",
+        }
+
+    rem = total % 3
+    block_progress = 3 if rem == 0 else rem
+    block_number = (total - 1) // 3 + 1
+    last_3 = all_rows[-3:]
+
+    n = len(last_3)
+    good_pick_count = sum(1 for g in last_3 if normalize_champ_name(g["Champ"]) not in cold_set)
+    in_hot_count = sum(1 for g in last_3 if normalize_champ_name(g["Champ"]) in hot_set)
+    avg_deaths = round(sum(g["D"] for g in last_3) / n, 2)
+    avg_kp = round(sum(g["KP"] for g in last_3) / n, 1)
+
+    adc_games = [g for g in last_3 if g.get("Rol") == "ADC"]
+    avg_cs_adc = (
+        round(sum(g["CS_min"] for g in adc_games) / len(adc_games), 2)
+        if adc_games
+        else None
+    )
+
+    max_d = adaptive["max_deaths"]
+    min_cs = adaptive["min_cs"]
+    min_kp = adaptive["min_kp"]
+
+    pool_ok = good_pick_count == n
+    deaths_ok = avg_deaths <= max_d
+    cs_ok = (avg_cs_adc >= min_cs) if avg_cs_adc is not None else True
+    kp_ok = avg_kp >= min_kp
+
+    if not pool_ok:
+        cold_used = [g["Champ"] for g in last_3 if normalize_champ_name(g["Champ"]) in cold_set]
+        error_1 = f"Jugaste picks fríos que queman LP ({', '.join(cold_used)})."
+        next_rule = f"Evita {', '.join(cold_used)} y prioriza tu Pool Activo ({', '.join(memory['hot_pool'][:4])})."
+    elif not deaths_ok:
+        error_1 = f"Demasiadas muertes promedio ({avg_deaths} vs meta ≤ {max_d})."
+        next_rule = "Juega detrás de tu frontline y corta la sesión si llegas a 7+ muertes en una partida."
+    elif not kp_ok:
+        error_1 = f"Baja participación en peleas ({avg_kp}% KP vs meta ≥ {int(min_kp)}%)."
+        next_rule = "Rota a Mid al minuto 14 con 1 Pink y llega 20 segundos antes a cada dragón."
+    elif not cs_ok and avg_cs_adc is not None:
+        error_1 = f"Farmeo de ADC bajo ({avg_cs_adc} CS/m vs meta ≥ {min_cs})."
+        next_rule = "Prioriza oleadas seguras en Mid y no regales waves por peleas sin objetivo."
+    else:
+        error_1 = f"Sin errores críticos: cumpliste todas las metas de {adaptive['name']}."
+        next_rule = "Mantén este nivel en 2 bloques seguidos para subir al siguiente rango de metas."
+
+    enriched_last_3 = []
+    for g in reversed(last_3):
+        c = normalize_champ_name(g["Champ"])
+        g_pool = c not in cold_set
+        g_deaths = g["D"] <= max_d
+        g_cs = (g["CS_min"] >= min_cs) if g.get("Rol") == "ADC" else True
+        g_kp = g["KP"] >= min_kp
+        passed = sum([g_pool, g_deaths, g_cs, g_kp])
+        enriched_last_3.append(
+            {
+                **g,
+                "tickets": {
+                    "pool": g_pool,
+                    "deaths": g_deaths,
+                    "cs": g_cs,
+                    "kp": g_kp,
+                    "passed": passed,
+                    "total": 4,
+                    "icons": "".join("✅" if ok else "❌" for ok in (g_pool, g_deaths, g_cs, g_kp)),
+                },
+            }
+        )
+
+    block_passed = sum([pool_ok, deaths_ok, cs_ok, kp_ok])
+    adherence_label = f"Cumplimiento: {block_passed}/4 ✅"
+
+    return {
+        "total_games": total,
+        "block_number": block_number,
+        "block_progress": block_progress,
+        "block_label": f"{block_progress}/3",
+        "block_complete": block_progress == 3 and total >= 3,
+        "adaptive": adaptive,
+        "memory": memory,
+        "adherence_label": adherence_label,
+        "last_3": enriched_last_3,
+        "checklist": {
+            "pool": {"ok": pool_ok, "value": f"{in_hot_count}/{n} en forma"},
+            "deaths": {"ok": deaths_ok, "value": f"{avg_deaths} (≤ {max_d})"},
+            "cs_adc": {
+                "ok": cs_ok,
+                "value": f"{avg_cs_adc} (≥ {min_cs})" if avg_cs_adc is not None else "N/A (Sin ADC)",
+            },
+            "kp": {"ok": kp_ok, "value": f"{avg_kp}% (≥ {int(min_kp)}%)"},
+        },
+        "error_1": error_1,
+        "next_rule": next_rule,
+    }

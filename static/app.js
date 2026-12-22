@@ -1,0 +1,650 @@
+let voiceMuted = false;
+let lastSpokenEventId = null;
+let cachedSpanishVoice = null;
+const DEFAULT_NEURAL_VOICE = 'es-CL-LorenzoNeural';
+
+// Cola de reproducción HTML5 <audio> para que no se pisen 2 frases seguidas
+const audioQueue = [];
+let isPlayingAudio = false;
+const ttsAudioEl = new Audio();
+ttsAudioEl.volume = 1.0;
+
+function getSelectedVoice() {
+  const sel = document.getElementById('voice-select');
+  if (sel && sel.value) return sel.value;
+  return localStorage.getItem('lol_coach_voice') || DEFAULT_NEURAL_VOICE;
+}
+
+function initVoiceSelector() {
+  const saved = localStorage.getItem('lol_coach_voice');
+  const sel = document.getElementById('voice-select');
+  if (sel && saved) {
+    const exists = Array.from(sel.options).some(o => o.value === saved);
+    if (exists) sel.value = saved;
+  }
+}
+
+function onVoiceChange() {
+  const sel = document.getElementById('voice-select');
+  if (sel && sel.value) {
+    localStorage.setItem('lol_coach_voice', sel.value);
+  }
+}
+
+function pickSpanishVoice() {
+  if (!('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  if (!voices.length) return null;
+  const preferred =
+    voices.find(v => /es-(419|MX|AR|CL|CO|ES)/i.test(v.lang)) ||
+    voices.find(v => v.lang && v.lang.toLowerCase().startsWith('es')) ||
+    voices.find(v => /spanish|español|sabina|helena|pablo|laura/i.test(v.name || ''));
+  cachedSpanishVoice = preferred || voices[0];
+  return cachedSpanishVoice;
+}
+
+if ('speechSynthesis' in window) {
+  window.speechSynthesis.onvoiceschanged = () => pickSpanishVoice();
+  pickSpanishVoice();
+}
+
+function speakFallbackBrowser(text, onDone) {
+  if (!('speechSynthesis' in window)) {
+    if (onDone) onDone();
+    return;
+  }
+  try {
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'es-CL';
+    utter.volume = 1.0;
+    utter.rate = 1.05;
+    const v = cachedSpanishVoice || pickSpanishVoice();
+    if (v) utter.voice = v;
+    utter.onend = () => { if (onDone) onDone(); };
+    utter.onerror = () => { if (onDone) onDone(); };
+    window.speechSynthesis.speak(utter);
+  } catch (e) {
+    if (onDone) onDone();
+  }
+}
+
+async function processAudioQueue() {
+  if (isPlayingAudio || audioQueue.length === 0) return;
+  const item = audioQueue.shift();
+  if (!item || (!item.force && voiceMuted)) {
+    processAudioQueue();
+    return;
+  }
+
+  isPlayingAudio = true;
+  const finish = () => {
+    isPlayingAudio = false;
+    processAudioQueue();
+  };
+
+  try {
+    const voice = getSelectedVoice();
+    const url = `/api/tts?text=${encodeURIComponent(item.text)}&voice=${encodeURIComponent(voice)}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('TTS HTTP ' + res.status);
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+
+    ttsAudioEl.onended = () => {
+      URL.revokeObjectURL(objUrl);
+      finish();
+    };
+    ttsAudioEl.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      speakFallbackBrowser(item.text, finish);
+    };
+    ttsAudioEl.src = objUrl;
+    await ttsAudioEl.play();
+  } catch (e) {
+    // Fallback automático a speechSynthesis si falla la red o el bloqueo de autoplay
+    speakFallbackBrowser(item.text, finish);
+  }
+}
+
+function enqueueVoice(text, force = false) {
+  if (!text || (!force && voiceMuted)) return;
+  if (force) {
+    audioQueue.length = 0;
+    try {
+      ttsAudioEl.pause();
+      ttsAudioEl.currentTime = 0;
+    } catch (e) {}
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    isPlayingAudio = false;
+  }
+  audioQueue.push({ text, force });
+  processAudioQueue();
+}
+
+function testVoice() {
+  if (voiceMuted) {
+    toggleMute();
+  }
+  enqueueVoice('Coach de voz activo', true);
+}
+
+async function toggleMute() {
+  try {
+    const res = await fetch('/api/mute', { method: 'POST' });
+    const data = await res.json();
+    updateMuteButton(data.muted);
+    if (data.muted) {
+      audioQueue.length = 0;
+      try { ttsAudioEl.pause(); } catch (e) {}
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      isPlayingAudio = false;
+    }
+  } catch (e) {}
+}
+
+function updateMuteButton(muted) {
+  voiceMuted = Boolean(muted);
+  const btn = document.getElementById('btn-mute');
+  if (!btn) return;
+  btn.textContent = voiceMuted ? '🔇 Voz: OFF' : '🔊 Voz: ON';
+}
+
+function processVoiceEvents(voiceData) {
+  if (!voiceData || !Array.isArray(voiceData.events)) return;
+  const events = voiceData.events;
+  if (lastSpokenEventId === null) {
+    lastSpokenEventId = events.length > 0 ? events[events.length - 1].id : 0;
+    return;
+  }
+  const newEvents = events.filter(ev => ev.id > lastSpokenEventId);
+  if (newEvents.length === 0) return;
+  lastSpokenEventId = newEvents[newEvents.length - 1].id;
+  if (!voiceMuted) {
+    newEvents.forEach(ev => enqueueVoice(ev.text, false));
+  }
+}
+
+async function setDemo(mode) {
+  try {
+    await fetch(`/api/demo/${mode}`, { method: 'POST' });
+    fetchState();
+  } catch (e) {}
+}
+
+function setList(elId, items) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  el.innerHTML = '';
+  (items || []).forEach(txt => {
+    const li = document.createElement('li');
+    li.textContent = txt;
+    el.appendChild(li);
+  });
+}
+
+function renderChampSelect(data) {
+  const cs = data.champ_select || {};
+  const adv = data.champ_select_advice;
+  const cp = data.draft_counterpick;
+  const ban = data.ban_recommendation;
+
+  // Cabecera visible de ROL DETECTADO + Rival directo
+  const roleLabel = (cs.my_role_label || (ban && ban.role) || 'ADC').toUpperCase();
+  const roleEl = document.getElementById('cs-detected-role');
+  if (roleEl) roleEl.textContent = `ROL DETECTADO: ${roleLabel}`;
+  const oppEl = document.getElementById('cs-direct-opponent');
+  if (oppEl) {
+    oppEl.textContent = cs.direct_opponent
+      ? `Rival directo probable: ${cs.direct_opponent}`
+      : 'Rival directo: esperando picks enemigos...';
+  }
+
+  // Mostrar banner rojo de BAN RECOMENDADO mientras sea fase de BAN y aún no banee
+  const banCard = document.getElementById('cs-ban-card');
+  if (banCard && ban && cs.is_ban_phase && !cs.my_ban_completed) {
+    banCard.classList.remove('hidden');
+    document.getElementById('ban-primary').textContent = `Banea ${ban.primary}`;
+    document.getElementById('ban-alt').textContent = ban.alt ? `(Alt: ${ban.alt})` : '';
+    document.getElementById('ban-reason').textContent = ban.reason;
+  } else if (banCard) {
+    banCard.classList.add('hidden');
+  }
+
+  // Advertencia si pre-seleccionó un Pick frío
+  const coldCard = document.getElementById('cs-cold-warning');
+  if (coldCard && cp && cp.cold_warning) {
+    coldCard.classList.remove('hidden');
+    document.getElementById('cs-cold-warning-text').textContent = cp.cold_warning;
+  } else if (coldCard) {
+    coldCard.classList.add('hidden');
+  }
+
+  // Mostrar bloque dual: ⭐ Opción Segura (En forma) + 🧩 Opción Flex (Necesidad del equipo)
+  const cpCard = document.getElementById('cs-counterpick-card');
+  if (cpCard && cp && !cs.my_champ_locked) {
+    cpCard.classList.remove('hidden');
+    const safe = cp.safe_option || { pick: cp.pick, reason: cp.reason };
+    const flex = cp.flex_option || { pick: cp.alt || '--', reason: '' };
+    document.getElementById('cp-team-needs').textContent = cp.team_summary || 'Composición balanceada';
+    document.getElementById('cp-safe-pick').textContent = safe.pick;
+    document.getElementById('cp-role').textContent = `(${cp.role})`;
+    document.getElementById('cp-safe-reason').textContent = safe.reason;
+    document.getElementById('cp-flex-pick').textContent = flex.pick;
+    document.getElementById('cp-flex-reason').textContent = flex.reason;
+  } else if (cpCard) {
+    cpCard.classList.add('hidden');
+  }
+
+  document.getElementById('cs-champ-badge').textContent = cs.my_champ || 'Eligiendo...';
+  document.getElementById('cs-enemies').textContent =
+    (cs.enemies && cs.enemies.length) ? cs.enemies.join(', ') : 'Esperando picks enemigos...';
+
+  if (!adv) {
+    document.getElementById('cs-summoner').textContent = 'Pre-selecciona tu campeón';
+    document.getElementById('cs-summoner-reason').textContent = 'Las runas y hechizos aparecerán al instante.';
+    setList('cs-plan', ['Selecciona Ashe, Varus, Vex, Neeko o Braum.']);
+    return;
+  }
+
+  document.getElementById('cs-role-badge').textContent = adv.role || '--';
+  document.getElementById('cs-summoner').textContent = adv.summoner.hechizo;
+  document.getElementById('cs-summoner-reason').textContent = adv.summoner.razon;
+  setList('cs-plan', adv.plan_lvl_1_3);
+
+  const r = adv.runes;
+  document.getElementById('rune-primary-tree').textContent = r.primaria;
+  document.getElementById('rune-keystone').textContent = r.clave;
+  setList('rune-primary-list', r.menores_primarias);
+  document.getElementById('rune-secondary-tree').textContent = r.secundaria;
+  setList('rune-secondary-list', r.menores_secundarias);
+  setList('rune-shards', r.fragmentos);
+
+  const gBox = document.getElementById('cs-gemini-box');
+  if (adv.gemini_tip) {
+    gBox.classList.remove('hidden');
+    document.getElementById('cs-gemini-text').textContent = adv.gemini_tip;
+  } else {
+    gBox.classList.add('hidden');
+  }
+}
+
+function renderItemSlot(elId, itemObj, fallbackText) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const row = el.closest('.build-row');
+  if (row) {
+    row.classList.remove('row-bought', 'row-next');
+  }
+  if (!itemObj || !itemObj.name) {
+    el.textContent = fallbackText || '--';
+    return;
+  }
+  const iconHtml = itemObj.icon
+    ? `<img class="item-icon" src="${itemObj.icon}" alt="${itemObj.name}" loading="lazy" />`
+    : '';
+  const tagHtml = itemObj.tag ? ` <span class="item-tag">(${itemObj.tag})</span>` : '';
+  const st = itemObj.status || 'pending';
+  const stLabel = itemObj.status_label || '⏳ Pendiente';
+  const stClass = st === 'bought' ? 'status-bought' : (st === 'next' ? 'status-next' : 'status-pending');
+  if (row) {
+    if (st === 'bought') row.classList.add('row-bought');
+    if (st === 'next') row.classList.add('row-next');
+  }
+  el.innerHTML = `${iconHtml}<span>${itemObj.name}${tagHtml}</span><span class="item-status ${stClass}">${stLabel}</span>`;
+}
+
+function renderLiveChecklist(checklist) {
+  const bar = document.getElementById('live-checklist-bar');
+  if (!bar) return;
+  if (!checklist || !Array.isArray(checklist.items)) {
+    bar.innerHTML = '';
+    return;
+  }
+  const pills = checklist.items.map(it => {
+    const st = it.status || (it.ok ? 'ok' : 'bad');
+    const icon = st === 'ok' ? '✅' : (st === 'warn' ? '⚠️' : '❌');
+    return `
+      <span class="live-chk-pill ${st}">
+        ${icon} ${it.label}: <strong>${it.detail}</strong>
+      </span>
+    `;
+  }).join('');
+  bar.innerHTML = `${pills}<span class="live-chk-summary">${checklist.summary}</span>`;
+}
+
+function renderLiveGame(data) {
+  const live = data.live_game;
+  const build = data.live_build;
+  if (!live || !build) return;
+
+  const me = live.me;
+  document.getElementById('live-champ-time').textContent = `${me.champion} (${me.role}) · ${live.game_time_str}`;
+
+  const kdaEl = document.getElementById('live-kda');
+  kdaEl.textContent = `${me.kills} / ${me.deaths} / ${me.assists}`;
+  kdaEl.className = 'metric-val ' + (me.deaths >= 4 ? 'text-bad' : 'text-good');
+
+  const csEl = document.getElementById('live-cs');
+  csEl.textContent = `${me.cs_per_min} (${me.cs})`;
+  csEl.className = 'metric-val ' + (me.role === 'ADC' ? (me.cs_per_min >= 6.8 ? 'text-good' : 'text-bad') : '');
+
+  const kpEl = document.getElementById('live-kp');
+  kpEl.textContent = `${me.kp_pct}%`;
+  kpEl.className = 'metric-val ' + (me.kp_pct >= 52 ? 'text-good' : 'text-bad');
+
+  document.getElementById('live-vision-gold').textContent = `${me.ward_score} vis · ${me.gold}g`;
+  renderLiveChecklist(data.live_checklist);
+
+  const stylePill = document.getElementById('build-style-pill');
+  if (stylePill) {
+    stylePill.textContent = build.build_style || 'Auto-actualizable';
+  }
+
+  renderItemSlot('build-boots', build.boots_item, build.boots);
+  renderItemSlot('build-core-1', (build.core_items || [])[0], build.core[0]);
+  renderItemSlot('build-core-2', (build.core_items || [])[1], build.core[1]);
+  renderItemSlot('build-sit-1', (build.situational_items || [])[0], build.situational[0]);
+  renderItemSlot('build-sit-2', (build.situational_items || [])[1], build.situational[1]);
+  renderItemSlot('build-sit-3', (build.situational_items || [])[2], build.situational[2]);
+  setList('build-reasons', build.reasons);
+
+  const gBox = document.getElementById('live-gemini-box');
+  if (build.gemini_tip) {
+    gBox.classList.remove('hidden');
+    document.getElementById('live-gemini-text').textContent = build.gemini_tip;
+  } else {
+    gBox.classList.add('hidden');
+  }
+
+  const fedBadge = document.getElementById('live-fed-badge');
+  if (build.threats && build.threats.fed_enemies && build.threats.fed_enemies.length > 0) {
+    fedBadge.classList.remove('hidden');
+    fedBadge.textContent = `Más feedeado: ${build.threats.fed_enemies[0]}`;
+  } else {
+    fedBadge.classList.add('hidden');
+  }
+
+  const mostFedChamp = build.threats ? build.threats.most_fed_champ : null;
+
+  // Tabla compacta de enemigos ordenada por amenaza (threat_score)
+  const wrap = document.getElementById('live-enemies-table');
+  const sortedEnemies = [...(live.enemies || [])].sort(
+    (a, b) => (b.threat_score || 0) - (a.threat_score || 0)
+  );
+  const rows = sortedEnemies.map(e => {
+    const itemsSrc = (e.items_es_mx && e.items_es_mx.length) ? e.items_es_mx : (e.items || []);
+    const itemsTxt = itemsSrc.slice(0, 3).join(', ') || 'Sin ítems';
+    const isTopFed = mostFedChamp && e.champion === mostFedChamp;
+    const isFed = (e.kills >= 4 && (e.kills - e.deaths) >= 2) || e.kills >= 6;
+    const dmg = e.damage_type || 'AD';
+    const dmgClass = dmg === 'AP' ? 'dmg-ap' : 'dmg-ad';
+    return `<tr>
+      <td>
+        <strong class="${isFed ? 'text-bad' : ''}">${isTopFed ? '🔥 ' : ''}${e.champion}</strong>
+        <span class="dmg-tag ${dmgClass}">${dmg}</span>
+      </td>
+      <td>${e.kills}/${e.deaths}/${e.assists}</td>
+      <td>${e.cs}</td>
+      <td class="muted">${itemsTxt}</td>
+    </tr>`;
+  }).join('');
+  wrap.innerHTML = `<table><thead><tr><th>Rival</th><th>K/D/A</th><th>CS</th><th>Ítems</th></tr></thead><tbody>${rows}</tbody></table>`;
+
+  const alerts = (data.voice && data.voice.recent_alerts) || [];
+  if (alerts.length > 0) {
+    setList('voice-alerts-list', alerts);
+  } else {
+    setList('voice-alerts-list', ['Sin avisos todavía (Min 14 ADC · 4 muertes · Min 15 CS bajo).']);
+  }
+}
+
+function renderBlock(block) {
+  if (!block) return;
+  document.getElementById('block-badge').textContent = `Bloque #${block.block_number} · ${block.block_label}`;
+  document.getElementById('total-games-label').textContent = `${block.total_games} partidas en historial.csv`;
+  document.getElementById('block-error').textContent = block.error_1;
+  document.getElementById('block-rule').textContent = block.next_rule;
+
+  const lvlBadge = document.getElementById('adaptive-level-badge');
+  const rollBar = document.getElementById('rolling-9-bar');
+  if (block.adaptive) {
+    const a = block.adaptive;
+    if (lvlBadge) {
+      lvlBadge.textContent = a.name;
+      lvlBadge.title = `Metas activas: ≤${a.max_deaths} muertes | ≥${a.min_cs} CS/m | ≥${a.min_kp}% KP`;
+    }
+    if (rollBar && a.rolling_9 && a.rolling_9.count > 0) {
+      const r9 = a.rolling_9;
+      const cs9 = r9.avg_cs_adc !== null ? `${r9.avg_cs_adc} CS/m` : 'N/A';
+      rollBar.textContent = `Promedio móvil últimas ${r9.count} rankeds: ${r9.avg_deaths} muertes · ${cs9} · ${r9.avg_kp}% KP (Meta ${a.name}: ≤${a.max_deaths} D · ≥${a.min_cs} CS/m · ≥${a.min_kp}% KP)`;
+      rollBar.classList.remove('hidden');
+    } else if (rollBar) {
+      rollBar.classList.add('hidden');
+    }
+  }
+
+  const chkEl = document.getElementById('block-checklist');
+  if (block.checklist) {
+    const c = block.checklist;
+    const items = [
+      { label: 'Pool permitido', ...c.pool },
+      { label: 'Muertes', ...c.deaths },
+      { label: 'Farm ADC', ...c.cs_adc },
+      { label: 'KP%', ...c.kp },
+    ];
+    chkEl.innerHTML = items.map(it => `
+      <div class="check-item ${it.ok ? 'ok' : 'bad'}">
+        <span>${it.ok ? '✅' : '❌'} ${it.label}</span>
+        <span class="check-val">${it.value}</span>
+      </div>
+    `).join('');
+  } else {
+    chkEl.innerHTML = '';
+  }
+
+  const adhBadge = document.getElementById('block-adherence-badge');
+  if (adhBadge) {
+    if (block.adherence_label) {
+      adhBadge.textContent = block.adherence_label;
+      adhBadge.classList.remove('hidden');
+    } else {
+      adhBadge.classList.add('hidden');
+    }
+  }
+
+  // Renderizar mini sección "Memoria del Coach" (coach_memory.json)
+  if (block.memory) {
+    const mem = block.memory;
+    const hotEl = document.getElementById('mem-hot-pool');
+    const coldEl = document.getElementById('mem-cold-picks');
+    const learnEl = document.getElementById('mem-learning');
+    if (hotEl) {
+      hotEl.textContent = (mem.hot_pool && mem.hot_pool.length) ? mem.hot_pool.join(', ') : 'Sin datos aún';
+    }
+    if (coldEl) {
+      coldEl.textContent = (mem.cold_picks && mem.cold_picks.length) ? mem.cold_picks.join(', ') : 'Ninguno todavía';
+    }
+    if (learnEl) {
+      learnEl.textContent = mem.learning_summary || '';
+    }
+  }
+
+  const tbody = document.getElementById('block-table-body');
+  if (!block.last_3 || block.last_3.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" class="muted center">Aún no hay partidas guardadas. Al terminar tu próxima partida se guardará sola.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = block.last_3.map(g => {
+    const t = g.tickets;
+    const tHtml = t ? `${t.icons} <span class="muted">(${t.passed}/${t.total})</span>` : '--';
+    return `
+      <tr>
+        <td>${g.Fecha}</td>
+        <td><strong>${g.Champ}</strong></td>
+        <td>${g.Rol}</td>
+        <td>${g.K}/${g.D}/${g.A}</td>
+        <td>${g.CS_min}</td>
+        <td>${g.KP}%</td>
+        <td>${g.Duracion_min} min</td>
+        <td>${tHtml}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function fetchState() {
+  try {
+    const res = await fetch('/api/state');
+    const data = await res.json();
+
+    updateMuteButton(data.voice && data.voice.muted);
+    processVoiceEvents(data.voice);
+    document.getElementById('last-updated').textContent = data.last_updated || '--:--:--';
+
+    const patchPill = document.getElementById('patch-pill');
+    if (patchPill && data.patch && data.patch.label) {
+      patchPill.textContent = data.patch.label;
+      patchPill.title = `Riot Data Dragon ${data.patch.version} (es_MX)`;
+    }
+
+    const gPill = document.getElementById('gemini-pill');
+    gPill.textContent = data.gemini_enabled ? '✨ Gemini Activo' : 'Motor Experto Local';
+    gPill.className = 'pill ' + (data.gemini_enabled ? 'pill-cyan' : 'pill-subtle');
+
+    // Estado de botones demo
+    document.getElementById('demo-off').classList.toggle('active', !data.demo_mode);
+    document.getElementById('demo-cs').classList.toggle('active', data.demo_mode === 'champ_select');
+    document.getElementById('demo-live').classList.toggle('active', data.demo_mode === 'in_game');
+
+    const pill = document.getElementById('phase-pill');
+    const modePill = document.getElementById('mode-pill');
+    const secIdle = document.getElementById('section-idle');
+    const secCs = document.getElementById('section-champ-select');
+    const secLive = document.getElementById('section-live-game');
+
+    secIdle.classList.add('hidden');
+    secCs.classList.add('hidden');
+    secLive.classList.add('hidden');
+    modePill.classList.add('hidden');
+
+    if (data.phase === 'CHAMP_SELECT') {
+      pill.textContent = data.demo_mode ? 'DEMO · Champ Select' : 'Selección de Campeones';
+      pill.className = 'pill pill-gold';
+      secCs.classList.remove('hidden');
+      renderChampSelect(data);
+    } else if (data.phase === 'IN_GAME') {
+      pill.textContent = data.demo_mode ? 'DEMO · En Partida' : 'En Partida (Vivo)';
+      pill.className = 'pill pill-green';
+      if (data.live_game && data.live_game.is_ranked_eligible === false) {
+        modePill.textContent = `${data.live_game.mode_label || 'Modo Prueba/ARAM'} · No guarda`;
+        modePill.classList.remove('hidden');
+      }
+      secLive.classList.remove('hidden');
+      renderLiveGame(data);
+    } else {
+      pill.textContent = 'Esperando Cliente LoL';
+      pill.className = 'pill pill-idle';
+      secIdle.classList.remove('hidden');
+    }
+
+    renderBlock(data.block);
+  } catch (e) {
+    // Silencioso si el servidor está reiniciando
+  }
+}
+
+function openFeedbackModal() {
+  document.getElementById('fb-status').textContent = '';
+  document.getElementById('fb-comment').value = '';
+  document.getElementById('modal-feedback').classList.remove('hidden');
+}
+
+async function openSettingsModal() {
+  document.getElementById('set-status').textContent = '';
+  try {
+    const res = await fetch('/api/settings');
+    const s = await res.json();
+    document.getElementById('set-account').value = s.account_name || '';
+    document.getElementById('set-region').value = s.account_region || 'LAS';
+    document.getElementById('set-github').value = s.github_repo || '';
+    document.getElementById('set-discord').value = '';
+    document.getElementById('set-discord').placeholder = s.discord_configured
+      ? 'Webhook ya configurado (deja vacío para mantenerlo)'
+      : 'https://discord.com/api/webhooks/...';
+  } catch (e) {}
+  document.getElementById('modal-settings').classList.remove('hidden');
+}
+
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.add('hidden');
+}
+
+function closeModalBackdrop(ev, id) {
+  if (ev.target && ev.target.id === id) closeModal(id);
+}
+
+async function submitFeedback() {
+  const category = document.getElementById('fb-category').value;
+  const comment = document.getElementById('fb-comment').value.trim();
+  const statusEl = document.getElementById('fb-status');
+  if (!comment) {
+    statusEl.textContent = 'Escribe un comentario corto primero.';
+    return;
+  }
+  statusEl.textContent = 'Enviando...';
+  try {
+    const res = await fetch('/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category, comment }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      statusEl.textContent = data.error || 'Error al enviar.';
+      return;
+    }
+    statusEl.textContent = data.discord_sent
+      ? `✅ Enviado a Discord y guardado en feedback/${data.saved_file}`
+      : `✅ Guardado en feedback/${data.saved_file}` + (data.discord_configured ? ` (Discord: ${data.discord_error})` : ' (configura Webhook Discord en ⚙️ Perfil para recibirlo al celular)');
+    setTimeout(() => closeModal('modal-feedback'), 1800);
+  } catch (e) {
+    statusEl.textContent = 'Error de conexión local.';
+  }
+}
+
+async function saveSettings() {
+  const statusEl = document.getElementById('set-status');
+  const payload = {
+    account_name: document.getElementById('set-account').value.trim(),
+    account_region: document.getElementById('set-region').value.trim(),
+    github_repo: document.getElementById('set-github').value.trim(),
+  };
+  const disc = document.getElementById('set-discord').value.trim();
+  if (disc) payload.discord_webhook_url = disc;
+
+  statusEl.textContent = 'Guardando...';
+  try {
+    const res = await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      document.getElementById('brand-account').textContent = data.account_name;
+      document.getElementById('brand-region').textContent = data.account_region;
+      document.getElementById('link-porofessor').href = data.porofessor_url;
+      document.getElementById('link-opgg').href = data.opgg_url;
+      statusEl.textContent = '✅ Perfil guardado en .env correctamente.';
+      setTimeout(() => closeModal('modal-settings'), 1200);
+    }
+  } catch (e) {
+    statusEl.textContent = 'Error al guardar.';
+  }
+}
+
+initVoiceSelector();
+fetchState();
+setInterval(fetchState, 2000);

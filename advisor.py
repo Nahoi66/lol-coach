@@ -1,0 +1,1763 @@
+import json
+import threading
+import requests
+from config import ALLOWED_POOL, GEMINI_API_KEY, GEMINI_MODEL
+from history import get_champ_memory_status, get_coach_memory, get_recent_5_profile
+from item_data import (
+    get_ddragon_version,
+    get_owned_tier2_boot_id,
+    get_valid_items_for_archetype,
+    map_id_for_mode,
+    resolve_item,
+    translate_english_item_names_in_text,
+)
+from champion_data import (
+    AD_ASSASSIN_DIVE_CHAMPS,
+    AD_ITEM_KEYWORDS,
+    ADC_CHAMPS,
+    AP_ITEM_KEYWORDS,
+    AP_THREAT_CHAMPS,
+    ARMOR_ITEM_KEYWORDS,
+    HEALING_CHAMPS,
+    HEALING_ITEM_KEYWORDS,
+    HEAVY_CC_CHAMPS,
+    MR_ITEM_KEYWORDS,
+    POKE_CHAMPS,
+    SUPPORT_MAGE_ENCHANTER_CHAMPS,
+    SUPPORT_TANK_CHAMPS,
+    TANK_CHAMPS,
+    get_champion_archetype,
+    infer_role_from_champ,
+    normalize_champ_name,
+)
+
+# Caché en memoria para respuestas opcionales de Gemini (evita llamadas repetidas)
+_gemini_cache: dict[str, dict] = {}
+_gemini_build_cache: dict[str, dict] = {}
+_gemini_cp_cache: dict[str, dict] = {}
+_gemini_in_flight: set[str] = set()
+_gemini_lock = threading.Lock()
+
+
+def _count_matches(enemies: list[str], group: set[str]) -> list[str]:
+    return [c for c in enemies if normalize_champ_name(c) in group]
+
+
+def _request_gemini_async(cache_key: str, prompt: str):
+    """Llama a Gemini de forma asíncrona SOLO si GEMINI_API_KEY está configurada (nota corta)."""
+    if not GEMINI_API_KEY:
+        return
+
+    with _gemini_lock:
+        if cache_key in _gemini_cache or cache_key in _gemini_in_flight:
+            return
+        _gemini_in_flight.add(cache_key)
+
+    def _worker():
+        try:
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+            )
+            payload = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 220},
+            }
+            resp = requests.post(url, json=payload, timeout=10)
+            if resp.status_code == 200:
+                data = resp.json()
+                text = (
+                    data.get("candidates", [{}])[0]
+                    .get("content", {})
+                    .get("parts", [{}])[0]
+                    .get("text", "")
+                    .strip()
+                )
+                if text:
+                    with _gemini_lock:
+                        _gemini_cache[cache_key] = {"tip": text, "model": GEMINI_MODEL}
+        except Exception:
+            pass
+        finally:
+            with _gemini_lock:
+                _gemini_in_flight.discard(cache_key)
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+def _extract_json_object(raw_text: str) -> dict | None:
+    """Extrae un objeto JSON aunque venga envuelto en bloques markdown ```json ... ```."""
+    if not raw_text:
+        return None
+    txt = raw_text.strip()
+    try:
+        obj = json.loads(txt)
+        return obj if isinstance(obj, dict) else None
+    except Exception:
+        pass
+    start = txt.find("{")
+    end = txt.rfind("}")
+    if start != -1 and end > start:
+        try:
+            obj = json.loads(txt[start : end + 1])
+            return obj if isinstance(obj, dict) else None
+        except Exception:
+            return None
+    return None
+
+
+def _request_gemini_build_json_async(cache_key: str, prompt: str, use_grounding: bool = True):
+    """
+    Pide a Gemini una build completa en JSON (temp 0.2).
+    Intenta primero con Google Search Grounding (tools=[{"google_search": {}}]) para consultar
+    el meta real Esmeralda+/Maestro+ del parche actual; si no está disponible o da 429/400,
+    hace fallback automático a JSON estricto sin Grounding.
+    """
+    if not GEMINI_API_KEY:
+        return
+
+    with _gemini_lock:
+        if cache_key in _gemini_build_cache or cache_key in _gemini_in_flight:
+            return
+        _gemini_in_flight.add(cache_key)
+
+    def _call_once(with_search: bool) -> dict | None:
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+        )
+        if with_search:
+            payload = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "tools": [{"google_search": {}}],
+                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 450},
+            }
+        else:
+            payload = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "temperature": 0.2,
+                    "maxOutputTokens": 420,
+                    "responseMimeType": "application/json",
+                },
+            }
+        resp = requests.post(url, json=payload, timeout=14)
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+        raw = (
+            data.get("candidates", [{}])[0]
+            .get("content", {})
+            .get("parts", [{}])[0]
+            .get("text", "")
+            .strip()
+        )
+        return _extract_json_object(raw)
+
+    def _worker():
+        try:
+            parsed = _call_once(with_search=True) if use_grounding else None
+            grounded = parsed is not None
+            if parsed is None:
+                parsed = _call_once(with_search=False)
+            if not parsed:
+                return
+            required = ("boots", "item1", "item2", "item3", "item4", "item5")
+            if all(isinstance(parsed.get(k), str) and parsed[k].strip() for k in required):
+                reasons = parsed.get("reasons", [])
+                if not isinstance(reasons, list):
+                    reasons = []
+                reasons = [str(r).strip() for r in reasons if str(r).strip()][:2]
+                tip = str(parsed.get("tip", "")).strip()
+                style = str(parsed.get("style", "")).strip()
+                with _gemini_lock:
+                    _gemini_build_cache[cache_key] = {
+                        "style": style,
+                        "boots": parsed["boots"].strip(),
+                        "core": [parsed["item1"].strip(), parsed["item2"].strip()],
+                        "situational": [
+                            parsed["item3"].strip(),
+                            parsed["item4"].strip(),
+                            parsed["item5"].strip(),
+                        ],
+                        "reasons": reasons,
+                        "tip": tip,
+                        "grounded": grounded,
+                        "model": GEMINI_MODEL,
+                    }
+        except Exception:
+            pass
+        finally:
+            with _gemini_lock:
+                _gemini_in_flight.discard(cache_key)
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+BAN_PRIORITY_BY_ROLE = {
+    "ADC": [
+        ("Blitzcrank", "Un solo gancho castiga tu falta de movilidad en línea con Ashe y Varus."),
+        ("Nautilus", "Su R point-and-click y cadena de CC te neutralizan sin opción de kitear."),
+        ("Draven", "Domina los trades tempranos 2v2 y snowballea la botlane con 1 kill."),
+        ("Caitlyn", "Te supera en rango y presión de torre, dificultando tu farmeo limpio."),
+        ("Nocturne", "Su R apaga la visión y te borra en mid-game aunque juegues atrás."),
+    ],
+    "Mid": [
+        ("Syndra", "Te supera en rango y te desgasta fuera de línea antes de entrar con W/R."),
+        ("Orianna", "Controla la oleada desde lejos y castiga cada intento de farmear."),
+        ("Viktor", "Te out-rangea en línea y escala más fuerte si no logras cazarlo temprano."),
+        ("Hwei", "Te empuja y pokea a distancia sin exponerse a tu pasiva."),
+    ],
+    "Support": [
+        ("Morgana", "Su Escudo Negro anula el CC de Neeko y la pasiva de Braum en cada pelea."),
+        ("Milio", "Limpia tu iniciación con su R y mantiene a su ADC fuera de rango."),
+        ("Lux", "Te desgasta desde muy lejos y castiga a Braum antes de acercarse."),
+        ("Zyra", "Sus plantas bloquean skillshots y te ahogan en presión de línea."),
+    ],
+    "Top": [
+        ("Darius", "Castiga cualquier error de oleada y snowballea Top en autofill si te atrapa."),
+        ("Illaoi", "Su E te obliga a esquivar todo el tiempo y domina el 1v2 bajo torre."),
+        ("Jax", "Anula autoataques con su E y te supera en duelos y splitpush."),
+        ("Aatrox", "Sustain abusivo y demasiado control de línea contra picks seguros de Top."),
+        ("Ambessa", "Demasiada movilidad y daño sostenido para enfrentarla en autofill."),
+    ],
+    "Jungla": [
+        ("Viego", "Snowballea escaramuzas y peleas de equipo con sus resets de pasiva."),
+        ("Nocturne", "Presión global con R desde nivel 6 y duelos muy fuertes en río."),
+        ("Shaco", "Invade temprano y castiga rutas de jungla en autofill."),
+        ("Briar", "Cura demasiado en peleas desordenadas y castiga mal posicionamiento."),
+        ("Kayn", "Limpia rápido, cruza paredes y escala muy fuerte en mid-game."),
+    ],
+}
+
+
+def _resolve_draft_role(my_role: str, my_champ: str = "") -> str:
+    """Mapea los 5 valores oficiales de assignedPosition (LCU) o infiere por hover si viene vacío."""
+    pos = (my_role or "").strip().lower()
+    mapping = {
+        "top": "Top",
+        "jungle": "Jungla",
+        "jungla": "Jungla",
+        "middle": "Mid",
+        "mid": "Mid",
+        "bottom": "ADC",
+        "bot": "ADC",
+        "adc": "ADC",
+        "utility": "Support",
+        "support": "Support",
+        "sup": "Support",
+    }
+    if pos in mapping:
+        return mapping[pos]
+    if my_champ and my_champ != "Sin elegir":
+        return infer_role_from_champ(my_champ, "")
+    return "ADC"
+
+
+def get_ban_recommendation(
+    my_role: str,
+    my_champ: str = "",
+    ally_hovers: list[str] | None = None,
+    banned_champs: list[str] | None = None,
+) -> dict:
+    """
+    Recomienda 1 ban principal + 1 alternativa según los 5 roles exactos (incluyendo autofill Top/Jungla),
+    respetando SIEMPRE los hovers aliados y los campeones ya baneados.
+    """
+    role = _resolve_draft_role(my_role, my_champ)
+    if role == "Mid":
+        pool_ref = "Vex"
+    elif role == "Support":
+        pool_ref = "Neeko o Braum"
+    elif role == "Top":
+        pool_ref = "Top"
+    elif role == "Jungla":
+        pool_ref = "Jungla"
+    else:
+        pool_ref = normalize_champ_name(my_champ) if normalize_champ_name(my_champ) in ("Ashe", "Varus") else "Ashe"
+
+    blocked = {
+        normalize_champ_name(c).lower()
+        for c in (ally_hovers or []) + (banned_champs or [])
+        if c and c != "Sin elegir"
+    }
+
+    candidates = BAN_PRIORITY_BY_ROLE.get(role, BAN_PRIORITY_BY_ROLE["ADC"])
+    available = [
+        (name, reason) for name, reason in candidates if normalize_champ_name(name).lower() not in blocked
+    ]
+    if not available:
+        available = [candidates[0]]
+
+    primary_ban, reason = available[0]
+    alt_ban = available[1][0] if len(available) > 1 else None
+
+    if role in ("Top", "Jungla"):
+        voice_text = f"Fase de ban en {role}: bloquea a {primary_ban}."
+    else:
+        voice_text = f"Fase de ban: bloquea a {primary_ban} para proteger tu línea con {pool_ref}."
+
+    return {
+        "role": role,
+        "primary": primary_ban,
+        "alt": alt_ban,
+        "reason": reason,
+        "voice_text": voice_text,
+    }
+
+
+def _request_gemini_counterpick_async(cache_key: str, prompt: str):
+    """Pide a Gemini en JSON el mejor counter fácil de jugar para autofill (Top/Jungla)."""
+    if not GEMINI_API_KEY:
+        return
+    with _gemini_lock:
+        if cache_key in _gemini_cp_cache or cache_key in _gemini_in_flight:
+            return
+        _gemini_in_flight.add(cache_key)
+
+    def _worker():
+        try:
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+            )
+            payload = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "temperature": 0.2,
+                    "maxOutputTokens": 200,
+                    "responseMimeType": "application/json",
+                },
+            }
+            resp = requests.post(url, json=payload, timeout=10)
+            if resp.status_code == 200:
+                data = resp.json()
+                raw = (
+                    data.get("candidates", [{}])[0]
+                    .get("content", {})
+                    .get("parts", [{}])[0]
+                    .get("text", "")
+                    .strip()
+                )
+                parsed = json.loads(raw)
+                pick = str(parsed.get("pick", "")).strip()
+                reason = str(parsed.get("reason", "")).strip()
+                alt = str(parsed.get("alt", "")).strip() or None
+                if pick and reason:
+                    with _gemini_lock:
+                        _gemini_cp_cache[cache_key] = {"pick": pick, "alt": alt, "reason": reason}
+        except Exception:
+            pass
+        finally:
+            with _gemini_lock:
+                _gemini_in_flight.discard(cache_key)
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+def analyze_ally_comp(allies: list[str] | None) -> dict:
+    """Analiza myTeam para detectar balance de daño (Full AD / Full AP) y falta de frontline/engage."""
+    clean = [normalize_champ_name(a) for a in (allies or []) if a and a != "Sin elegir"]
+    ap_allies = [c for c in clean if c in AP_THREAT_CHAMPS]
+    ad_allies = [c for c in clean if c not in AP_THREAT_CHAMPS]
+    tanks = [c for c in clean if c in TANK_CHAMPS or c in SUPPORT_TANK_CHAMPS]
+    cc_engage = [c for c in clean if c in HEAVY_CC_CHAMPS]
+
+    needs: list[str] = []
+    need_ap = False
+    need_ad = False
+    need_frontline = False
+
+    if len(clean) >= 2:
+        if len(ap_allies) == 0:
+            need_ap = True
+            needs.append("Equipo Full AD → falta daño AP")
+        elif len(ad_allies) == 0:
+            need_ad = True
+            needs.append("Equipo Full AP → falta daño AD")
+        if len(tanks) == 0:
+            need_frontline = True
+            needs.append("Sin tanque / iniciación")
+        elif len(cc_engage) == 0:
+            needs.append("Poco CC / engage")
+
+    return {
+        "allies_count": len(clean),
+        "need_ap": need_ap,
+        "need_ad": need_ad,
+        "need_frontline": need_frontline,
+        "needs": needs,
+        "summary": " · ".join(needs) if needs else "Composición balanceada",
+    }
+
+
+def champ_covers_team_need(champ: str, allies: list[str] | None) -> tuple[bool, str]:
+    """Evalúa si un campeón cubre una necesidad real detectada en el equipo aliado."""
+    c = normalize_champ_name(champ)
+    comp = analyze_ally_comp(allies)
+    if comp["need_ap"] and (c in AP_THREAT_CHAMPS or c in ("Varus", "Kai'Sa", "Kog'Maw", "Corki", "Smolder")):
+        return True, "Cubre falta de daño AP"
+    if comp["need_ad"] and c not in AP_THREAT_CHAMPS:
+        return True, "Cubre falta de daño AD"
+    if comp["need_frontline"] and (c in TANK_CHAMPS or c in SUPPORT_TANK_CHAMPS):
+        return True, "Aporta frontline/engage"
+    return False, ""
+
+
+def _build_flex_option(role: str, comp: dict, unavailable: set[str], divers: list[str], tanks: list[str]) -> dict:
+    """Genera la Opción Flex (Necesidad del equipo) según el hueco detectado en myTeam y el rol."""
+    def _pick(options: list[tuple[str, str]]) -> dict:
+        avail = [(p, r) for p, r in options if normalize_champ_name(p).lower() not in unavailable]
+        if not avail:
+            avail = options
+        return {"pick": avail[0][0], "reason": avail[0][1]}
+
+    if role == "ADC":
+        if comp["need_ap"]:
+            return _pick([
+                ("Ziggs", "Equipo Full AD: aporta daño mágico constante y derrite torres con seguridad."),
+                ("Seraphine", "Equipo Full AD: daño AP, empuje seguro y utilidad masiva con R en peleas."),
+                ("Kai'Sa", "Equipo Full AD: escala daño mágico/híbrido para castigar armadura enemiga."),
+                ("Varus", "Equipo Full AD: puede buildear híbrido/AP para romper armadura rival."),
+            ])
+        if len(divers) >= 2:
+            return _pick([
+                ("Xayah", f"Hard-counter de supervivencia contra el dive de {', '.join(divers[:2])} con tu R."),
+                ("Ezreal", "Máxima seguridad con E y farmeo a distancia contra composiciones de dive."),
+            ])
+        if len(tanks) >= 2:
+            return _pick([
+                ("Kog'Maw", "Derrite doble frontline enemiga por % de vida máxima."),
+                ("Vayne", "Daño verdadero con W para destruir tanques enemigos."),
+                ("Varus", "Rompe tanques con W y corta curaciones con E."),
+            ])
+        return _pick([
+            ("Caitlyn", "Presión de línea, control de objetivos con trampas (W) y rango superior."),
+            ("Jhin", "Seguimiento de engage a larga distancia con W y R."),
+        ])
+
+    if role == "Support":
+        if comp["need_frontline"]:
+            return _pick([
+                ("Nautilus", "Tu equipo no tiene frontline: aporta engage seguro con Q y R."),
+                ("Braum", "Cubre falta de frontline y bloquea proyectiles/dive con tu E."),
+                ("Leona", "Iniciación dura para abrir peleas donde a tu equipo le falta tanque."),
+            ])
+        if comp["need_ap"]:
+            return _pick([
+                ("Neeko", "Equipo Full AD: aporta daño AP y engage en área con E + R."),
+                ("Lux", "Equipo Full AD: poke AP, control de zona y burst a distancia."),
+            ])
+        return _pick([
+            ("Milio", "Hard-counter de peel/limpieza con R y rango extra para tu ADC."),
+            ("Nami", "Sustain, velocidad de movimiento y contra-engage con Q + R."),
+        ])
+
+    if role == "Mid":
+        if comp["need_ad"]:
+            return _pick([
+                ("Tristana", "Equipo Full AP: aporta daño AD constante y presión de torres."),
+                ("Yone", "Equipo Full AP: daño mixto/AD y gran iniciación con R."),
+            ])
+        if comp["need_frontline"]:
+            return _pick([
+                ("Galio", "Aporta frontline, taunt en área (W) y cobertura global con R."),
+                ("Swain", "Frontline AP que aguanta peleas largas con R."),
+            ])
+        return _pick([
+            ("Orianna", "Control total de zonas y sinergia de R con cualquier iniciador aliado."),
+            ("Syndra", "Presión de línea y burst seguro sobre el carry rival."),
+        ])
+
+    if role == "Top":
+        if comp["need_ap"]:
+            return _pick([
+                ("Mordekaiser", "Equipo Full AD: aporta daño AP y aísla al carry/jungla rival con R."),
+                ("Malphite", "Daño mágico + frontline dura para iniciar teamfights con R."),
+            ])
+        if comp["need_frontline"]:
+            return _pick([
+                ("Ornn", "Frontline pura, engage global con R y mejora de ítems para el equipo."),
+                ("Malphite", "Tanque simple y decisivo en peleas de equipo."),
+            ])
+        return _pick([
+            ("Garen", "Pick seguro de presión lateral y ejecución limpia con R."),
+            ("Dr. Mundo", "Escala en vida y absorbe todo el CC enemigo con su pasiva."),
+        ])
+
+    # Jungla
+    if comp["need_ap"] or comp["need_frontline"]:
+        return _pick([
+            ("Amumu", "Cubre falta de AP y frontline/engage con doble Q + R."),
+            ("Sejuani", "Frontline confiable y mucho CC para activar a tu equipo."),
+            ("Zac", "Iniciación desde niebla de guerra y daño mágico en área."),
+        ])
+    return _pick([
+        ("Nocturne", "Control de mapa con R desde nivel 6 y castigo a líneas adelantadas."),
+        ("Vi", "Engage directo con R sobre el carry enemigo más peligroso."),
+    ])
+
+
+def get_draft_counterpick(
+    my_role: str,
+    enemies: list[str],
+    allies: list[str] | None = None,
+    my_champ: str = "",
+    banned_champs: list[str] | None = None,
+    direct_opponent: str | None = None,
+    allow_gemini: bool = True,
+) -> dict:
+    """
+    FASE 1 (antes de fijar campeón): analiza myTeam + enemigos y devuelve SIEMPRE 2 opciones:
+      1) ⭐ Opción Segura (En forma): mejor pick de tu Pool Activo (coach_memory.json).
+      2) 🧩 Opción Flex (Necesidad del equipo): pick flexible que tapa el hueco de tu comp o hace hard-counter.
+    """
+    clean_enemies = [normalize_champ_name(e) for e in enemies if e and e != "Sin elegir"]
+    clean_allies = [normalize_champ_name(a) for a in (allies or []) if a and a != "Sin elegir"]
+    unavailable = {
+        normalize_champ_name(c).lower()
+        for c in (banned_champs or []) + clean_enemies + clean_allies
+        if c and c != "Sin elegir"
+    }
+    role = _resolve_draft_role(my_role, my_champ)
+    opp = normalize_champ_name(direct_opponent) if direct_opponent else None
+    memory = get_coach_memory()
+    hot_pool = set(memory.get("hot_pool", []))
+    comp = analyze_ally_comp(clean_allies)
+
+    # Advertencia si el jugador tiene pre-seleccionado un Pick frío (quema LP)
+    cold_warning = None
+    if my_champ and my_champ != "Sin elegir":
+        st = get_champ_memory_status(my_champ, memory)
+        if st["tier"] == "cold":
+            cold_warning = f"⚠️ {my_champ} está clasificado como {st['label']} (quema LP). Considera tu Opción Segura o Flex."
+
+    tanks = _count_matches(clean_enemies, TANK_CHAMPS)
+    healers = _count_matches(clean_enemies, HEALING_CHAMPS)
+    divers = _count_matches(clean_enemies, AD_ASSASSIN_DIVE_CHAMPS)
+    poke = _count_matches(clean_enemies, POKE_CHAMPS)
+    ap_enemies = _count_matches(clean_enemies, AP_THREAT_CHAMPS)
+    ap_allies = _count_matches(clean_allies, AP_THREAT_CHAMPS)
+    cc_allies = _count_matches(clean_allies, HEAVY_CC_CHAMPS)
+
+    def _pick_first_available(options: list[tuple[str, str]], role_label: str) -> dict:
+        # Priorizar campeones en forma (hot_pool) que estén disponibles
+        avail = [(p, r) for p, r in options if normalize_champ_name(p).lower() not in unavailable]
+        if not avail:
+            avail = options
+        hot_avail = [(p, r) for p, r in avail if normalize_champ_name(p) in hot_pool]
+        ordered = hot_avail + [x for x in avail if x not in hot_avail]
+        primary, reason = ordered[0]
+        alt = ordered[1][0] if len(ordered) > 1 else None
+        return {"role": role_label, "pick": primary, "alt": alt, "reason": reason}
+
+    flex_opt = _build_flex_option(role, comp, unavailable, divers, tanks)
+
+    if role == "Top":
+        ad_count = max(0, len(clean_enemies) - len(ap_enemies))
+        if ad_count >= 3 or len(divers) >= 2:
+            safe = _pick_first_available(
+                [
+                    ("Malphite", "Pick seguro contra mucho daño AD; escala con armadura y gana teamfights con tu R."),
+                    ("Garen", "Sustain con pasiva, limpia rápido y ejecuta fácil en autofill."),
+                    ("Dr. Mundo", "Farmea seguro con Q y aguanta peleas largas."),
+                ],
+                "Top (Autofill)",
+            )
+        elif len(ap_enemies) >= 2:
+            safe = _pick_first_available(
+                [
+                    ("Dr. Mundo", "Farmea seguro con Q, ignora CC con pasiva y aguanta fácil su daño AP."),
+                    ("Garen", "Pick simple y resistente con W y sustain en línea."),
+                    ("Mordekaiser", "Domina peleas 1v1 aislando al objetivo clave con tu R."),
+                ],
+                "Top (Autofill)",
+            )
+        else:
+            safe = _pick_first_available(
+                [
+                    ("Garen", "Pick seguro y simple para autofill: sustain con pasiva, limpia rápido y ejecuta con R."),
+                    ("Mordekaiser", "Fuerte en duelos contra melees y útil en peleas con tu R."),
+                    ("Malphite", "Iniciación confiable con R incluso si vas atrás en línea."),
+                ],
+                "Top (Autofill)",
+            )
+    elif role == "Jungla":
+        if len(cc_allies) <= 1 or len(divers) >= 1:
+            safe = _pick_first_available(
+                [
+                    ("Amumu", "Limpieza sencilla y doble Q + R para asegurar peleas de equipo sin depender de mecánicas."),
+                    ("Nocturne", "Farmea rápido hasta nivel 6 y castiga líneas adelantadas con tu R."),
+                    ("Sejuani", "Frontline confiable y mucho CC para preparar peleas."),
+                ],
+                "Jungla (Autofill)",
+            )
+        else:
+            safe = _pick_first_available(
+                [
+                    ("Nocturne", "Farmea rápido hasta nivel 6 y borra carries inmóviles con tu R."),
+                    ("Amumu", "Mucho CC en área con Q y R para ganar escaramuzas."),
+                ],
+                "Jungla (Autofill)",
+            )
+    elif role == "Mid":
+        vex_reason = (
+            f"Tu pasiva y W cortan en seco los dashes de {', '.join(divers[:2])}."
+            if divers
+            else "Control de oleada y pickoffs en bot/objetivos con tu R desde nivel 6."
+        )
+        safe = _pick_first_available(
+            [
+                ("Vex", vex_reason),
+                ("Neeko", "Alternativa en forma si Vex está baneada: buen empuje y engage en área con E + R."),
+            ],
+            "Mid",
+        )
+    elif role == "Support":
+        if len(divers) >= 2 or (len(divers) >= 1 and len(tanks) >= 1):
+            safe = _pick_first_available(
+                [
+                    ("Braum", f"Tu E y pasiva frenan el dive de {', '.join((divers + tanks)[:2])} y protegen a tu ADC."),
+                    ("Neeko", "Alternativa con root en línea (E) y contra-engage con R."),
+                ],
+                "Support",
+            )
+        elif len(ap_allies) == 0:
+            safe = _pick_first_available(
+                [
+                    ("Neeko", "Tu equipo necesita daño AP y presión en línea; busca E + R sobre sus carries."),
+                    ("Braum", "Alternativa sólida de peel y frontline para tu ADC."),
+                ],
+                "Support",
+            )
+        else:
+            safe = _pick_first_available(
+                [
+                    ("Neeko", "Castiga con poke y root en línea a un draft enemigo sin dive pesado."),
+                    ("Braum", "Alternativa segura si necesitas proteger a tu ADC de engages."),
+                ],
+                "Support",
+            )
+    else:
+        # ADC: usar Pool Activo dinámico (priorizando Ashe/Varus + cualquier ADC promovido en forma)
+        adc_hot_extra = [
+            (c, "Promovido a tu Pool Activo por alto rendimiento reciente en historial.")
+            for c in memory.get("hot_pool", [])
+            if c not in ("Ashe", "Varus") and c in ADC_CHAMPS
+        ]
+        if len(tanks) >= 2 or (len(tanks) >= 1 and len(healers) >= 1):
+            targets = list(dict.fromkeys(tanks + healers))[:2]
+            safe = _pick_first_available(
+                [
+                    ("Varus", f"Tu daño por % de vida (W) y anti-curación (E) derriten a {', '.join(targets)}."),
+                    ("Ashe", "Alternativa de utilidad y kiteo constante con R + E."),
+                    *adc_hot_extra,
+                ],
+                "ADC",
+            )
+        elif len(poke) >= 2 and len(divers) == 0:
+            safe = _pick_first_available(
+                [
+                    ("Varus", f"Iguala el rango y responde el poke de {', '.join(poke[:2])} con Q + E."),
+                    ("Ashe", "Alternativa con buen rango y control de mapa con E + R."),
+                    *adc_hot_extra,
+                ],
+                "ADC",
+            )
+        elif len(cc_allies) <= 1:
+            safe = _pick_first_available(
+                [
+                    ("Ashe", "Aporta iniciación global con R, visión con E y kiteo constante donde falta CC."),
+                    ("Varus", "Alternativa con engage en área con R y gran daño en línea."),
+                    *adc_hot_extra,
+                ],
+                "ADC",
+            )
+        else:
+            safe = _pick_first_available(
+                [
+                    ("Ashe", "Máxima consistencia de kiteo y utilidad (R + E) para controlar este draft enemigo."),
+                    ("Varus", "Alternativa fuerte en línea y contra tanques con W."),
+                    *adc_hot_extra,
+                ],
+                "ADC",
+            )
+
+    # Evitar que Flex repita exactamente el mismo campeón que Opción Segura
+    if normalize_champ_name(flex_opt["pick"]).lower() == normalize_champ_name(safe["pick"]).lower():
+        flex_opt = _build_flex_option(role, comp, unavailable | {normalize_champ_name(safe["pick"]).lower()}, divers, tanks)
+
+    # Enriquecimiento opcional con Gemini para Opción Flex si hay enemigos revelados
+    if allow_gemini and GEMINI_API_KEY and clean_enemies:
+        c_key = f"flex_v2:{role}:{opp or ''}:{comp['summary']}:{','.join(sorted(clean_enemies))}"
+        with _gemini_lock:
+            g_cp = _gemini_cp_cache.get(c_key)
+        if g_cp and normalize_champ_name(g_cp["pick"]).lower() not in unavailable:
+            flex_opt = {"pick": g_cp["pick"], "reason": g_cp["reason"]}
+        elif not g_cp:
+            prompt = (
+                f'Devuelve SOLO JSON con claves exactas "pick", "reason" (1 frase corta en español LAS). '
+                f"Eres coach de LoL. Mi rol es {role}. Necesidades de mi equipo: {comp['summary']}. "
+                f"Rival directo: {opp or 'no revelado'}. Enemigos: {', '.join(clean_enemies)}. "
+                f"No repitas {safe['pick']} ni uses ninguno de [{', '.join(unavailable)}]. "
+                f"Recomienda 1 campeón flexible del meta actual que tape el hueco de mi equipo o haga hard-counter, "
+                f"explicando en 1 línea por qué el equipo lo necesita (usa Q, W, E, R o pasiva)."
+            )
+            _request_gemini_counterpick_async(c_key, prompt)
+
+    return {
+        "role": safe["role"],
+        "pick": safe["pick"],
+        "alt": safe["alt"],
+        "reason": safe["reason"],
+        "safe_option": {"pick": safe["pick"], "alt": safe["alt"], "reason": safe["reason"]},
+        "flex_option": flex_opt,
+        "team_needs": comp["needs"],
+        "team_summary": comp["summary"],
+        "cold_warning": cold_warning,
+    }
+
+
+def _get_coherent_summoner_for_role(
+    role: str,
+    direct_opponent: str | None,
+    cc_enemies: list[str],
+    dive_enemies: list[str],
+    tank_enemies: list[str],
+    heal_enemies: list[str],
+) -> dict:
+    """Devuelve SIEMPRE un hechizo de invocador coherente con la línea real asignada."""
+    opp = normalize_champ_name(direct_opponent) if direct_opponent else ""
+    if role == "Jungla":
+        return {"hechizo": "Destello + Castigo", "razon": "Obligatorio para limpiar campamentos y asegurar objetivos."}
+    if role == "Top":
+        if opp in HEALING_CHAMPS:
+            return {
+                "hechizo": "Destello + Prender",
+                "razon": f"Corta la curación de {opp} en duelos 1v1 tempranos.",
+            }
+        return {
+            "hechizo": "Destello + Teletransporte",
+            "razon": "Control de oleadas en Top y presión lateral para rotar a objetivos.",
+        }
+    if role == "Mid":
+        if opp in HEAVY_CC_CHAMPS or len(cc_enemies) >= 3:
+            return {
+                "hechizo": "Destello + Purificación",
+                "razon": f"Limpia el CC clave de {opp or ', '.join(cc_enemies[:2])} en línea y teamfights.",
+            }
+        if opp in AD_ASSASSIN_DIVE_CHAMPS:
+            return {
+                "hechizo": "Destello + Barrera",
+                "razon": f"Sobrevive el burst temprano de {opp} en Mid.",
+            }
+        if opp in HEALING_CHAMPS:
+            return {
+                "hechizo": "Destello + Prender",
+                "razon": f"Presión de kill y anti-curación directa contra {opp}.",
+            }
+        return {
+            "hechizo": "Destello + Teletransporte",
+            "razon": "Control de oleada y rotaciones a bot/objetivos.",
+        }
+    if role == "Support":
+        if len(dive_enemies) >= 2 or opp in AD_ASSASSIN_DIVE_CHAMPS:
+            return {
+                "hechizo": "Destello + Extenuación",
+                "razon": f"Frena el burst y dive de {', '.join(dive_enemies[:2]) or opp}.",
+            }
+        return {
+            "hechizo": "Destello + Prender",
+            "razon": "Presión de kill en nivel 2–3 y anti-curación en botlane.",
+        }
+    # ADC
+    if len(cc_enemies) >= 2:
+        return {
+            "hechizo": "Destello + Purificación",
+            "razon": f"Mucho CC duro enemigo ({', '.join(cc_enemies[:3])}).",
+        }
+    if len(tank_enemies) >= 2 and len(dive_enemies) == 0:
+        return {
+            "hechizo": "Destello + Fantasmal",
+            "razon": "Kiteo extendido contra frontline lenta.",
+        }
+    return {
+        "hechizo": "Destello + Barrera",
+        "razon": "Protección directa en intercambios 2v2 y contra burst.",
+    }
+
+
+def get_champ_select_advice(
+    my_champ: str,
+    my_role: str,
+    enemies: list[str],
+    allies: list[str] | None = None,
+    direct_opponent: str | None = None,
+    allow_gemini: bool = True,
+) -> dict:
+    """FASE 1: Runas exactas, hechizo coherente con la línea y plan Lvl 1-3 adaptado al rival directo."""
+    champ = normalize_champ_name(my_champ)
+    role = _resolve_draft_role(my_role, champ)
+    opp = normalize_champ_name(direct_opponent) if direct_opponent else None
+    clean_enemies = [normalize_champ_name(e) for e in enemies if e and e != "Sin elegir"]
+    clean_allies = [normalize_champ_name(a) for a in (allies or []) if a and a != "Sin elegir"]
+
+    cc_enemies = _count_matches(clean_enemies, HEAVY_CC_CHAMPS)
+    dive_enemies = _count_matches(clean_enemies, AD_ASSASSIN_DIVE_CHAMPS)
+    ap_enemies = _count_matches(clean_enemies, AP_THREAT_CHAMPS)
+    tank_enemies = _count_matches(clean_enemies, TANK_CHAMPS)
+    poke_enemies = _count_matches(clean_enemies, POKE_CHAMPS)
+    heal_enemies = _count_matches(clean_enemies, HEALING_CHAMPS)
+
+    vs_poke_lane = (opp in POKE_CHAMPS) if opp else (len(poke_enemies) >= 2)
+    vs_allin_lane = (opp in AD_ASSASSIN_DIVE_CHAMPS or opp in HEAVY_CC_CHAMPS) if opp else (len(dive_enemies) >= 2)
+    vs_tank_comp = (opp in TANK_CHAMPS) or (len(tank_enemies) >= 2)
+
+    # Hechizo de invocador 100% coherente con la línea asignada
+    summoner = _get_coherent_summoner_for_role(
+        role, opp, cc_enemies, dive_enemies, tank_enemies, heal_enemies
+    )
+
+    # ---- Motor experto para el pool principal ----
+    if champ == "Ashe":
+        heavy_poke = len(poke_enemies) >= 2
+        runes = {
+            "primaria": "Precisión",
+            "clave": "Cadencia Letal",
+            "menores_primarias": [
+                "Presencia de Mente",
+                "Leyenda: Linaje" if heavy_poke else "Leyenda: Celeridad",
+                "Corte" if len(tank_enemies) >= 2 else "Golpe de Gracia",
+            ],
+            "secundaria": "Inspiración" if not dive_enemies else "Valor",
+            "menores_secundarias": (
+                ["Entrega de Galletas", "Velocidad de Aproximación"]
+                if not dive_enemies
+                else ["Revestimiento de Huesos", "Sobrecrecimiento"]
+            ),
+            "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
+        }
+        if len(cc_enemies) >= 2:
+            summoner = {
+                "hechizo": "Destello + Purificación",
+                "razon": f"Mucho CC duro enemigo ({', '.join(cc_enemies[:3])}).",
+            }
+        elif len(dive_enemies) >= 2 or len(ap_enemies) >= 2:
+            summoner = {
+                "hechizo": "Destello + Barrera",
+                "razon": "Protección directa contra burst/dive en peleas.",
+            }
+        else:
+            summoner = {
+                "hechizo": "Destello + Fantasmal" if len(tank_enemies) >= 2 else "Destello + Barrera",
+                "razon": (
+                    "Kiteo extendido contra frontline lenta."
+                    if len(tank_enemies) >= 2
+                    else "Intercambios seguros en línea 2v2."
+                ),
+            }
+        if heavy_poke:
+            plan = [
+                "Lvl 1–2: Empuja los primeros 3 melees con W para evitar quedar bajo torre contra su poke; mantén vida alta.",
+                "Lvl 3: Tradea solo cuando fallen su skillshot clave y prioriza farmeo limpio + visión de río.",
+            ]
+        elif dive_enemies:
+            plan = [
+                "Lvl 1–2: Busca nivel 2 primero con rango/W y congela cerca de tu torre al rebotar la oleada.",
+                "Lvl 3: Respeta ganks de asesinos/divers; usa E (Halcón) al jungla rival antes de pasar medio río.",
+            ]
+        else:
+            plan = [
+                "Lvl 1–2: Presiona por nivel 2 con autos + W y castiga cada last-hit enemigo aprovechando tu rango (600).",
+                "Lvl 3: Extiende trades largos solo con Cadencia Letal cargada y guarda E para rastrear al jungla.",
+            ]
+
+    elif champ == "Varus":
+        go_onhit = len(tank_enemies) >= 2
+        runes = {
+            "primaria": "Precisión" if go_onhit else "Brujería",
+            "clave": "Cadencia Letal" if go_onhit else "Cometa Arcano",
+            "menores_primarias": (
+                ["Presencia de Mente", "Leyenda: Celeridad", "Corte"]
+                if go_onhit
+                else ["Banda de Maná", "Trascendencia", "Quemadura"]
+            ),
+            "secundaria": "Inspiración",
+            "menores_secundarias": ["Calzado Mágico", "Entrega de Galletas"],
+            "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
+        }
+        if len(cc_enemies) >= 2:
+            summoner = {
+                "hechizo": "Destello + Purificación",
+                "razon": f"Sin movilidad propia ante CC pesado ({', '.join(cc_enemies[:3])}).",
+            }
+        else:
+            summoner = {
+                "hechizo": "Destello + Barrera",
+                "razon": "Varus es inmóvil; Barrera cubre all-ins y burst en línea.",
+            }
+        plan = [
+            "Lvl 1–2: Usa E o Q para asegurar nivel 2 y pokear al ADC rival cuando intente farmear.",
+            "Lvl 3: Aplica 2–3 cargas de W (Infección) antes de detonar con E/Q; no avances sin ward en río.",
+        ]
+
+    elif champ == "Vex":
+        vs_melee = len(dive_enemies) >= 1
+        runes = {
+            "primaria": "Dominación",
+            "clave": "Electrocutar",
+            "menores_primarias": ["Golpe Bajo", "Recuerdo Siniestro", "Cazador Definitivo"],
+            "secundaria": "Brujería",
+            "menores_secundarias": ["Banda de Maná", "Trascendencia"],
+            "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
+        }
+        summoner = (
+            {
+                "hechizo": "Destello + Teletransporte",
+                "razon": "Control de oleadas y presión lateral para rotar con R.",
+            }
+            if not vs_melee
+            else {
+                "hechizo": "Destello + Ignición",
+                "razon": "Presión de kill temprana contra asesinos/melees que saltan.",
+            }
+        )
+        plan = [
+            "Lvl 1–2: Guarda tu pasiva (Miedo) para castigar cualquier dash enemigo o asegurar push rápido.",
+            "Lvl 3: Tradea E + Q + AA (Electrocutar) y busca prioridad para ayudar al jungla en cangrejo.",
+        ]
+
+    elif champ == "Neeko":
+        runes = {
+            "primaria": "Brujería",
+            "clave": "Cometa Arcano",
+            "menores_primarias": ["Banda de Maná", "Trascendencia", "Quemadura"],
+            "secundaria": "Inspiración",
+            "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
+            "fragmentos": ["Fuerza Adaptable", "Fuerza Adaptable", "Vida Fija"],
+        }
+        summoner = {
+            "hechizo": "Destello + Ignición" if len(dive_enemies) < 2 else "Destello + Extenuación",
+            "razon": (
+                "Kill pressure en nivel 2–3 con E potenciada + Q."
+                if len(dive_enemies) < 2
+                else "Frena el burst de asesinos/divers enemigos."
+            ),
+        }
+        plan = [
+            "Lvl 1–2: Empuja para nivel 2 y busca E atravesando súbditos (raíz más larga) + Q sobre el ADC rival.",
+            "Lvl 3: Usa tu clon (W) para bloquear skillshots/ganchos y controlar arbustos de bot.",
+        ]
+
+    elif champ == "Braum":
+        runes = {
+            "primaria": "Valor",
+            "clave": "Guardián",
+            "menores_primarias": [
+                "Fuente de Vida",
+                "Revestimiento de Huesos" if dive_enemies else "Segundo Aire",
+                "Inquebrantable" if len(cc_enemies) >= 2 else "Sobrecrecimiento",
+            ],
+            "secundaria": "Inspiración",
+            "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
+            "fragmentos": ["Velocidad de Habilidad", "Vida Fija", "Vida Progresiva"],
+        }
+        summoner = {
+            "hechizo": "Destello + Extenuación" if dive_enemies else "Destello + Ignición",
+            "razon": (
+                "Anula al asesino/carry enemigo cuando salte sobre tu ADC."
+                if dive_enemies
+                else "Asegura el kill en all-ins de nivel 2–3 con tu pasiva."
+            ),
+        }
+        plan = [
+            "Lvl 1–2: Juega al lado de tu ADC, usa cargas de ítem de soporte en los 2 primeros melees para llegar a lvl 2.",
+            "Lvl 3: No fuerces engages a ciegas; contraataca con W + E (Escudo) y marca la pasiva sobre el rival que entre.",
+        ]
+
+    else:
+        # Reglas generales por arquetipo real (Data Dragon es_MX)
+        archetype = get_champion_archetype(champ, role)
+        if archetype == "Tirador AD":
+            runes = {
+                "primaria": "Precisión",
+                "clave": "Pies Veloces" if len(poke_enemies) >= 2 else "Cadencia Letal",
+                "menores_primarias": ["Presencia de Mente", "Leyenda: Celeridad", "Golpe de Gracia"],
+                "secundaria": "Inspiración",
+                "menores_secundarias": ["Calzado Mágico", "Entrega de Galletas"],
+                "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
+            }
+            summoner = (
+                {"hechizo": "Destello + Purificación", "razon": "Mucho CC enemigo."}
+                if len(cc_enemies) >= 2
+                else {"hechizo": "Destello + Barrera", "razon": "Supervivencia estándar de tirador AD."}
+            )
+            plan = [
+                "Lvl 1–2: Prioriza nivel 2 sin perder más del 25% de vida y evita trades desfavorables.",
+                "Lvl 3: Mantén el CS alto (≥ 6.8/m) y guarda visión en río contra ganks.",
+            ]
+        elif archetype == "Luchador AD":
+            runes = {
+                "primaria": "Precisión",
+                "clave": "Conquistador",
+                "menores_primarias": [
+                    "Triunfo",
+                    "Leyenda: Celeridad",
+                    "Derribado" if vs_tank_comp else "Último Esfuerzo",
+                ],
+                "secundaria": "Valor",
+                "menores_secundarias": [
+                    "Segundo Aire" if vs_poke_lane else "Revestimiento de Huesos",
+                    "Sobrecrecimiento",
+                ],
+                "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
+            }
+            plan = [
+                f"Lvl 1–2: Contra {opp or 'tu rival'} busca intercambios largos con Conquistador solo cuando gaste su habilidad clave.",
+                "Lvl 3: Controla el rebote de la oleada y acompaña a tu jungla en escaramuzas de río.",
+            ]
+        elif archetype == "Asesino AD":
+            runes = {
+                "primaria": "Dominación",
+                "clave": "Electrocutar",
+                "menores_primarias": ["Impacto Súbito", "Recuerdo Siniestro", "Cazador de Tesoros"],
+                "secundaria": "Valor" if vs_poke_lane else "Precisión",
+                "menores_secundarias": (
+                    ["Segundo Aire", "Sobrecrecimiento"]
+                    if vs_poke_lane
+                    else ["Triunfo", "Golpe de Gracia"]
+                ),
+                "fragmentos": ["Fuerza Adaptable", "Fuerza Adaptable", "Vida Progresiva"],
+            }
+            plan = [
+                "Lvl 1–2: Farmea seguro sin regalar vida; busca tu pico de daño en nivel 3.",
+                "Lvl 3: Busca ángulos de flanco y combos cortos para sacar ventaja temprana.",
+            ]
+        elif archetype == "Tanque":
+            runes = {
+                "primaria": "Valor",
+                "clave": "Aliento del Agónico" if role == "Top" else "Réplica",
+                "menores_primarias": [
+                    "Demoler" if role == "Top" else "Fuente de Vida",
+                    "Segundo Aire" if vs_poke_lane else "Revestimiento de Huesos",
+                    "Sobrecrecimiento",
+                ],
+                "secundaria": "Inspiración",
+                "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
+                "fragmentos": ["Velocidad de Habilidad", "Vida Fija", "Vida Progresiva"],
+            }
+            plan = [
+                f"Lvl 1–2: Juega disciplinado contra {opp or 'tu rival'}, farmea sin forzar trades largos y escala a tu 1º ítem.",
+                "Lvl 3: Absorbe presión y guarda tu CC/R para ganar las peleas de equipo.",
+            ]
+        elif archetype == "Soporte":
+            runes = {
+                "primaria": "Brujería",
+                "clave": "Invocar a Aery",
+                "menores_primarias": ["Banda de Maná", "Trascendencia", "Quemadura"],
+                "secundaria": "Valor",
+                "menores_secundarias": ["Revestimiento de Huesos", "Revitalizar"],
+                "fragmentos": ["Velocidad de Habilidad", "Fuerza Adaptable", "Vida Progresiva"],
+            }
+            summoner = {
+                "hechizo": "Destello + Extenuación" if dive_enemies else "Destello + Curación",
+                "razon": "Protección de carry y utilidad en línea.",
+            }
+            plan = [
+                "Lvl 1–2: Protege el push de nivel 2 y pokéa con seguridad sin quedar mal parado.",
+                "Lvl 3: Guarda tus escudos/curaciones para el trade fuerte y wardeá el río.",
+            ]
+        else:
+            # Mago AP
+            runes = {
+                "primaria": "Brujería",
+                "clave": "Cometa Arcano",
+                "menores_primarias": ["Banda de Maná", "Trascendencia", "Quemadura"],
+                "secundaria": "Inspiración",
+                "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
+                "fragmentos": ["Velocidad de Habilidad", "Fuerza Adaptable", "Vida Progresiva"],
+            }
+            summoner = {
+                "hechizo": "Destello + Teletransporte",
+                "razon": "Estabilidad en línea y presencia en mapa.",
+            }
+            plan = [
+                "Lvl 1–2: Controla el empuje de la oleada y tradea cuando el rival use habilidades en súbditos.",
+                "Lvl 3: Wardeá un lado del río y busca prioridad para objetivos tempranos.",
+            ]
+
+    # Garantizar coherencia absoluta del hechizo con la línea asignada y nombres LAS (Prender/Curar/Extenuación/Castigo/Teletransporte)
+    summoner = _get_coherent_summoner_for_role(role, opp, cc_enemies, dive_enemies, tank_enemies, heal_enemies)
+
+    # Enriquecimiento opcional con Gemini si GEMINI_API_KEY está configurada (respeta debounce allow_gemini)
+    gemini_note = None
+    player_profile = get_recent_5_profile()
+    if GEMINI_API_KEY and champ and champ != "Sin elegir" and clean_enemies:
+        cache_key = f"cs_v2:{champ}:{role}:{opp or ''}:{','.join(sorted(clean_enemies))}:{player_profile.get('weakness', '')}"
+        with _gemini_lock:
+            gemini_note = _gemini_cache.get(cache_key)
+        if not gemini_note and allow_gemini:
+            prompt = (
+                f"Eres coach de League of Legends en español Latinoamérica (LAS) natural. Responde en máximo 2 frases cortas, sin markdown. "
+                f"REGLAS ESTRICTAS: Nunca inventes nombres de habilidades ni pasivas; refiérete a ellas SIEMPRE como Q, W, E, R o pasiva. "
+                f"No uses español de España. "
+                f"{player_profile.get('prompt_line', '')} "
+                f"Mi línea: {role}. Juego {champ}. Rival directo probable: {opp or 'no revelado'}. "
+                f"Enemigos: {', '.join(clean_enemies)}. "
+                f"Dame el consejo más importante de runas/línea nivel 1-3 para ganar este matchup."
+            )
+            _request_gemini_async(cache_key, prompt)
+
+    return {
+        "champ": champ,
+        "role": role,
+        "direct_opponent": opp,
+        "runes": runes,
+        "summoner": summoner,
+        "plan_lvl_1_3": plan,
+        "enemy_tags": {
+            "cc_fuerte": cc_enemies,
+            "curacion": _count_matches(clean_enemies, HEALING_CHAMPS),
+            "tanques": tank_enemies,
+            "dive_ad": dive_enemies,
+            "ap": ap_enemies,
+        },
+        "gemini_tip": gemini_note["tip"] if gemini_note else None,
+        "gemini_enabled": bool(GEMINI_API_KEY),
+    }
+
+
+def _detect_damage_type(cname: str, items_lower: list[str]) -> str:
+    """Detecta el tipo de daño real (AP vs AD) según ítems comprados, con respaldo por campeón."""
+    ap_count = sum(1 for it in items_lower if any(k in it for k in AP_ITEM_KEYWORDS))
+    ad_count = sum(1 for it in items_lower if any(k in it for k in AD_ITEM_KEYWORDS))
+    if ap_count > ad_count:
+        return "AP"
+    if ad_count > ap_count:
+        return "AD"
+    return "AP" if cname in AP_THREAT_CHAMPS else "AD"
+
+
+def _analyze_live_threats(enemies_data: list[dict]) -> dict:
+    """Analiza los 5 enemigos en vivo: ítems de armadura/MR/curación, daño real AP/AD y ranking de feed."""
+    armor_stackers = []
+    mr_stackers = []
+    healers = []
+    cc_threats = []
+    fed_scored = []
+    fed_ap_scored = []
+    fed_ad_scored = []
+    damage_types: dict[str, str] = {}
+    ap_enemy_count = 0
+
+    for e in enemies_data:
+        cname = normalize_champ_name(e.get("champion", ""))
+        kills = int(e.get("kills", 0))
+        deaths = int(e.get("deaths", 0))
+        assists = int(e.get("assists", 0))
+        items_lower = [str(i).lower() for i in e.get("items", [])]
+
+        dmg_type = _detect_damage_type(cname, items_lower)
+        damage_types[cname] = dmg_type
+        e["damage_type"] = dmg_type
+        if dmg_type == "AP":
+            ap_enemy_count += 1
+
+        armor_items = sum(1 for it in items_lower if any(k in it for k in ARMOR_ITEM_KEYWORDS))
+        mr_items = sum(1 for it in items_lower if any(k in it for k in MR_ITEM_KEYWORDS))
+        heal_items = sum(1 for it in items_lower if any(k in it for k in HEALING_ITEM_KEYWORDS))
+
+        if cname in TANK_CHAMPS or armor_items >= 1:
+            armor_stackers.append(cname)
+        if mr_items >= 1:
+            mr_stackers.append(cname)
+        if cname in HEALING_CHAMPS or heal_items >= 1:
+            healers.append(cname)
+        if cname in HEAVY_CC_CHAMPS:
+            cc_threats.append(cname)
+
+        # Puntuación de amenaza dando mucho peso a Kills y diferencia K - D
+        k_diff = kills - deaths
+        threat_score = round(kills * 2.2 + k_diff * 1.5 + assists * 0.3, 2)
+        e["threat_score"] = threat_score
+
+        is_fed = (kills >= 4 and k_diff >= 2) or kills >= 6
+        if is_fed:
+            score_tag = f"{cname} ({kills}/{deaths}/{assists} · {dmg_type})"
+            entry = (threat_score, score_tag, cname)
+            fed_scored.append(entry)
+            if dmg_type == "AP":
+                fed_ap_scored.append(entry)
+            else:
+                fed_ad_scored.append(entry)
+
+    fed_scored.sort(key=lambda x: x[0], reverse=True)
+    fed_ap_scored.sort(key=lambda x: x[0], reverse=True)
+    fed_ad_scored.sort(key=lambda x: x[0], reverse=True)
+
+    return {
+        "armor_stackers": list(dict.fromkeys(armor_stackers)),
+        "mr_stackers": list(dict.fromkeys(mr_stackers)),
+        "healers": list(dict.fromkeys(healers)),
+        "cc_threats": list(dict.fromkeys(cc_threats)),
+        "fed_enemies": [x[1] for x in fed_scored],
+        "most_fed_champ": fed_scored[0][2] if fed_scored else None,
+        "fed_ap": [x[1] for x in fed_ap_scored],
+        "fed_ad": [x[1] for x in fed_ad_scored],
+        "damage_types": damage_types,
+        "ap_enemy_count": ap_enemy_count,
+    }
+
+
+def get_live_build_advice(
+    my_champ: str,
+    my_role: str,
+    enemies_data: list[dict],
+    game_time_sec: float,
+    game_mode: str = "CLASSIC",
+    my_items: list[str] | None = None,
+    my_item_ids: list[str] | None = None,
+    locked_core: list[dict] | None = None,
+    direct_opponent: str | None = None,
+) -> dict:
+    """FASE 2: Build dinámica en vivo (Botas + Núcleo 1/2 + 3/4/5 situacional)."""
+    champ = normalize_champ_name(my_champ)
+    role = infer_role_from_champ(champ, my_role)
+    archetype = get_champion_archetype(champ, role)
+    threats = _analyze_live_threats(enemies_data)
+
+    need_pen = len(threats["armor_stackers"]) >= 2 or (
+        role in ("Mid", "Support") and len(threats["mr_stackers"]) >= 2
+    )
+    need_antiheal = len(threats["healers"]) >= 1
+    heavy_cc = len(threats["cc_threats"]) >= 2
+    fed_ap = len(threats["fed_ap"]) >= 1 or threats["ap_enemy_count"] >= 3
+    fed_ad = len(threats["fed_ad"]) >= 1 or (
+        len([e for e in enemies_data if e.get("damage_type") == "AD" and normalize_champ_name(e.get("champion", "")) in AD_ASSASSIN_DIVE_CHAMPS]) >= 2
+    )
+
+    reasons = []
+    if threats["healers"]:
+        reasons.append(f"Curación fuerte detectada ({', '.join(threats['healers'][:3])}) → Heridas Graves.")
+    if threats["armor_stackers"]:
+        reasons.append(f"Tanques/Armadura ({', '.join(threats['armor_stackers'][:3])}) → Penetración.")
+    if threats["fed_ap"]:
+        reasons.append(f"AP feedeado ({', '.join(threats['fed_ap'][:2])}) → Resistencia Mágica.")
+    if threats["fed_ad"]:
+        reasons.append(f"AD/Dive fuerte ({', '.join(threats['fed_ad'][:2])}) → Armadura / supervivencia.")
+    if heavy_cc:
+        reasons.append(f"CC pesado ({', '.join(threats['cc_threats'][:3])}) → Tenacidad o QSS.")
+
+    # ---- Builds específicas con estilo explícito, sinergia real con el kit y reglas anti-troll ----
+    # IDs prohibidos por sinergia mecánica (ej. jamás Filo del Infinito 3031 en Ezreal, Kog, Vayne On-Hit, Varus Letalidad/On-Hit)
+    forbidden_ids: set[str] = set()
+    build_style = f"Estilo: {archetype}"
+    kit_reasons: list[str] = []
+
+    if champ == "Ezreal":
+        build_style = "Estilo: Brillo / Poke"
+        forbidden_ids = {"3031", "3085", "3046", "6675"}  # Jamás Filo Infinito, Runaan, Bailarín ni Navori en Ezreal
+        boots = "Botas de Mercurio" if (heavy_cc and fed_ap) else "Botas Jonias de la Lucidez"
+        core_1 = "Fuerza de la Trinidad"
+        core_2 = "Manamune"
+        item_3 = "Rencor de Serylda" if (need_pen or threats["armor_stackers"]) else "Lanza de Shojin"
+        item_4 = (
+            "Sierraespada Quimopunk (Anti-curación)"
+            if need_antiheal
+            else ("Lanza de Shojin" if "Serylda" in item_3 else "Rencor de Serylda")
+        )
+        if heavy_cc:
+            item_5 = "Cimitarra Mercurial"
+        elif fed_ap:
+            item_5 = "Fauces de Malmortius"
+        elif fed_ad:
+            item_5 = "Corazón de Hielo"
+        else:
+            item_5 = "La Sanguinaria"
+        kit_reasons = [
+            "Fuerza de la Trinidad activa Brillo en cada Q de Ezreal y Manamune dispara tu daño al evolucionar a Muramana.",
+            f"{item_3.split('(')[0].strip()} amplifica tu spam de Q y te da control + penetración contra su comp.",
+        ]
+
+    elif champ == "Ashe":
+        if len(threats["armor_stackers"]) >= 2:
+            build_style = "Estilo: On-Hit / DPS Sostenido"
+            core_1 = "Matakrakens"
+            core_2 = "Huracán de Runaan"
+        else:
+            build_style = "Estilo: Crítico / Utilidad"
+            core_1 = "Matakrakens"
+            core_2 = "Bailarín Espectral"
+        if heavy_cc and fed_ap:
+            boots = "Botas de Mercurio"
+        elif fed_ad and len(threats["fed_ad"]) >= 2:
+            boots = "Botas Blindadas"
+        else:
+            boots = "Grebas del Berserker"
+        if need_antiheal:
+            item_3 = "Recordatorio Mortal (Anti-curación + Pen)"
+        elif need_pen or len(threats["armor_stackers"]) >= 1:
+            item_3 = "Recuerdos de Lord Dominik (Pen Armadura)"
+        else:
+            item_3 = "Filo del Infinito"
+        item_4 = "Filo del Infinito" if "Filo" not in item_3 else "La Sanguinaria"
+        if heavy_cc:
+            item_5 = "Cimitarra Mercurial (QSS contra CC)"
+        elif fed_ap:
+            item_5 = "Fauces de Malmortius (Anti-AP)"
+        elif fed_ad:
+            item_5 = "Arcoescudo Inmortal" if map_id_for_mode(game_mode) == "12" else "Ángel Guardián"
+        else:
+            item_5 = "La Sanguinaria"
+        kit_reasons = [
+            f"{core_1} + {core_2} maximizan la cadencia de tu Q y mantienen el slow constante de tu pasiva.",
+            f"{item_3.split('(')[0].strip()} asegura daño real sobre su frontline mientras kiteas con R y E.",
+        ]
+
+    elif champ == "Varus":
+        # Multi-estilo: On-Hit Anti-Tanques vs 2+ tanques | Letalidad / Poke vs 4-5 blandos
+        forbidden_ids = {"3031"}  # Jamás Filo del Infinito en Varus On-Hit ni Letalidad
+        if len(threats["armor_stackers"]) >= 2:
+            build_style = "Estilo: On-Hit Anti-Tanques"
+            boots = "Botas de Mercurio" if (heavy_cc and fed_ap) else "Grebas del Berserker"
+            core_1 = "Espada del Rey Arruinado"
+            core_2 = "Espadafuria de Guinsoo"
+            item_3 = "Terminus"
+            item_4 = "Recordatorio Mortal (Anti-curación)" if need_antiheal else ("Final del Ingenio" if fed_ap else "Huracán de Runaan")
+            item_5 = "Cimitarra Mercurial" if heavy_cc else ("Fauces de Malmortius" if fed_ap else "Arcoescudo Inmortal")
+            kit_reasons = [
+                "Rey Arruinado + Guinsoo aplican doble carga de tu W para derretir tanques por % de vida.",
+                "Terminus y velocidad de ataque sostienen DPS constante sin depender solo del poke de Q.",
+            ]
+        else:
+            build_style = "Estilo: Letalidad / Poke"
+            boots = "Botas de Mercurio" if heavy_cc else "Botas Jonias de la Lucidez"
+            core_1 = "Espada Fantasma de Youmuu"
+            core_2 = "Oportunidad"
+            item_3 = "Rencor de Serylda" if not need_antiheal else "Sierraespada Quimopunk (Anti-curación)"
+            item_4 = "Filo de la Noche"
+            item_5 = "Fauces de Malmortius" if fed_ap else "La Sanguinaria"
+            kit_reasons = [
+                "Youmuu + Oportunidad disparan el burst de tu Q cargada con W contra objetivos blandos.",
+                "Botas Jonias y Serylda reducen el enfriamiento de Q/R y agregan slow para encadenar poke.",
+            ]
+
+    elif champ == "Kog'Maw":
+        build_style = "Estilo: On-Hit Hipercarry"
+        forbidden_ids = {"3031"}
+        boots = "Botas de Mercurio" if (heavy_cc and fed_ap) else "Grebas del Berserker"
+        core_1 = "Espada del Rey Arruinado"
+        core_2 = "Espadafuria de Guinsoo"
+        item_3 = "Huracán de Runaan"
+        item_4 = "Terminus"
+        item_5 = "Final del Ingenio" if fed_ap else "Cimitarra Mercurial"
+        kit_reasons = [
+            "Rey Arruinado + Guinsoo multiplican el daño mágico por % de vida de tu W.",
+            "Huracán de Runaan aplica el daño On-Hit de tu W en área durante las teamfights.",
+        ]
+
+    elif champ == "Vayne":
+        build_style = "Estilo: On-Hit Anti-Tanques"
+        forbidden_ids = {"3031"}
+        boots = "Botas de Mercurio" if heavy_cc else "Grebas del Berserker"
+        core_1 = "Espada del Rey Arruinado"
+        core_2 = "Espadafuria de Guinsoo"
+        item_3 = "Terminus"
+        item_4 = "Final del Ingenio" if fed_ap else "Recordatorio Mortal"
+        item_5 = "Jak'Sho, el Proteico" if not heavy_cc else "Cimitarra Mercurial"
+        kit_reasons = [
+            "Guinsoo duplica la aplicación de tu W (daño verdadero) cada 2 golpes en vez de 3.",
+            "Terminus + Jak'Sho te dan resistencias para duelos largos mientras kiteas con Q y R.",
+        ]
+
+    elif champ == "Kai'Sa":
+        forbidden_ids = {"3031"}
+        if len(threats["armor_stackers"]) >= 2:
+            build_style = "Estilo: Híbrida / AP"
+            boots = "Grebas del Berserker"
+            core_1 = "Matakrakens"
+            core_2 = "Espadafuria de Guinsoo"
+            item_3 = "Diente de Nashor"
+            item_4 = "Reloj de Arena de Zhonya"
+            item_5 = "Sombrero Mortífero de Rabadon"
+            kit_reasons = [
+                "Matakrakens + Guinsoo + Nashor evolucionan tus 3 habilidades (Q, W y E) rápido.",
+                "Zhonya te permite entrar con R sobre carries y sobrevivir el foco enemigo.",
+            ]
+        else:
+            build_style = "Estilo: On-Hit / DPS"
+            boots = "Grebas del Berserker"
+            core_1 = "Matakrakens"
+            core_2 = "Espadafuria de Guinsoo"
+            item_3 = "Terminus"
+            item_4 = "Final del Ingenio" if fed_ap else "Recordatorio Mortal"
+            item_5 = "Reloj de Arena de Zhonya"
+            kit_reasons = [
+                "Matakrakens + Guinsoo activan rápidamente tu pasiva de plasma y evolucionan Q + E.",
+                "Terminus penetra tanto daño físico como el mágico de tu pasiva.",
+            ]
+
+    elif champ == "Graves":
+        if len(threats["fed_ad"]) >= 2 or len(threats["armor_stackers"]) >= 2:
+            build_style = "Estilo: Bruiser / Sustento"
+            boots = "Botas de Mercurio" if (heavy_cc or fed_ap) else "Botas Blindadas"
+            core_1 = "Espada Fantasma de Youmuu"
+            core_2 = "El Coleccionista"
+            item_3 = "Cuchilla Oscura" if not need_antiheal else "Recordatorio Mortal"
+            item_4 = "Danza de la Muerte"
+            item_5 = "Fauces de Malmortius" if fed_ap else "Arcoescudo Inmortal"
+            kit_reasons = [
+                "Cuchilla Oscura acumula armadura reducida al instante con los perdigones de tus básicos.",
+                "Danza de la Muerte + tu E te convierten en un duelista muy difícil de explotar.",
+            ]
+        else:
+            build_style = "Estilo: Letalidad / Crítico"
+            boots = "Botas de Mercurio" if heavy_cc else "Botas Blindadas"
+            core_1 = "Espada Fantasma de Youmuu"
+            core_2 = "El Coleccionista"
+            item_3 = "Recordatorio Mortal" if need_antiheal else "Recuerdos de Lord Dominik"
+            item_4 = "Filo del Infinito"
+            item_5 = "Fauces de Malmortius" if fed_ap else "La Sanguinaria"
+            kit_reasons = [
+                "Youmuu + El Coleccionista maximizan el burst de tu Q + R sobre objetivos frágiles.",
+                "El crítico multiplica los perdigones adicionales de tus ataques básicos de cerca.",
+            ]
+
+    elif champ == "Vex":
+        build_style = "Estilo: Burst / Anti-Dive"
+        boots = "Botas de Mercurio" if heavy_cc and fed_ap else "Botas de Hechicero"
+        core_1 = "Compañero de Luden"
+        core_2 = "Llamasombría"
+        item_3 = "Reloj de Arena de Zhonya" if fed_ad else "Sombrero Mortífero de Rabadon"
+        if need_antiheal:
+            item_4 = "Morellonomicón (Anti-curación)"
+        elif len(threats["mr_stackers"]) >= 1 or len(threats["armor_stackers"]) >= 2:
+            item_4 = "Báculo del Vacío"
+        else:
+            item_4 = "Reloj de Arena de Zhonya"
+        item_5 = "Velo de la Banshee" if fed_ap else "Báculo del Vacío"
+        kit_reasons = [
+            "Compañero de Luden + Llamasombría garantizan one-shot al entrar con R + W con Miedo.",
+            "Zhonya te compra tiempo tras lanzarte con R al centro de la pelea.",
+        ]
+
+    elif champ == "Neeko":
+        build_style = "Estilo: Engage AP / Utilidad"
+        boots = "Botas de Hechicero" if not heavy_cc else "Botas de Mercurio"
+        core_1 = "Cinturón Cohete Hextech"
+        core_2 = "Reloj de Arena de Zhonya"
+        item_3 = "Morellonomicón (Anti-curación)" if need_antiheal else "Llamasombría"
+        item_4 = "Flor de la Cripta"
+        item_5 = "Velo de la Banshee" if fed_ap else "Sombrero Mortífero de Rabadon"
+        kit_reasons = [
+            "Cinturón Cohete cierra la distancia para asegurar tu R en área sobre los carries.",
+            "Zhonya te permite canalizar tu R sin morir antes del stun.",
+        ]
+
+    elif champ == "Braum":
+        build_style = "Estilo: Peel / Frontline"
+        boots = "Botas Blindadas" if fed_ad else ("Botas de Mercurio" if heavy_cc or fed_ap else "Botas de Rapidez")
+        core_1 = "Relicario de los Solari de Hierro"
+        core_2 = "Promesa del Caballero"
+        if need_antiheal:
+            item_3 = "Malla de Espinas (Anti-curación)"
+        elif fed_ap:
+            item_3 = "Rookern Kaénico"
+        else:
+            item_3 = "Convergencia de Zeke"
+        item_4 = "Presagio de Randuin" if fed_ad else "Corazón de Hielo"
+        item_5 = "Piedra de Visión Vigilante"
+        kit_reasons = [
+            "Solari + Promesa del Caballero potencian tu W + E para salvar a tu ADC del burst.",
+            "Malla de Espinas / Randuin castigan a quienes te golpean mientras aplicas tu pasiva.",
+        ]
+
+    else:
+        # 6 plantillas de respaldo separadas por arquetipo real (Data Dragon es_MX)
+        if archetype == "Tirador AD":
+            boots = (
+                "Botas de Mercurio"
+                if (heavy_cc and fed_ap)
+                else ("Punteras de Acero Revestidas" if len(threats["fed_ad"]) >= 2 else "Grebas de Berserker")
+            )
+            core_1 = "La Recaudadora" if champ in ("Graves", "Jhin", "Draven", "Samira", "Nilah", "Miss Fortune") else "Verdugo de Krakens"
+            core_2 = "Filo Infinito" if core_1 == "La Recaudadora" else "Bailarín Espectral"
+            item_3 = (
+                "Recordatorio Letal (Anti-curación + Pen)"
+                if need_antiheal
+                else ("Recuerdos de Lord Dominik (Pen Armadura)" if (need_pen or threats["armor_stackers"]) else "Filo Infinito")
+            )
+            item_4 = "Sanguinaria" if "Filo Infinito" in (core_2, item_3) else "Filo Infinito"
+            item_5 = (
+                "Cimitarra Mercurial (QSS contra CC)"
+                if heavy_cc
+                else ("Fauces de Malmortius (Anti-AP)" if fed_ap else "Ángel Guardián")
+            )
+        elif archetype == "Luchador AD":
+            boots = "Botas de Mercurio" if (heavy_cc or fed_ap) else "Punteras de Acero Revestidas"
+            core_1 = "Cielo Desgarrado"
+            core_2 = "Cuchilla Oscura" if threats["armor_stackers"] else "Lanza de Shojin"
+            item_3 = "Guantelete de Sterak"
+            item_4 = "Sierraespada Quimopunk (Anti-curación)" if need_antiheal else ("Fauces de Malmortius" if fed_ap else "Baile de la Muerte")
+            item_5 = "Ángel Guardián" if not fed_ap else "Rostro Espiritual"
+        elif archetype == "Asesino AD":
+            boots = "Botas de Mercurio" if (heavy_cc or fed_ap) else "Botas Jonias de la Lucidez"
+            core_1 = "Espada Fantasma de Youmuu"
+            core_2 = "Oportunidad"
+            item_3 = "Rencor de Serylda" if threats["armor_stackers"] else "Filo de la Noche"
+            item_4 = "Sierraespada Quimopunk (Anti-curación)" if need_antiheal else "Filo de la Noche"
+            item_5 = "Fauces de Malmortius" if fed_ap else "Ángel Guardián"
+        elif archetype == "Tanque":
+            boots = "Botas de Mercurio" if (heavy_cc or fed_ap) else "Punteras de Acero Revestidas"
+            core_1 = "Égida de Fuego Solar" if role != "Support" else "Relicario de los Solari de Hierro"
+            core_2 = "Malla de Espinas (Anti-curación)" if need_antiheal else ("Rookern Kaénico" if fed_ap else "Corazón de Hielo")
+            item_3 = "Jak'Sho, el Proteico"
+            item_4 = "Fuerza de la Naturaleza" if fed_ap else "Presagio de Randuin"
+            item_5 = "Armadura de Warmog"
+        elif archetype == "Soporte":
+            boots = "Botas Jonias de la Lucidez" if not fed_ad else "Punteras de Acero Revestidas"
+            core_1 = "Renovador de Piedra Lunar"
+            core_2 = "Redención"
+            item_3 = "Morellonomicón (Anti-curación)" if need_antiheal else "Báculo de Agua Fluyente"
+            item_4 = "Incensario Ardiente"
+            item_5 = "Bendición de Mikael" if heavy_cc else "Piedra de Visión Vigilante"
+        else:
+            # Mago AP
+            boots = "Botas de Mercurio" if (heavy_cc and fed_ap) else "Botas de Hechicero"
+            core_1 = "Compañero de Luden"
+            core_2 = "Llamasombría"
+            item_3 = "Reloj de Arena de Zhonya" if fed_ad else "Sombrero Mortífero de Rabadon"
+            item_4 = "Morellonomicón (Anti-curación)" if need_antiheal else "Báculo del Vacío"
+            item_5 = "Velo de la Banshee" if fed_ap else "Reloj de Arena de Zhonya"
+
+    # Resolver siempre los 6 slots con cero duplicados, botas Tier 2, Core congelado y 5º slot defensivo
+    map_id = map_id_for_mode(game_mode)
+    patch_ver = get_ddragon_version()
+    force_mortal_reminder = (len(threats["healers"]) >= 2) and (archetype == "Tirador AD")
+    owned_t2_boot_id = get_owned_tier2_boot_id(my_item_ids or [], map_id=map_id)
+
+    def _resolve_6_slots(
+        raw_list: list[str],
+        fb_list: list[str] | None = None,
+        freeze_core: list[dict] | None = None,
+    ) -> list[dict]:
+        used_ids: set[str] = set()
+        out: list[dict] = []
+        for idx, raw_val in enumerate(raw_list):
+            # Si el Core (Botas, 1º Núcleo, 2º Núcleo) ya está congelado, respetarlo siempre
+            if freeze_core and idx < 3 and idx < len(freeze_core) and freeze_core[idx]:
+                frozen_item = dict(freeze_core[idx])
+                if idx == 0 and owned_t2_boot_id and str(frozen_item.get("id")) != owned_t2_boot_id:
+                    frozen_item = resolve_item(
+                        owned_t2_boot_id, map_id=map_id, archetype=archetype, is_boots=True
+                    )
+                if frozen_item.get("id"):
+                    used_ids.add(str(frozen_item["id"]))
+                out.append(frozen_item)
+                continue
+
+            if idx == 0 and owned_t2_boot_id:
+                obj = resolve_item(owned_t2_boot_id, map_id=map_id, archetype=archetype, is_boots=True)
+                if obj.get("id"):
+                    used_ids.add(str(obj["id"]))
+                out.append(obj)
+                continue
+
+            fb_val = fb_list[idx] if (fb_list and idx < len(fb_list)) else None
+            cand_raw = raw_val
+            if force_mortal_reminder and ("lord dominik" in str(cand_raw).lower() or str(cand_raw).strip() == "3036"):
+                cand_raw = "Mortal Reminder (Anti-curación + Pen)"
+            # Bloquear ítems prohibidos por sinergia mecánica (anti-troll) + duplicados
+            obj = resolve_item(
+                cand_raw,
+                fallback_value=fb_val,
+                map_id=map_id,
+                archetype=archetype,
+                is_boots=(idx == 0),
+                is_defensive=(idx == 5),
+                exclude_ids=used_ids | forbidden_ids,
+            )
+            if force_mortal_reminder and obj.get("id") == "3036" and "3033" not in used_ids:
+                obj = resolve_item(
+                    "Mortal Reminder (Anti-curación + Pen)",
+                    map_id=map_id,
+                    archetype=archetype,
+                    exclude_ids=used_ids | forbidden_ids,
+                )
+            if obj.get("id"):
+                used_ids.add(str(obj["id"]))
+            out.append(obj)
+        return out
+
+    local_raw_6 = [boots, core_1, core_2, item_3, item_4, item_5]
+    local_resolved_6 = _resolve_6_slots(local_raw_6, freeze_core=locked_core)
+    final_resolved_6 = list(local_resolved_6)
+
+    # Traducir los ítems ya comprados por los 5 enemigos a es_MX y detectar ítems del más feedeado
+    most_fed_champ = threats.get("most_fed_champ")
+    most_fed_items_es: list[str] = []
+    enemy_items_lines: list[str] = []
+    for e in enemies_data:
+        cname = normalize_champ_name(e.get("champion", ""))
+        resolved_es = []
+        for raw_it in e.get("items", []):
+            r_it = resolve_item(raw_it, map_id=map_id, archetype=archetype)
+            resolved_es.append(r_it["name"] if r_it.get("valid") and not r_it.get("replaced") else str(raw_it))
+        e["items_es_mx"] = resolved_es
+        if most_fed_champ and cname == most_fed_champ:
+            most_fed_items_es = resolved_es
+        items_str = ", ".join(resolved_es) if resolved_es else "sin ítems"
+        enemy_items_lines.append(
+            f"{cname} ({e.get('kills')}/{e.get('deaths')}, {e.get('damage_type', 'AD')}): {items_str}"
+        )
+
+    enemy_full_context = " | ".join(enemy_items_lines)
+    # Firma de ítems del enemigo más feedeado: si completa un ítem nuevo, dispara recálculo inmediato
+    fed_items_sig = f"{most_fed_champ or 'none'}:{len(most_fed_items_es)}:{','.join(sorted(most_fed_items_es))}"
+    player_profile = get_recent_5_profile()
+
+    # Enriquecimiento con Gemini:
+    # - Recalcula máximo cada 5 minutos (300s) para no spamear cambios de build.
+    # - Si el Core ya está congelado, Gemini solo ajusta los slots situacionales (3º, 4º, 5º).
+    gemini_note = None
+    build_source = "local"
+    mode_upper = (game_mode or "CLASSIC").upper()
+    use_gemini_full_build = bool(GEMINI_API_KEY) and (champ not in ALLOWED_POOL or mode_upper != "CLASSIC")
+
+    if GEMINI_API_KEY and champ and enemies_data:
+        time_bucket = int(game_time_sec // 300)
+        locked_core_desc = (
+            f"Core YA FIJO (no lo cambies): Botas={locked_core[0]['name']}, 1º={locked_core[1]['name']}, 2º={locked_core[2]['name']}."
+            if locked_core and len(locked_core) >= 3
+            else ""
+        )
+        if use_gemini_full_build:
+            b_key = f"build_json_v4:{patch_ver}:{map_id}:{mode_upper}:{champ}:{time_bucket}"
+            with _gemini_lock:
+                g_build = _gemini_build_cache.get(b_key)
+            if g_build:
+                gemini_raw_6 = [
+                    g_build["boots"],
+                    g_build["core"][0],
+                    g_build["core"][1],
+                    g_build["situational"][0],
+                    g_build["situational"][1],
+                    g_build["situational"][2],
+                ]
+                fb_names_6 = [x["name"] for x in local_resolved_6]
+                final_resolved_6 = _resolve_6_slots(gemini_raw_6, fb_list=fb_names_6, freeze_core=locked_core)
+                if g_build.get("style"):
+                    st_str = g_build["style"]
+                    build_style = st_str if st_str.lower().startswith("estilo:") else f"Estilo: {st_str}"
+                if g_build.get("reasons"):
+                    reasons = g_build["reasons"]
+                if g_build.get("tip"):
+                    gemini_note = {"tip": g_build["tip"]}
+                build_source = "gemini"
+            else:
+                valid_pool = ", ".join(get_valid_items_for_archetype(archetype, map_id=map_id))
+                prompt = (
+                    f"Eres analista Challenger de League of Legends (Parche {patch_ver}, servidor LAS). "
+                    f"Consulta/aplica la build más jugada y con mayor winrate en Esmeralda+/Maestro+ del parche {patch_ver} para {champ} ({role}, modo {mode_upper}). "
+                    f"Devuelve SOLO un JSON válido con las claves exactas: "
+                    f'"style" (ej. "Brillo / Poke", "On-Hit Anti-Tanques", "Letalidad / Poke", "Crítico / Utilidad"), '
+                    f'"boots", "item1", "item2", "item3", "item4", "item5", "reasons" (lista de 2 frases cortas en español LAS), "tip" (1 frase corta en español LAS). '
+                    f"REGLAS ESTRICTAS DE SINERGIA MECÁNICA: "
+                    f"1) Identifica primero la sinergia real del kit de {champ} (ej. Ezreal = Brillo/Trinidad + Manamune, JAMÁS Filo del Infinito; Kog/Vayne/Varus On-Hit = Rey Arruinado + Guinsoo; Varus Letalidad = Youmuu/Oportunidad). "
+                    f"2) Para boots y item1..item5 elige ÚNICAMENTE ítems en INGLÉS EXACTO de esta lista VIGENTE del parche {patch_ver}: {valid_pool}. "
+                    f"3) PROHIBIDO recomendar ítems que contradigan el kit, ítems eliminados, botas básicas o duplicados. "
+                    f"4) En reasons explica la SINERGIA REAL con el kit de {champ} (Q, W, E, R o pasiva) 100% en español Latinoamérica (nunca nombres de ítems en inglés ni nombres inventados de habilidades). "
+                    f"{locked_core_desc} {player_profile.get('prompt_line', '')} "
+                    f"Minuto: {int(game_time_sec // 60)}. Rival directo: {direct_opponent or 'N/A'}. "
+                    f"Ítems REALES ya comprados por los 5 enemigos (es_MX): {enemy_full_context}."
+                )
+                # Activar Google Search Grounding solo en la consulta inicial (time_bucket == 0) para 1 llamada por partida
+                _request_gemini_build_json_async(b_key, prompt, use_grounding=(time_bucket == 0))
+        else:
+            cache_key = f"live_las_v3:{patch_ver}:{champ}:{time_bucket}"
+            with _gemini_lock:
+                gemini_note = _gemini_cache.get(cache_key)
+            if not gemini_note:
+                prompt = (
+                    f"Eres coach de League of Legends (Parche {patch_ver}) en español Latinoamérica (LAS) natural. Responde en máximo 2 frases cortas, sin markdown. "
+                    f"REGLAS ESTRICTAS: Prohibido inventar nombres de habilidades o pasivas (refiérete a ellas SIEMPRE como Q, W, E, R o pasiva). "
+                    f"Escribe TODOS los nombres de ítems 100% en español Latinoamérica (nunca en inglés ni de España). "
+                    f"{player_profile.get('prompt_line', '')} "
+                    f"Minuto {int(game_time_sec // 60)}. Juego {champ} ({role}). "
+                    f"Ítems REALES comprados por los 5 enemigos (es_MX): {enemy_full_context}. "
+                    f"Indica cómo counterear los ítems del rival más feedeado y ataca mi punto débil actual."
+                )
+                _request_gemini_async(cache_key, prompt)
+
+    # Combinar razones de sinergia real del kit con amenazas enemigas si vienen del motor local
+    if build_source == "local" and kit_reasons:
+        reasons = kit_reasons[:2]
+
+    # Normalizar 100% a español LAS las razones y nota de Gemini (traducir cualquier ítem suelto en inglés)
+    clean_reasons = []
+    for r_txt in (reasons or ["Comp equilibrada: sigue el núcleo estándar y compra 1 Pink antes de objetivos."]):
+        t = translate_english_item_names_in_text(r_txt, map_id=map_id)
+        if force_mortal_reminder and "Recuerdos de Lord Dominik" in t:
+            t = t.replace("Recuerdos de Lord Dominik", "Recordatorio Mortal")
+        clean_reasons.append(t)
+    reasons = clean_reasons
+
+    if gemini_note and gemini_note.get("tip"):
+        t_tip = translate_english_item_names_in_text(gemini_note["tip"], map_id=map_id)
+        if force_mortal_reminder and "Recuerdos de Lord Dominik" in t_tip:
+            t_tip = t_tip.replace("Recuerdos de Lord Dominik", "Recordatorio Mortal")
+        gemini_note = {"tip": t_tip}
+
+    boots_obj = final_resolved_6[0]
+    core_objs = [final_resolved_6[1], final_resolved_6[2]]
+    sit_objs = [final_resolved_6[3], final_resolved_6[4], final_resolved_6[5]]
+
+    # Marcar tickets visuales ESTRICTAMENTE contra itemIDs reales del inventario (sin fallbacks ni fuzzy)
+    ignored_ids = {"2003", "2010", "2031", "2052", "2055", "2138", "2139", "2140", "3340", "3363", "3364"}
+    owned_ids: set[str] = {
+        str(i).strip()
+        for i in (my_item_ids or [])
+        if str(i).strip() and str(i).strip() not in ignored_ids
+    }
+    owned_exact_names: set[str] = {
+        str(n).strip().lower()
+        for n in (my_items or [])
+        if str(n).strip()
+    }
+
+    ordered_slots = [boots_obj, core_objs[0], core_objs[1], sit_objs[0], sit_objs[1], sit_objs[2]]
+    next_assigned = False
+    for slot in ordered_slots:
+        sid = str(slot.get("id") or "").strip()
+        sname = str(slot.get("name") or "").strip().lower()
+        # Coincidencia estricta: itemID exacto en inventario, o nombre completo exacto (sin fallbacks)
+        is_bought = (bool(sid) and sid in owned_ids) or (
+            not owned_ids and bool(sname) and sname in owned_exact_names
+        )
+        if is_bought:
+            slot["status"] = "bought"
+            slot["status_label"] = "✅ Comprado"
+        elif not next_assigned:
+            slot["status"] = "next"
+            slot["status_label"] = "➡️ Siguiente"
+            next_assigned = True
+        else:
+            slot["status"] = "pending"
+            slot["status_label"] = "⏳ Pendiente"
+
+    return {
+        "archetype": archetype,
+        "build_style": build_style,
+        "build_source": build_source,
+        "gemini_pending": bool(use_gemini_full_build and build_source != "gemini"),
+        "boots": boots_obj["display"],
+        "core": [c["display"] for c in core_objs],
+        "situational": [s["display"] for s in sit_objs],
+        "boots_item": boots_obj,
+        "core_items": core_objs,
+        "situational_items": sit_objs,
+        "reasons": reasons or ["Comp equilibrada: sigue el núcleo estándar y compra 1 Pink antes de objetivos."],
+        "threats": threats,
+        "gemini_tip": gemini_note["tip"] if gemini_note else None,
+        "gemini_enabled": bool(GEMINI_API_KEY),
+    }

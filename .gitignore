@@ -1,0 +1,15 @@
+# Datos personales por PC (NUNCA se sobrescriben ni se suben a GitHub)
+.env
+historial.csv
+coach_memory.json
+cache/
+feedback/
+ddragon_cache.json
+ddragon_items_cache.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/

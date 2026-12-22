@@ -1,0 +1,341 @@
+from ddragon_sync import CHAMPION_ES_MX_PATH, read_json_cache, sync_ddragon
+
+# Respaldo local de campeones clave y comunes si no hay internet al iniciar
+FALLBACK_CHAMPION_ID_TO_NAME = {
+    1: "Annie", 2: "Olaf", 3: "Galio", 4: "Twisted Fate", 5: "Xin Zhao",
+    6: "Urgot", 7: "LeBlanc", 8: "Vladimir", 9: "Fiddlesticks", 10: "Kayle",
+    11: "Master Yi", 12: "Alistar", 13: "Ryze", 14: "Sion", 15: "Sivir",
+    16: "Soraka", 17: "Teemo", 18: "Tristana", 19: "Warwick", 20: "Nunu & Willump",
+    21: "Miss Fortune", 22: "Ashe", 23: "Tryndamere", 24: "Jax", 25: "Morgana",
+    26: "Zilean", 27: "Singed", 28: "Evelynn", 29: "Twitch", 30: "Karthus",
+    31: "Cho'Gath", 32: "Amumu", 33: "Rammus", 34: "Anivia", 35: "Shaco",
+    36: "Dr. Mundo", 37: "Sona", 38: "Kassadin", 39: "Irelia", 40: "Janna",
+    41: "Gangplank", 42: "Corki", 43: "Karma", 44: "Taric", 45: "Veigar",
+    48: "Trundle", 50: "Swain", 51: "Caitlyn", 53: "Blitzcrank", 54: "Malphite",
+    55: "Katarina", 56: "Nocturne", 57: "Maokai", 58: "Renekton", 59: "Jarvan IV",
+    60: "Elise", 61: "Orianna", 62: "Wukong", 63: "Brand", 64: "Lee Sin",
+    67: "Vayne", 68: "Rumble", 69: "Cassiopeia", 72: "Skarner", 74: "Heimerdinger",
+    75: "Nasus", 76: "Nidalee", 77: "Udyr", 78: "Poppy", 79: "Gragas",
+    80: "Pantheon", 81: "Ezreal", 82: "Mordekaiser", 83: "Yorick", 84: "Akali",
+    85: "Kennen", 86: "Garen", 89: "Leona", 90: "Malzahar", 91: "Talon",
+    92: "Riven", 96: "Kog'Maw", 98: "Shen", 99: "Lux", 101: "Xerath",
+    102: "Shyvana", 103: "Ahri", 104: "Graves", 105: "Fizz", 106: "Volibear",
+    107: "Rengar", 110: "Varus", 111: "Nautilus", 112: "Viktor", 113: "Sejuani",
+    114: "Fiora", 115: "Ziggs", 117: "Lulu", 119: "Draven", 120: "Hecarim",
+    121: "Kha'Zix", 122: "Darius", 126: "Jayce", 127: "Lissandra", 131: "Diana",
+    133: "Quinn", 134: "Syndra", 136: "Aurelion Sol", 141: "Kayn", 142: "Zoe",
+    143: "Zyra", 145: "Kai'Sa", 147: "Seraphine", 150: "Gnar", 154: "Zac",
+    157: "Yasuo", 161: "Vel'Koz", 163: "Taliyah", 164: "Camille", 166: "Akshan",
+    200: "Bel'Veth", 201: "Braum", 202: "Jhin", 203: "Kindred", 221: "Zeri",
+    222: "Jinx", 223: "Tahm Kench", 233: "Briar", 234: "Viego", 235: "Senna",
+    236: "Lucian", 238: "Zed", 240: "Kled", 245: "Ekko", 246: "Qiyana",
+    254: "Vi", 266: "Aatrox", 267: "Nami", 268: "Azir", 350: "Yuumi",
+    360: "Samira", 412: "Thresh", 420: "Illaoi", 421: "Rek'Sai", 427: "Ivern",
+    429: "Kalista", 432: "Bard", 497: "Rakan", 498: "Xayah", 516: "Ornn",
+    517: "Sylas", 518: "Neeko", 523: "Aphelios", 526: "Rell", 555: "Pyke",
+    711: "Vex", 777: "Yone", 799: "Ambessa", 800: "Mel", 875: "Sett",
+    876: "Lillia", 887: "Gwen", 888: "Renata Glasc", 893: "Aurora", 895: "Nilah",
+    897: "K'Sante", 901: "Smolder", 902: "Milio", 910: "Hwei", 950: "Naafiri",
+}
+
+HEAVY_CC_CHAMPS = {
+    "Leona", "Nautilus", "Morgana", "Lux", "Ashe", "Amumu", "Sejuani", "Lissandra",
+    "Malzahar", "Twisted Fate", "Annie", "Veigar", "Varus", "Thresh", "Rell",
+    "Maokai", "Skarner", "Vi", "Renata Glasc", "Neeko", "Seraphine", "Alistar",
+    "Blitzcrank", "Pyke", "Rakan", "Galio", "Pantheon", "Fiddlesticks", "Zoe",
+    "Ahri", "Syndra", "Hwei", "Cassiopeia", "Zyra", "Braum", "Tahm Kench",
+}
+
+HEALING_CHAMPS = {
+    "Aatrox", "Soraka", "Warwick", "Briar", "Vladimir", "Dr. Mundo", "Sylas",
+    "Swain", "Yuumi", "Sona", "Nami", "Seraphine", "Kayn", "Fiora", "Irelia",
+    "Zac", "Bel'Veth", "Samira", "Nilah", "Volibear", "Darius", "Illaoi",
+    "Trundle", "Olaf", "Renekton", "Maokai", "Gwen", "Senna", "Milio",
+}
+
+TANK_CHAMPS = {
+    "Ornn", "Malphite", "Sion", "Dr. Mundo", "Cho'Gath", "Maokai", "Sejuani",
+    "Amumu", "Rammus", "Zac", "Shen", "Poppy", "K'Sante", "Tahm Kench",
+    "Leona", "Nautilus", "Braum", "Alistar", "Rell", "Galio", "Skarner",
+    "Taric", "Blitzcrank", "Thresh", "Udyr", "Volibear", "Mordekaiser", "Nasus",
+}
+
+AP_THREAT_CHAMPS = {
+    "Ahri", "Akali", "Amumu", "Anivia", "Annie", "Aurelion Sol", "Aurora", "Azir",
+    "Brand", "Cassiopeia", "Cho'Gath", "Diana", "Ekko", "Elise", "Evelynn",
+    "Fiddlesticks", "Fizz", "Galio", "Gragas", "Gwen", "Heimerdinger", "Hwei",
+    "Karthus", "Kassadin", "Katarina", "Kennen", "LeBlanc", "Lillia", "Lissandra",
+    "Lux", "Malphite", "Malzahar", "Maokai", "Mel", "Mordekaiser", "Morgana",
+    "Neeko", "Nidalee", "Nunu & Willump", "Orianna", "Rumble", "Ryze", "Singed",
+    "Swain", "Sylas", "Syndra", "Taliyah", "Teemo", "Twisted Fate", "Veigar",
+    "Vel'Koz", "Vex", "Viktor", "Vladimir", "Xerath", "Zac", "Ziggs", "Zoe", "Zyra",
+}
+
+AD_ASSASSIN_DIVE_CHAMPS = {
+    "Zed", "Talon", "Qiyana", "Rengar", "Kha'Zix", "Shaco", "Nocturne", "Kayn",
+    "Naafiri", "Pyke", "Yasuo", "Yone", "Irelia", "Camille", "Vi", "Jarvan IV",
+    "Hecarim", "Master Yi", "Riven", "Fiora", "Jax", "Viego", "Tryndamere",
+    "Bel'Veth", "Briar", "Pantheon", "Lee Sin", "Xin Zhao", "Wukong", "Ambessa",
+}
+
+POKE_CHAMPS = {
+    "Caitlyn", "Ezreal", "Varus", "Jhin", "Lux", "Xerath", "Brand", "Vel'Koz",
+    "Zyra", "Karma", "Hwei", "Ziggs", "Jayce", "Senna", "Ashe", "Seraphine",
+    "Mel", "Kog'Maw", "Corki", "Smolder",
+}
+
+ADC_CHAMPS = {
+    "Ashe", "Varus", "Jinx", "Kai'Sa", "Caitlyn", "Ezreal", "Jhin", "Xayah",
+    "Lucian", "Draven", "Miss Fortune", "Vayne", "Sivir", "Tristana", "Twitch",
+    "Kog'Maw", "Kalista", "Aphelios", "Samira", "Zeri", "Nilah", "Smolder", "Corki",
+    "Yunara",
+}
+
+MAGE_CHAMPS = AP_THREAT_CHAMPS
+
+SUPPORT_TANK_CHAMPS = {
+    "Braum", "Leona", "Nautilus", "Thresh", "Alistar", "Blitzcrank", "Rell",
+    "Rakan", "Tahm Kench", "Taric", "Poppy", "Maokai",
+}
+
+SUPPORT_MAGE_ENCHANTER_CHAMPS = {
+    "Neeko", "Lux", "Brand", "Xerath", "Zyra", "Morgana", "Karma", "Nami",
+    "Lulu", "Soraka", "Janna", "Sona", "Seraphine", "Milio", "Yuumi", "Senna",
+    "Renata Glasc", "Bard", "Vel'Koz",
+}
+
+# Palabras clave de ítems defensivos/armadura/curación (ES e EN por compatibilidad del cliente)
+ARMOR_ITEM_KEYWORDS = (
+    "thornmail", "malla de espinas", "randuin", "frozen heart", "corazón de hielo",
+    "sunfire", "égida de fuego solar", "dead man", "placa del hombre muerto",
+    "jak'sho", "steelcaps", "punteras de acero", "iceborn", "guantelete",
+    "unending despair", "desesperación eterna", "warden", "cota de malla",
+    "chain vest", "bramble", "chaleco de zarzas", "death's dance", "baile de la muerte",
+    "zhonya",
+)
+
+MR_ITEM_KEYWORDS = (
+    "spirit visage", "rostro espiritual", "force of nature", "fuerza de la naturaleza",
+    "kaenic", "rookern", "abyssal", "máscara abisal", "maw of malmortius",
+    "fauces de malmortius", "wit's end", "final del ingenio", "mercury", "mercurio",
+    "banshee", "hollow radiance", "resplandor vacío", "jak'sho",
+)
+
+HEALING_ITEM_KEYWORDS = (
+    "bloodthirster", "sanguinaria", "ravenous hydra", "hidra voraz",
+    "blade of the ruined king", "espada del rey arruinado", "sundered sky",
+    "cielo desgarrado", "riftmaker", "agrietador", "moonstone", "piedra lunar",
+    "redemption", "redención", "spirit visage", "rostro espiritual",
+    "eclipse", "immortal shieldbow", "arcoscudo",
+)
+
+# Palabras clave para detectar si un campeón construye daño AP o AD real por ítems
+AP_ITEM_KEYWORDS = (
+    "malignance", "maldad", "blackfire torch", "antorcha de fuego negro",
+    "sorcerer", "hechicero", "luden", "liandry", "shadowflame", "llamasombría",
+    "rabadon", "zhonya", "morellonomicon", "morellonomicón", "void staff",
+    "báculo del vacío", "cryptbloom", "flor de la cripta", "nashor",
+    "lich bane", "perdición del liche", "rocketbelt", "cinturón cohete",
+    "rod of ages", "vara de las edades", "cosmic drive", "impulso cósmico",
+    "banshee", "riftmaker", "agrietador", "seraph", "serafín", "archangel",
+    "arcángel", "stormsurge", "oleada tormentosa", "horizon focus",
+    "enfoque al horizonte", "rylai", "imperial mandate", "mandato imperial",
+    "mejai", "lost chapter", "capítulo perdido", "needlessly large rod",
+    "vara innecesariamente grande", "blasting wand", "varita explosiva",
+)
+
+AD_ITEM_KEYWORDS = (
+    "kraken", "infinity edge", "filo infinito", "bloodthirster", "sanguinaria",
+    "collector", "recaudadora", "eclipse", "blade of the ruined king",
+    "espada del rey arruinado", "trinity force", "fuerza de la trinidad",
+    "black cleaver", "cuchilla oscura", "hydra", "hidra", "youmuu",
+    "edge of night", "filo de la noche", "hubris", "arrogancia", "opportunity",
+    "oportunidad", "profane", "profana", "lord dominik", "mortal reminder",
+    "recordatorio letal", "essence reaver", "segador de esencia", "yun tal",
+    "sundered sky", "cielo desgarrado", "spear of shojin", "lanza de shojin",
+    "sterak", "death's dance", "baile de la muerte", "guardian angel",
+    "ángel guardián", "b. f. sword", "espadón", "serrated dirk", "puñal serrado",
+)
+
+_id_to_name_cache: dict[int, str] = dict(FALLBACK_CHAMPION_ID_TO_NAME)
+_champ_meta_cache: dict[str, dict] = {}
+
+
+def load_ddragon_champions() -> dict[int, str]:
+    """
+    Carga el champion.json oficial (es_MX) sincronizado por ddragon_sync para el parche actual.
+    """
+    global _id_to_name_cache, _champ_meta_cache
+
+    sync_ddragon()
+    data = read_json_cache(CHAMPION_ES_MX_PATH)
+    if not isinstance(data, dict):
+        return _id_to_name_cache
+
+    id_to_name = {}
+    champ_meta = {}
+    for champ_key, champ_info in data.get("data", {}).items():
+        cid = int(champ_info["key"])
+        cname = str(champ_info["name"])
+        info = champ_info.get("info", {})
+        meta = {
+            "tags": list(champ_info.get("tags", [])),
+            "attack": int(info.get("attack", 5)),
+            "magic": int(info.get("magic", 5)),
+            "defense": int(info.get("defense", 5)),
+            "id": champ_key,
+        }
+        id_to_name[cid] = cname
+        champ_meta[cname] = meta
+        champ_meta[champ_key] = meta
+        champ_meta[normalize_champ_name(cname)] = meta
+
+    if id_to_name:
+        _id_to_name_cache.update(id_to_name)
+        _champ_meta_cache.update(champ_meta)
+
+    return _id_to_name_cache
+
+
+def get_champion_meta(champ_name: str) -> dict | None:
+    if not champ_name:
+        return None
+    norm = normalize_champ_name(champ_name)
+    if norm in _champ_meta_cache:
+        return _champ_meta_cache[norm]
+    if champ_name in _champ_meta_cache:
+        return _champ_meta_cache[champ_name]
+    low = norm.lower()
+    for k, v in _champ_meta_cache.items():
+        if k.lower() == low:
+            return v
+    return None
+
+
+def get_champion_archetype(champ_name: str, role: str = "") -> str:
+    """
+    Devuelve el arquetipo real de CUALQUIER campeón:
+    'Tirador AD' | 'Luchador AD' | 'Asesino AD' | 'Mago AP' | 'Tanque' | 'Soporte'
+    """
+    c = normalize_champ_name(champ_name)
+    r = (role or "").upper()
+
+    if c in ("Ashe", "Varus"):
+        return "Tirador AD"
+    if c == "Vex":
+        return "Mago AP"
+    if c == "Neeko":
+        return "Mago AP"
+    if c == "Braum":
+        return "Tanque"
+
+    meta = get_champion_meta(c)
+    if meta:
+        tags = meta.get("tags", [])
+        atk = int(meta.get("attack", 5))
+        mag = int(meta.get("magic", 5))
+        defn = int(meta.get("defense", 5))
+        primary = tags[0] if tags else ""
+
+        if primary == "Marksman":
+            return "Mago AP" if (mag >= 7 and atk <= 4) else "Tirador AD"
+        if primary == "Support":
+            return "Tanque" if ("Tank" in tags and defn >= 6) else "Soporte"
+        if primary == "Tank":
+            return "Tanque"
+        if primary == "Assassin":
+            return "Mago AP" if mag > atk else "Asesino AD"
+        if primary == "Fighter":
+            if "Tank" in tags and defn >= 8 and atk <= 6:
+                return "Tanque"
+            return "Mago AP" if (mag > atk and c in AP_THREAT_CHAMPS) else "Luchador AD"
+        if primary == "Mage":
+            if "Support" in tags and r in ("SUPPORT", "UTILITY"):
+                return "Soporte"
+            return "Mago AP"
+
+    # Respaldo si Data Dragon no cargó todavía
+    if c in ADC_CHAMPS or r in ("ADC", "BOTTOM", "BOT"):
+        return "Tirador AD"
+    if c in TANK_CHAMPS or c in SUPPORT_TANK_CHAMPS:
+        return "Tanque"
+    if c in SUPPORT_MAGE_ENCHANTER_CHAMPS or r in ("SUPPORT", "UTILITY"):
+        return "Soporte"
+    if c in AD_ASSASSIN_DIVE_CHAMPS:
+        return "Asesino AD" if c in ("Zed", "Talon", "Qiyana", "Rengar", "Kha'Zix", "Shaco", "Naafiri", "Pyke") else "Luchador AD"
+    if c in AP_THREAT_CHAMPS:
+        return "Mago AP"
+    return "Luchador AD"
+
+
+def get_champion_name(champ_id: int) -> str:
+    if not champ_id or champ_id <= 0:
+        return "Sin elegir"
+    return _id_to_name_cache.get(int(champ_id), f"Campeón #{champ_id}")
+
+
+def normalize_champ_name(name: str) -> str:
+    if not name:
+        return ""
+    cleaned = name.strip()
+    aliases = {
+        "Wukong": "Wukong",
+        "MonkeyKing": "Wukong",
+        "KaiSa": "Kai'Sa",
+        "Kaisa": "Kai'Sa",
+        "Khazix": "Kha'Zix",
+        "Chogath": "Cho'Gath",
+        "Velkoz": "Vel'Koz",
+        "Belveth": "Bel'Veth",
+        "Ksante": "K'Sante",
+        "DrMundo": "Dr. Mundo",
+        "MasterYi": "Master Yi",
+        "MissFortune": "Miss Fortune",
+        "TahmKench": "Tahm Kench",
+        "TwistedFate": "Twisted Fate",
+        "XinZhao": "Xin Zhao",
+        "JarvanIV": "Jarvan IV",
+        "LeeSin": "Lee Sin",
+        "AurelionSol": "Aurelion Sol",
+        "Renata": "Renata Glasc",
+        "Nunu": "Nunu & Willump",
+    }
+    return aliases.get(cleaned, cleaned)
+
+
+def infer_role_from_champ(champ: str, assigned_pos: str = "") -> str:
+    pos = (assigned_pos or "").strip().upper()
+    if pos in ("BOTTOM", "BOT", "ADC"):
+        return "ADC"
+    if pos in ("UTILITY", "SUPPORT", "SUP"):
+        return "Support"
+    if pos in ("MIDDLE", "MID"):
+        return "Mid"
+    if pos in ("TOP",):
+        return "Top"
+    if pos in ("JUNGLE", "JUNGLA", "JG"):
+        return "Jungla"
+
+    c = normalize_champ_name(champ)
+    if not c or c == "Sin elegir":
+        return "ADC"
+    if c in ("Neeko", "Braum"):
+        return "Support"
+    if c == "Vex":
+        return "Mid"
+    if c in ("Amumu", "Nocturne", "Viego", "Briar", "Kayn", "Shaco", "Lee Sin", "Vi", "Jarvan IV", "Kha'Zix", "Rengar", "Evelynn", "Hecarim", "Master Yi", "Warwick", "Sejuani", "Zac", "Lillia", "Kindred", "Nidalee", "Elise", "Graves", "Ivern", "Bel'Veth", "Rek'Sai", "Xin Zhao", "Wukong", "Skarner", "Nunu & Willump", "Diana", "Fiddlesticks", "Karthus"):
+        return "Jungla"
+    if c in ("Garen", "Malphite", "Dr. Mundo", "Darius", "Illaoi", "Jax", "Aatrox", "Ambessa", "Ornn", "Sion", "Sett", "Mordekaiser", "Renekton", "Camille", "Fiora", "Riven", "Nasus", "Yorick", "Urgot", "K'Sante", "Gnar", "Shen", "Volibear", "Trundle", "Olaf", "Kled", "Gwen", "Gangplank", "Tryndamere", "Cho'Gath", "Singed", "Teemo", "Quinn", "Jayce", "Rumble", "Kennen"):
+        return "Top"
+    arch = get_champion_archetype(c)
+    if arch == "Tirador AD":
+        return "ADC"
+    if arch == "Soporte":
+        return "Support"
+    if arch == "Mago AP":
+        return "Mid"
+    if arch == "Tanque":
+        return "Support" if c in SUPPORT_TANK_CHAMPS else "Top"
+    if arch == "Asesino AD":
+        return "Mid"
+    return "Top"

@@ -1,0 +1,655 @@
+import asyncio
+import logging
+import threading
+import time
+from collections import OrderedDict
+from datetime import datetime
+import edge_tts
+from flask import Flask, Response, jsonify, render_template, request
+
+from advisor import (
+    champ_covers_team_need,
+    get_ban_recommendation,
+    get_champ_select_advice,
+    get_draft_counterpick,
+    get_live_build_advice,
+)
+from champion_data import load_ddragon_champions
+from ddragon_sync import format_patch_short, sync_ddragon
+from item_data import count_completed_items, get_ddragon_version, load_ddragon_items, map_id_for_mode
+import config
+from config import (
+    ACCOUNT_NAME,
+    ACCOUNT_REGION,
+    ALLOWED_POOL,
+    FLASK_HOST,
+    FLASK_PORT,
+    GEMINI_API_KEY,
+    LCU_POLL_SECONDS,
+    LIVE_POLL_SECONDS,
+    OPGG_URL,
+    POROFESSOR_URL,
+    build_profile_urls,
+    update_env_values,
+)
+from feedback import save_and_send_feedback
+from history import (
+    compute_adaptive_level,
+    ensure_history_file,
+    get_block_summary,
+    get_champ_memory_status,
+    get_coach_memory,
+    read_history,
+    rebuild_coach_memory,
+    save_game_snapshot,
+)
+from lcu_client import poll_champ_select
+from live_client import poll_live_game
+from voice import VoiceCoach
+
+app = Flask(__name__)
+
+# Reducir ruido en consola por el polling de /api/state
+logging.getLogger("werkzeug").setLevel(logging.WARNING)
+
+voice_coach = VoiceCoach()
+state_lock = threading.Lock()
+
+app_state = {
+    "phase": "IDLE",  # IDLE | CHAMP_SELECT | IN_GAME
+    "demo_mode": None,  # None | champ_select | in_game
+    "last_updated": "",
+    "champ_select": None,
+    "champ_select_advice": None,
+    "live_game": None,
+    "live_build": None,
+    "last_saved_game": None,
+}
+
+# Estado interno para detectar fin de partida, guardar snapshot, Core congelado y alertas defensivas
+_active_game_snapshot: dict | None = None
+_missed_live_polls = 0
+_last_defensive_item: str | None = None
+_last_defensive_alert_ts = 0.0
+_locked_core_slots: list[dict] | None = None
+_game_pink_bought = False
+_game_start_announced = False
+_game_start_ts = 0.0
+_last_cs_role: str | None = None
+_last_cs_direct_opponent: str | None = None
+_last_cs_enemies_sig: str = ""
+_last_cs_change_ts: float = 0.0
+
+
+def _build_live_checklist(live_data: dict, pink_bought: bool) -> dict:
+    me = live_data.get("me", {})
+    allies_names = [a.get("champion", "") for a in live_data.get("allies", []) if not a.get("is_me")]
+    lvl = compute_adaptive_level(read_history())
+    memory = get_coach_memory()
+    champ = me.get("champion", "")
+    role = me.get("role", "ADC")
+    deaths = int(me.get("deaths", 0))
+    cs_min = float(me.get("cs_per_min", 0.0))
+    kp = float(me.get("kp_pct", 0.0))
+
+    # Ticket inteligente "Draft/Pick":
+    # ✅ verde si es Pool Activo ("En forma") O cubre necesidad real del equipo
+    # ⚠️ amarillo si es experimental (0-2p)
+    # ❌ rojo solo si está clasificado como Pick frío (quema LP)
+    mem_status = get_champ_memory_status(champ, memory)
+    covers_need, need_reason = champ_covers_team_need(champ, allies_names)
+    if mem_status["tier"] == "cold":
+        draft_status = "bad"
+        draft_detail = f"{champ} · {mem_status['label']}"
+    elif mem_status["tier"] == "hot":
+        draft_status = "ok"
+        draft_detail = f"{champ} · {mem_status['label']}"
+    elif covers_need:
+        draft_status = "ok"
+        draft_detail = f"{champ} · {need_reason}"
+    else:
+        draft_status = "warn"
+        draft_detail = f"{champ} · {mem_status['label']}"
+
+    deaths_ok = deaths <= lvl["max_deaths"]
+    cs_ok = (cs_min >= lvl["min_cs"]) if role == "ADC" else True
+    kp_ok = kp >= lvl["min_kp"]
+    pink_ok = bool(pink_bought)
+
+    items = [
+        {"key": "draft", "label": "Draft/Pick", "ok": draft_status == "ok", "status": draft_status, "detail": draft_detail},
+        {"key": "deaths", "label": "Muertes", "ok": deaths_ok, "status": "ok" if deaths_ok else "bad", "detail": f"{deaths} (≤{lvl['max_deaths']})"},
+        {"key": "cs", "label": "CS/m", "ok": cs_ok, "status": "ok" if cs_ok else "bad", "detail": f"{cs_min} (≥{lvl['min_cs']})" if role == "ADC" else "N/A"},
+        {"key": "kp", "label": "KP%", "ok": kp_ok, "status": "ok" if kp_ok else "bad", "detail": f"{kp}% (≥{int(lvl['min_kp'])}%)"},
+        {"key": "pink", "label": "Pink", "ok": pink_ok, "status": "ok" if pink_ok else "bad", "detail": "Comprado" if pink_ok else "Falta 1"},
+    ]
+    passed = sum(1 for it in items if it["status"] == "ok")
+    return {
+        "level_name": lvl["name"],
+        "passed": passed,
+        "total": len(items),
+        "summary": f"Cumplimiento: {passed}/{len(items)} ✅",
+        "items": items,
+    }
+
+ALLOWED_TTS_VOICES = {
+    "es-CL-LorenzoNeural",
+    "es-CL-CatalinaNeural",
+    "es-MX-JorgeNeural",
+    "es-MX-DaliaNeural",
+}
+DEFAULT_TTS_VOICE = "es-CL-LorenzoNeural"
+_tts_cache: OrderedDict[tuple[str, str], bytes] = OrderedDict()
+_tts_cache_lock = threading.Lock()
+
+
+async def _synthesize_edge_tts_mp3(text: str, voice: str) -> bytes:
+    communicate = edge_tts.Communicate(text=text, voice=voice, rate="+8%")
+    chunks = bytearray()
+    async for chunk in communicate.stream():
+        if chunk.get("type") == "audio":
+            chunks.extend(chunk["data"])
+    return bytes(chunks)
+
+
+def _build_demo_state(mode: str, demo_role: str = "bottom") -> dict:
+    if mode == "champ_select":
+        role_key = (demo_role or "bottom").strip().lower()
+        presets = {
+            "top": ("Top", "Malphite", "Aatrox"),
+            "jungle": ("Jungla", "Amumu", "Viego"),
+            "middle": ("Mid", "Vex", "Hwei"),
+            "bottom": ("ADC", "Ashe", "Kai'Sa"),
+            "utility": ("Support", "Braum", "Leona"),
+        }
+        role_label, demo_champ, demo_opp = presets.get(role_key, presets["bottom"])
+        cs = {
+            "in_champ_select": True,
+            "is_ban_phase": True,
+            "my_ban_completed": False,
+            "my_champ": demo_champ,
+            "my_champ_locked": False,
+            "my_role": role_key,
+            "my_role_label": role_label,
+            "direct_opponent": demo_opp,
+            "allies": ["Jarvan IV", "Vex", "Braum", "Ornn"],
+            "ally_hovers": ["Jarvan IV", "Vex", "Braum", "Ornn"],
+            "enemies": ["Aatrox", "Viego", "Hwei", "Kai'Sa", "Leona"],
+            "banned_champs": [],
+        }
+        advice = get_champ_select_advice(
+            cs["my_champ"], cs["my_role"], cs["enemies"], cs["allies"], direct_opponent=demo_opp, allow_gemini=False
+        )
+        counterpick = get_draft_counterpick(
+            cs["my_role"],
+            cs["enemies"],
+            cs["allies"],
+            my_champ=cs["my_champ"],
+            banned_champs=cs["banned_champs"],
+            direct_opponent=demo_opp,
+            allow_gemini=False,
+        )
+        ban_rec = get_ban_recommendation(
+            cs["my_role"], cs["my_champ"], cs["ally_hovers"], cs["banned_champs"]
+        )
+        return {
+            "phase": "CHAMP_SELECT",
+            "champ_select": cs,
+            "champ_select_advice": advice,
+            "draft_counterpick": counterpick,
+            "ban_recommendation": ban_rec,
+        }
+
+    if mode == "in_game":
+        enemies = [
+            {"name": "RivalTop", "champion": "Aatrox", "position": "TOP", "kills": 5, "deaths": 1, "assists": 2, "cs": 132, "ward_score": 12.0, "level": 11, "items": ["Sundered Sky", "Plated Steelcaps"], "is_me": False},
+            {"name": "RivalJg", "champion": "Amumu", "position": "JUNGLE", "kills": 2, "deaths": 2, "assists": 7, "cs": 95, "ward_score": 18.0, "level": 10, "items": ["Sunfire Aegis", "Thornmail"], "is_me": False},
+            {"name": "RivalMid", "champion": "Hwei", "position": "MIDDLE", "kills": 6, "deaths": 1, "assists": 4, "cs": 148, "ward_score": 14.0, "level": 11, "items": ["Luden's Companion", "Sorcerer's Shoes"], "is_me": False},
+            {"name": "RivalBot", "champion": "Kai'Sa", "position": "BOTTOM", "kills": 3, "deaths": 3, "assists": 3, "cs": 128, "ward_score": 11.0, "level": 10, "items": ["Kraken Slayer", "Berserker's Greaves"], "is_me": False},
+            {"name": "RivalSup", "champion": "Leona", "position": "UTILITY", "kills": 0, "deaths": 4, "assists": 8, "cs": 22, "ward_score": 34.0, "level": 8, "items": ["Locket of the Iron Solari"], "is_me": False},
+        ]
+        allies = [
+            {"name": "AliadoTop", "champion": "Ornn", "position": "TOP", "kills": 2, "deaths": 2, "assists": 4, "cs": 120, "ward_score": 14.0, "level": 11, "items": ["Sunfire Aegis"], "is_me": False},
+            {"name": "AliadoJg", "champion": "Jarvan IV", "position": "JUNGLE", "kills": 4, "deaths": 3, "assists": 6, "cs": 102, "ward_score": 19.0, "level": 10, "items": ["Eclipse"], "is_me": False},
+            {"name": "AliadoMid", "champion": "Vex", "position": "MIDDLE", "kills": 3, "deaths": 4, "assists": 3, "cs": 135, "ward_score": 13.0, "level": 10, "items": ["Luden's Companion"], "is_me": False},
+            {"name": ACCOUNT_NAME, "champion": "Ashe", "position": "BOTTOM", "kills": 4, "deaths": 2, "assists": 6, "cs": 118, "ward_score": 15.0, "level": 10, "items": ["Kraken Slayer", "Berserker's Greaves"], "is_me": True},
+            {"name": "AliadoSup", "champion": "Braum", "position": "UTILITY", "kills": 0, "deaths": 3, "assists": 9, "cs": 24, "ward_score": 36.0, "level": 9, "items": ["Locket of the Iron Solari"], "is_me": False},
+        ]
+        live = {
+            "in_game": True,
+            "game_mode": "CLASSIC",
+            "is_ranked_eligible": True,
+            "mode_label": "Grieta del Invocador",
+            "game_time_sec": 920.0,
+            "game_time_str": "15:20",
+            "me": {
+                "champion": "Ashe",
+                "role": "ADC",
+                "kills": 4,
+                "deaths": 2,
+                "assists": 6,
+                "cs": 118,
+                "cs_per_min": 7.7,
+                "kp_pct": 76.9,
+                "ward_score": 15.0,
+                "gold": 1450,
+                "items": ["Mercury's Treads", "Kraken Slayer", "Control Ward"],
+                "item_ids": ["3111", "6672", "2055"],
+                "has_pink_now": True,
+                "pink_bought": True,
+            },
+            "allies": allies,
+            "enemies": enemies,
+        }
+        build = get_live_build_advice(
+            "Ashe",
+            "ADC",
+            enemies,
+            920.0,
+            "CLASSIC",
+            my_items=live["me"]["items"],
+            my_item_ids=live["me"]["item_ids"],
+        )
+        live_checklist = _build_live_checklist(live, pink_bought=True)
+        return {
+            "phase": "IN_GAME",
+            "live_game": live,
+            "live_build": build,
+            "live_checklist": live_checklist,
+        }
+
+    return {"phase": "IDLE"}
+
+
+def _background_poller():
+    global _active_game_snapshot, _missed_live_polls, _last_defensive_item, _last_defensive_alert_ts
+    global _locked_core_slots, _game_pink_bought, _game_start_announced, _game_start_ts
+    global _last_cs_role, _last_cs_direct_opponent, _last_cs_enemies_sig, _last_cs_change_ts
+    sync_ddragon()
+    load_ddragon_champions()
+    load_ddragon_items()
+    ensure_history_file()
+    rebuild_coach_memory()
+
+    while True:
+        with state_lock:
+            in_demo = app_state["demo_mode"] is not None
+
+        if in_demo:
+            time.sleep(1.5)
+            continue
+
+        # 1) Verificar primero si estamos en partida en vivo (puerto 2999)
+        live_data = poll_live_game()
+        if live_data:
+            _missed_live_polls = 0
+            is_new_game = _active_game_snapshot is None
+            if is_new_game:
+                voice_coach.reset_game_milestones()
+                _last_defensive_item = None
+                _last_defensive_alert_ts = 0.0
+                _locked_core_slots = None
+                _game_pink_bought = False
+                _game_start_announced = False
+                _game_start_ts = time.time()
+            _active_game_snapshot = live_data
+
+            me = live_data["me"]
+            if me.get("has_pink_now"):
+                _game_pink_bought = True
+            me["pink_bought"] = _game_pink_bought
+
+            game_mode = live_data.get("game_mode", "CLASSIC")
+            effective_role = _last_cs_role or me["role"]
+            me["role"] = effective_role
+            me["direct_opponent"] = _last_cs_direct_opponent
+            build = get_live_build_advice(
+                me["champion"],
+                effective_role,
+                live_data["enemies"],
+                live_data["game_time_sec"],
+                game_mode,
+                my_items=me.get("items", []),
+                my_item_ids=me.get("item_ids", []),
+                locked_core=_locked_core_slots,
+                direct_opponent=_last_cs_direct_opponent,
+            )
+            live_checklist = _build_live_checklist(live_data, _game_pink_bought)
+
+            # Aviso de voz al iniciar partida + congelar Core (Botas + 1º + 2º Núcleo) una sola vez
+            waiting_gemini = bool(build.get("gemini_pending")) and (time.time() - _game_start_ts < 4.0)
+            if not _game_start_announced and not waiting_gemini:
+                # Congelar Core al inicio de la partida para que no cambie a mitad de juego
+                if _locked_core_slots is None and build.get("boots_item") and len(build.get("core_items", [])) >= 2:
+                    _locked_core_slots = [
+                        dict(build["boots_item"]),
+                        dict(build["core_items"][0]),
+                        dict(build["core_items"][1]),
+                    ]
+                core1_name = (
+                    build["core_items"][0]["name"]
+                    if build.get("core_items")
+                    else (build["core"][0] if build.get("core") else "tu núcleo")
+                )
+                voice_coach.trigger_once(
+                    "game_start",
+                    f"Partida iniciada con {me['champion']}. Prioriza {core1_name}.",
+                )
+                _game_start_announced = True
+
+            # Aviso defensivo: máx. 1 vez cada 6 minutos y SOLO cuando ya tiene >= 2 ítems completos
+            def_item = build["situational_items"][2]["name"] if len(build.get("situational_items", [])) >= 3 else None
+            completed_count = count_completed_items(me.get("item_ids", []), map_id=map_id_for_mode(game_mode))
+            if def_item and _game_start_announced:
+                if (
+                    _last_defensive_item is not None
+                    and def_item != _last_defensive_item
+                    and completed_count >= 2
+                    and (time.time() - _last_defensive_alert_ts >= 360.0)
+                ):
+                    voice_coach.trigger_once(
+                        f"def_change:{def_item}:{int(time.time() // 360)}",
+                        f"Ajuste defensivo: prioriza {def_item}.",
+                    )
+                    _last_defensive_alert_ts = time.time()
+                _last_defensive_item = def_item
+
+            voice_coach.evaluate_live_milestones(live_data)
+
+            with state_lock:
+                app_state["phase"] = "IN_GAME"
+                app_state["live_game"] = live_data
+                app_state["live_build"] = build
+                app_state["live_checklist"] = live_checklist
+                app_state["champ_select"] = None
+                app_state["champ_select_advice"] = None
+                app_state["last_updated"] = datetime.now().strftime("%H:%M:%S")
+
+            time.sleep(1.0 if waiting_gemini else LIVE_POLL_SECONDS)
+            continue
+
+        # Si acabamos de salir de una partida activa, confirmar cierre y guardar solo si es Grieta 5v5
+        if _active_game_snapshot is not None:
+            _missed_live_polls += 1
+            if _missed_live_polls >= 2:
+                is_eligible = bool(_active_game_snapshot.get("is_ranked_eligible", False))
+                if is_eligible and float(_active_game_snapshot.get("game_time_sec", 0.0)) >= 180.0:
+                    saved = save_game_snapshot(_active_game_snapshot)
+                    with state_lock:
+                        app_state["last_saved_game"] = saved
+                _active_game_snapshot = None
+                _missed_live_polls = 0
+                _last_defensive_item = None
+                voice_coach.reset_game_milestones()
+
+        # 2) Verificar si estamos en Selección de Campeones (LCU API local)
+        cs_data = poll_champ_select()
+        if cs_data:
+            # Debounce de 2 segundos cada vez que el equipo enemigo revela un nuevo pick
+            enemies_sig = ",".join(sorted(cs_data.get("enemies", [])))
+            if enemies_sig != _last_cs_enemies_sig:
+                _last_cs_enemies_sig = enemies_sig
+                _last_cs_change_ts = time.time()
+            allow_gemini = (time.time() - _last_cs_change_ts) >= 2.0
+
+            _last_cs_role = cs_data.get("my_role_label") or _last_cs_role
+            _last_cs_direct_opponent = cs_data.get("direct_opponent")
+
+            advice = None
+            counterpick = get_draft_counterpick(
+                cs_data.get("my_role", ""),
+                cs_data.get("enemies", []),
+                cs_data.get("allies", []),
+                my_champ=cs_data.get("my_champ", ""),
+                banned_champs=cs_data.get("banned_champs", []),
+                direct_opponent=cs_data.get("direct_opponent"),
+                allow_gemini=allow_gemini,
+            )
+            ban_rec = get_ban_recommendation(
+                cs_data.get("my_role", ""),
+                cs_data.get("my_champ", ""),
+                cs_data.get("ally_hovers", []),
+                cs_data.get("banned_champs", []),
+            )
+            if cs_data.get("is_ban_phase") and not cs_data.get("my_ban_completed"):
+                voice_coach.trigger_once(
+                    f"cs:ban:{ban_rec['role']}:{ban_rec['primary']}",
+                    ban_rec["voice_text"],
+                )
+            if cs_data.get("my_champ") and cs_data["my_champ"] != "Sin elegir":
+                advice = get_champ_select_advice(
+                    cs_data["my_champ"],
+                    cs_data.get("my_role", ""),
+                    cs_data.get("enemies", []),
+                    cs_data.get("allies", []),
+                    direct_opponent=cs_data.get("direct_opponent"),
+                    allow_gemini=allow_gemini,
+                )
+                # Aviso breve al detectar tu campeón en Fase 1 (una vez terminada la fase de ban)
+                if not cs_data.get("is_ban_phase") or cs_data.get("my_ban_completed"):
+                    hechizo = advice["summoner"]["hechizo"].replace("+", "más")
+                    plan_corto = advice["plan_lvl_1_3"][0] if advice.get("plan_lvl_1_3") else ""
+                    voice_coach.trigger_once(
+                        f"cs:{cs_data['my_champ']}:{hechizo}",
+                        f"Selección con {cs_data['my_champ']}: lleva {hechizo}. {plan_corto}",
+                    )
+            with state_lock:
+                app_state["phase"] = "CHAMP_SELECT"
+                app_state["champ_select"] = cs_data
+                app_state["champ_select_advice"] = advice
+                app_state["draft_counterpick"] = counterpick
+                app_state["ban_recommendation"] = ban_rec
+                app_state["live_game"] = None
+                app_state["live_build"] = None
+                app_state["last_updated"] = datetime.now().strftime("%H:%M:%S")
+            time.sleep(LCU_POLL_SECONDS)
+            continue
+
+        # 3) Sin partida ni champ select -> IDLE
+        voice_coach.reset_champ_select_milestones()
+        with state_lock:
+            app_state["phase"] = "IDLE"
+            app_state["champ_select"] = None
+            app_state["champ_select_advice"] = None
+            app_state["draft_counterpick"] = None
+            app_state["ban_recommendation"] = None
+            app_state["live_game"] = None
+            app_state["live_build"] = None
+            app_state["last_updated"] = datetime.now().strftime("%H:%M:%S")
+
+        time.sleep(LCU_POLL_SECONDS)
+
+
+@app.route("/")
+def index():
+    poro_url, opgg_url = build_profile_urls(config.ACCOUNT_NAME, config.ACCOUNT_REGION)
+    return render_template(
+        "index.html",
+        account_name=config.ACCOUNT_NAME,
+        account_region=config.ACCOUNT_REGION,
+        porofessor_url=poro_url,
+        opgg_url=opgg_url,
+    )
+
+
+@app.route("/api/state")
+def api_state():
+    with state_lock:
+        snapshot = dict(app_state)
+
+    if snapshot["demo_mode"]:
+        demo_payload = _build_demo_state(
+            snapshot["demo_mode"], snapshot.get("demo_role", "bottom")
+        )
+        snapshot.update(demo_payload)
+
+    snapshot["voice"] = {
+        "muted": voice_coach.muted,
+        "recent_alerts": voice_coach.get_recent_alerts(),
+        "events": voice_coach.get_events(),
+    }
+    patch_ver = get_ddragon_version()
+    snapshot["patch"] = {
+        "version": patch_ver,
+        "short": format_patch_short(patch_ver),
+        "label": f"Parche {format_patch_short(patch_ver)} · LAS",
+    }
+    snapshot["block"] = get_block_summary()
+    poro_url, opgg_url = build_profile_urls(config.ACCOUNT_NAME, config.ACCOUNT_REGION)
+    snapshot["gemini_enabled"] = bool(GEMINI_API_KEY)
+    snapshot["discord_enabled"] = bool(config.DISCORD_WEBHOOK_URL)
+    snapshot["github_repo"] = config.GITHUB_REPO
+    snapshot["account"] = {
+        "name": config.ACCOUNT_NAME,
+        "region": config.ACCOUNT_REGION,
+        "porofessor_url": poro_url,
+        "opgg_url": opgg_url,
+    }
+    return jsonify(snapshot)
+
+
+@app.route("/api/settings", methods=["GET", "POST"])
+def api_settings():
+    if request.method == "GET":
+        return jsonify(
+            {
+                "account_name": config.ACCOUNT_NAME,
+                "account_region": config.ACCOUNT_REGION,
+                "github_repo": config.GITHUB_REPO,
+                "discord_configured": bool(config.DISCORD_WEBHOOK_URL),
+            }
+        )
+
+    body = request.get_json(silent=True) or {}
+    updates = {}
+    if "account_name" in body and str(body["account_name"]).strip():
+        val = str(body["account_name"]).strip()
+        config.ACCOUNT_NAME = val
+        updates["ACCOUNT_NAME"] = val
+    if "account_region" in body and str(body["account_region"]).strip():
+        val = str(body["account_region"]).strip().upper()
+        config.ACCOUNT_REGION = val
+        updates["ACCOUNT_REGION"] = val
+    if "github_repo" in body:
+        val = str(body["github_repo"]).strip()
+        config.GITHUB_REPO = val
+        updates["GITHUB_REPO"] = val
+    if "discord_webhook_url" in body:
+        val = str(body["discord_webhook_url"]).strip()
+        if val or body.get("clear_webhook"):
+            config.DISCORD_WEBHOOK_URL = val
+            updates["DISCORD_WEBHOOK_URL"] = val
+
+    if updates:
+        update_env_values(updates)
+
+    poro_url, opgg_url = build_profile_urls(config.ACCOUNT_NAME, config.ACCOUNT_REGION)
+    return jsonify(
+        {
+            "ok": True,
+            "account_name": config.ACCOUNT_NAME,
+            "account_region": config.ACCOUNT_REGION,
+            "github_repo": config.GITHUB_REPO,
+            "discord_configured": bool(config.DISCORD_WEBHOOK_URL),
+            "porofessor_url": poro_url,
+            "opgg_url": opgg_url,
+        }
+    )
+
+
+@app.route("/api/feedback", methods=["POST"])
+def api_feedback():
+    body = request.get_json(silent=True) or {}
+    category = str(body.get("category", "bug")).strip()
+    comment = str(body.get("comment", "")).strip()
+    if not comment:
+        return jsonify({"error": "Escribe un comentario corto antes de enviar."}), 400
+
+    with state_lock:
+        snapshot = dict(app_state)
+    if snapshot.get("demo_mode"):
+        snapshot.update(_build_demo_state(snapshot["demo_mode"], snapshot.get("demo_role", "bottom")))
+    patch_ver = get_ddragon_version()
+    snapshot["patch"] = {"version": patch_ver, "label": f"Parche {format_patch_short(patch_ver)} · {config.ACCOUNT_REGION}"}
+
+    res = save_and_send_feedback(
+        category=category,
+        comment=comment,
+        account_name=config.ACCOUNT_NAME,
+        account_region=config.ACCOUNT_REGION,
+        state_snapshot=snapshot,
+        webhook_url=config.DISCORD_WEBHOOK_URL,
+    )
+    return jsonify({"ok": True, **res})
+
+
+@app.route("/api/mute", methods=["POST"])
+def api_mute():
+    muted = voice_coach.toggle_mute()
+    return jsonify({"muted": muted})
+
+
+@app.route("/api/tts")
+def api_tts():
+    text = (request.args.get("text") or "").strip()[:360]
+    voice = (request.args.get("voice") or DEFAULT_TTS_VOICE).strip()
+    if voice not in ALLOWED_TTS_VOICES:
+        voice = DEFAULT_TTS_VOICE
+    if not text:
+        return jsonify({"error": "Texto vacío"}), 400
+
+    cache_key = (voice, text)
+    with _tts_cache_lock:
+        cached = _tts_cache.get(cache_key)
+        if cached:
+            _tts_cache.move_to_end(cache_key)
+            return Response(cached, mimetype="audio/mpeg")
+
+    try:
+        audio_bytes = asyncio.run(_synthesize_edge_tts_mp3(text, voice))
+        if not audio_bytes:
+            return jsonify({"error": "Audio vacío"}), 503
+        with _tts_cache_lock:
+            _tts_cache[cache_key] = audio_bytes
+            if len(_tts_cache) > 40:
+                _tts_cache.popitem(last=False)
+        return Response(audio_bytes, mimetype="audio/mpeg")
+    except Exception as exc:
+        return jsonify({"error": f"TTS no disponible: {exc}"}), 503
+
+
+@app.route("/api/demo/<mode>", methods=["POST"])
+def api_demo(mode: str):
+    if mode not in ("champ_select", "in_game", "off"):
+        return jsonify({"error": "Modo inválido"}), 400
+    demo_role = (request.args.get("role") or "bottom").strip().lower()
+    voice_coach.clear_session_alerts()
+    with state_lock:
+        app_state["demo_mode"] = None if mode == "off" else mode
+        app_state["demo_role"] = demo_role
+        app_state["last_updated"] = datetime.now().strftime("%H:%M:%S")
+
+    if mode == "champ_select":
+        demo = _build_demo_state("champ_select", demo_role)
+        ban_rec = demo["ban_recommendation"]
+        voice_coach.trigger_once(f"demo_ban:{time.time()}", ban_rec["voice_text"])
+    elif mode == "in_game":
+        demo = _build_demo_state("in_game")
+        build = demo["live_build"]
+        voice_coach.trigger_once(
+            f"demo_live:{time.time()}",
+            f"Partida iniciada con Ashe. Prioriza {build['core'][0]} y {build['situational'][0].split('(')[0].strip()}.",
+        )
+
+    return jsonify({"demo_mode": app_state["demo_mode"]})
+
+
+def start_background_poller():
+    t = threading.Thread(target=_background_poller, daemon=True)
+    t.start()
+
+
+if __name__ == "__main__":
+    start_background_poller()
+    print(f"LoL Coach activo en http://{FLASK_HOST}:{FLASK_PORT} ({ACCOUNT_NAME} - {ACCOUNT_REGION})")
+    app.run(host=FLASK_HOST, port=FLASK_PORT, debug=False, use_reloader=False)
