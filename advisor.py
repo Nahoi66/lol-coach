@@ -3,7 +3,12 @@ import threading
 import requests
 import config
 from config import GEMINI_MODEL, get_base_pool
-from champion_builds import EXPERT_CHAMPION_PROFILES, get_expert_profile
+from champion_builds import (
+    EXPERT_CHAMPION_PROFILES,
+    get_expert_profile,
+    get_opponent_punish_window,
+    get_skill_and_runes,
+)
 from ddragon_sync import META_BUILDS_PATCH_PATH
 from history import get_champ_memory_status, get_coach_memory, get_recent_5_profile
 from item_data import (
@@ -1114,8 +1119,26 @@ def get_champ_select_advice(
                 "Lvl 3: Wardeá un lado del río y busca prioridad para objetivos tempranos.",
             ]
 
-    # Garantizar coherencia absoluta del hechizo con la línea asignada y nombres LAS (Prender/Curar/Extenuación/Castigo/Teletransporte)
+    # Garantizar coherencia absoluta del hechizo con la línea asignada y nombres LAS
     summoner = _get_coherent_summoner_for_role(role, opp, cc_enemies, dive_enemies, tank_enemies, heal_enemies)
+
+    # Orden de habilidades + runa clave específica del campeón (ej. Jhin -> Pies Veloces, Xayah -> E > W > Q)
+    arch_for_cs = get_champion_archetype(champ, role)
+    sr_prof = get_skill_and_runes(champ, arch_for_cs)
+    skill_order = {"max": sr_prof["max"], "lvl13": sr_prof["lvl13"]}
+    if champ not in ("Ashe", "Varus", "Vex", "Neeko", "Braum"):
+        runes["primaria"] = sr_prof["tree"]
+        runes["clave"] = sr_prof["key"]
+
+    # Ventanas de castigo flexibles según rival directo (reemplaza reglas rígidas)
+    punish_pair = get_opponent_punish_window(opp)
+    if punish_pair:
+        plan = [punish_pair[0], punish_pair[1]]
+    elif opp:
+        plan = [
+            f"Castigar: busca nivel 2 primero y castiga a {opp} cada vez que gaste su habilidad principal en la oleada.",
+            f"Respetar: si {opp} mantiene ventaja de oleada o todos sus enfriamientos, farmea seguro y guarda visión en río.",
+        ]
 
     # Enriquecimiento opcional con Gemini si GEMINI_API_KEY está configurada (respeta debounce allow_gemini)
     gemini_note = None
@@ -1140,6 +1163,7 @@ def get_champ_select_advice(
         "champ": champ,
         "role": role,
         "direct_opponent": opp,
+        "skill_order": skill_order,
         "runes": runes,
         "summoner": summoner,
         "plan_lvl_1_3": plan,
@@ -1687,10 +1711,26 @@ def get_live_build_advice(
     for e in enemies_data:
         cname = normalize_champ_name(e.get("champion", ""))
         resolved_es = []
-        for raw_it in e.get("items", []):
-            r_it = resolve_item(raw_it, map_id=map_id, archetype=archetype)
-            resolved_es.append(r_it["name"] if r_it.get("valid") and not r_it.get("replaced") else str(raw_it))
+        item_icons = []
+        raw_ids = [str(i).strip() for i in (e.get("item_ids") or []) if str(i).strip()]
+        if raw_ids:
+            for iid in raw_ids:
+                r_it = resolve_item(iid, map_id=map_id, archetype=archetype)
+                name_es = r_it["name"] if r_it.get("valid") and not r_it.get("replaced") else iid
+                icon_url = f"https://ddragon.leagueoflegends.com/cdn/{patch_ver}/img/item/{iid}.png"
+                resolved_es.append(name_es)
+                item_icons.append({"id": iid, "name": name_es, "icon": icon_url})
+        else:
+            for raw_it in e.get("items", []):
+                r_it = resolve_item(raw_it, map_id=map_id, archetype=archetype)
+                if r_it.get("valid") and not r_it.get("replaced"):
+                    resolved_es.append(r_it["name"])
+                    if r_it.get("icon"):
+                        item_icons.append({"id": r_it["id"], "name": r_it["name"], "icon": r_it["icon"]})
+                else:
+                    resolved_es.append(str(raw_it))
         e["items_es_mx"] = resolved_es
+        e["item_icons"] = item_icons[:6]
         if most_fed_champ and cname == most_fed_champ:
             most_fed_items_es = resolved_es
         items_str = ", ".join(resolved_es) if resolved_es else "sin ítems"

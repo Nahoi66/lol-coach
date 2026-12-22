@@ -258,6 +258,16 @@ function renderChampSelect(data) {
   document.getElementById('cs-summoner-reason').textContent = adv.summoner.razon;
   setList('cs-plan', adv.plan_lvl_1_3);
 
+  if (adv.skill_order) {
+    const smEl = document.getElementById('skill-max');
+    const slEl = document.getElementById('skill-lvl13');
+    if (smEl) smEl.textContent = adv.skill_order.max || '--';
+    if (slEl && Array.isArray(adv.skill_order.lvl13)) {
+      const l = adv.skill_order.lvl13;
+      slEl.textContent = `Lvl 1: ${l[0]} · Lvl 2: ${l[1]} · Lvl 3: ${l[2]}`;
+    }
+  }
+
   const r = adv.runes;
   document.getElementById('rune-primary-tree').textContent = r.primaria;
   document.getElementById('rune-keystone').textContent = r.clave;
@@ -379,8 +389,14 @@ function renderLiveGame(data) {
     (a, b) => (b.threat_score || 0) - (a.threat_score || 0)
   );
   const rows = sortedEnemies.map(e => {
+    const iconItems = Array.isArray(e.item_icons) ? e.item_icons : [];
     const itemsSrc = (e.items_es_mx && e.items_es_mx.length) ? e.items_es_mx : (e.items || []);
-    const itemsTxt = itemsSrc.slice(0, 3).join(', ') || 'Sin ítems';
+    let itemsCellHtml = '<span class="muted">Sin ítems</span>';
+    if (iconItems.length > 0) {
+      itemsCellHtml = `<div class="enemy-items-icons">${iconItems.map(it => `<img class="enemy-item-icon" src="${it.icon}" alt="${it.name}" title="${it.name}" loading="lazy" />`).join('')}</div>`;
+    } else if (itemsSrc.length > 0) {
+      itemsCellHtml = `<span class="muted">${itemsSrc.slice(0, 3).join(', ')}</span>`;
+    }
     const isTopFed = mostFedChamp && e.champion === mostFedChamp;
     const isFed = (e.kills >= 4 && (e.kills - e.deaths) >= 2) || e.kills >= 6;
     const dmg = e.damage_type || 'AD';
@@ -392,7 +408,7 @@ function renderLiveGame(data) {
       </td>
       <td>${e.kills}/${e.deaths}/${e.assists}</td>
       <td>${e.cs}</td>
-      <td class="muted">${itemsTxt}</td>
+      <td>${itemsCellHtml}</td>
     </tr>`;
   }).join('');
   wrap.innerHTML = `<table><thead><tr><th>Rival</th><th>K/D/A</th><th>CS</th><th>Ítems</th></tr></thead><tbody>${rows}</tbody></table>`;

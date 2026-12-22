@@ -1043,3 +1043,132 @@ EXPERT_CHAMPION_PROFILES.update(_EXTENDED_ROSTER_PROFILES)
 
 def get_expert_profile(champ_name: str) -> dict | None:
     return EXPERT_CHAMPION_PROFILES.get(champ_name)
+
+
+# Orden de habilidades (maxeo + niveles 1-2-3) y runa clave específica por campeón
+SKILL_AND_RUNE_PROFILES: dict[str, dict] = {
+    "Ashe": {"max": "W > Q > E", "lvl13": ["W", "Q", "E"], "tree": "Precisión", "key": "Cadencia Letal"},
+    "Varus": {"max": "Q > W > E", "lvl13": ["E", "W", "Q"], "tree": "Precisión", "key": "Cadencia Letal"},
+    "Xayah": {"max": "E > W > Q", "lvl13": ["Q", "E", "W"], "tree": "Precisión", "key": "Cadencia Letal"},
+    "Jhin": {"max": "Q > W > E", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Pies Veloces"},
+    "Caitlyn": {"max": "Q > W > E", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Pies Veloces"},
+    "Jinx": {"max": "Q > W > E", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Cadencia Letal"},
+    "Ezreal": {"max": "Q > E > W", "lvl13": ["Q", "E", "W"], "tree": "Precisión", "key": "Conquistador"},
+    "Lucian": {"max": "Q > E > W", "lvl13": ["Q", "E", "W"], "tree": "Precisión", "key": "Ataque Intensificado"},
+    "Miss Fortune": {"max": "Q > W > E", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Ataque Intensificado"},
+    "Sivir": {"max": "Q > W > E", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Cadencia Letal"},
+    "Draven": {"max": "Q > W > E", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Cadencia Letal"},
+    "Kai'Sa": {"max": "Q > E > W", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Cadencia Letal"},
+    "Tristana": {"max": "E > Q > W", "lvl13": ["E", "W", "Q"], "tree": "Dominación", "key": "Lluvia de Espadas"},
+    "Samira": {"max": "Q > E > W", "lvl13": ["Q", "E", "W"], "tree": "Precisión", "key": "Conquistador"},
+    "Vayne": {"max": "Q > W > E", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Cadencia Letal"},
+    "Kog'Maw": {"max": "W > Q > E", "lvl13": ["W", "Q", "E"], "tree": "Precisión", "key": "Cadencia Letal"},
+    "Twitch": {"max": "E > Q > W", "lvl13": ["E", "Q", "W"], "tree": "Precisión", "key": "Cadencia Letal"},
+    "Smolder": {"max": "Q > W > E", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Pies Veloces"},
+    "Corki": {"max": "Q > E > W", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Conquistador"},
+    "Yunara": {"max": "Q > W > E", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Cadencia Letal"},
+    "Graves": {"max": "Q > E > W", "lvl13": ["E", "Q", "W"], "tree": "Precisión", "key": "Pies Veloces"},
+    "Vex": {"max": "Q > E > W", "lvl13": ["E", "Q", "W"], "tree": "Dominación", "key": "Electrocutar"},
+    "Ahri": {"max": "Q > W > E", "lvl13": ["W", "Q", "E"], "tree": "Dominación", "key": "Electrocutar"},
+    "Syndra": {"max": "Q > E > W", "lvl13": ["Q", "E", "W"], "tree": "Brujería", "key": "Irrupción de Fase"},
+    "Lux": {"max": "E > Q > W", "lvl13": ["E", "Q", "W"], "tree": "Brujería", "key": "Cometa Arcano"},
+    "Hwei": {"max": "Q > E > W", "lvl13": ["Q", "E", "W"], "tree": "Brujería", "key": "Cometa Arcano"},
+    "Yasuo": {"max": "Q > E > W", "lvl13": ["Q", "E", "W"], "tree": "Precisión", "key": "Cadencia Letal"},
+    "Yone": {"max": "Q > E > W", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Cadencia Letal"},
+    "Zed": {"max": "Q > E > W", "lvl13": ["Q", "W", "E"], "tree": "Dominación", "key": "Electrocutar"},
+    "Neeko": {"max": "Q > E > W", "lvl13": ["E", "Q", "W"], "tree": "Brujería", "key": "Cometa Arcano"},
+    "Braum": {"max": "Q > E > W", "lvl13": ["Q", "W", "E"], "tree": "Valor", "key": "Guardián"},
+    "Thresh": {"max": "Q > E > W", "lvl13": ["E", "Q", "W"], "tree": "Valor", "key": "Réplica"},
+    "Nautilus": {"max": "Q > W > E", "lvl13": ["Q", "W", "E"], "tree": "Valor", "key": "Réplica"},
+    "Leona": {"max": "W > E > Q", "lvl13": ["Q", "E", "W"], "tree": "Valor", "key": "Réplica"},
+    "Soraka": {"max": "W > Q > E", "lvl13": ["Q", "W", "E"], "tree": "Brujería", "key": "Invocar a Aery"},
+    "Lulu": {"max": "E > W > Q", "lvl13": ["E", "Q", "W"], "tree": "Brujería", "key": "Invocar a Aery"},
+    "Nami": {"max": "W > E > Q", "lvl13": ["W", "Q", "E"], "tree": "Brujería", "key": "Invocar a Aery"},
+    "Milio": {"max": "E > W > Q", "lvl13": ["E", "W", "Q"], "tree": "Brujería", "key": "Invocar a Aery"},
+    "Aatrox": {"max": "Q > E > W", "lvl13": ["Q", "E", "W"], "tree": "Precisión", "key": "Conquistador"},
+    "Darius": {"max": "Q > E > W", "lvl13": ["W", "Q", "E"], "tree": "Precisión", "key": "Conquistador"},
+    "Garen": {"max": "E > Q > W", "lvl13": ["Q", "E", "W"], "tree": "Precisión", "key": "Conquistador"},
+    "Malphite": {"max": "Q > E > W", "lvl13": ["Q", "E", "W"], "tree": "Brujería", "key": "Cometa Arcano"},
+    "Mordekaiser": {"max": "Q > E > W", "lvl13": ["Q", "E", "W"], "tree": "Precisión", "key": "Conquistador"},
+    "Dr. Mundo": {"max": "Q > E > W", "lvl13": ["Q", "E", "W"], "tree": "Valor", "key": "Aliento del Agónico"},
+    "Amumu": {"max": "E > Q > W", "lvl13": ["W", "E", "Q"], "tree": "Valor", "key": "Réplica"},
+    "Nocturne": {"max": "Q > E > W", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Conquistador"},
+    "Viego": {"max": "Q > E > W", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Conquistador"},
+    "Lee Sin": {"max": "Q > W > E", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Conquistador"},
+}
+
+# Ventanas de castigo flexibles según rival directo (Cuándo castigar vs Cuándo respetar)
+OPPONENT_PUNISH_WINDOWS: dict[str, tuple[str, str]] = {
+    "Draven": (
+        "Castigar: si Draven pierde un hacha o lo enganchas/rooteas en nivel 2, entra a tradear corto y córtale el ritmo.",
+        "Respetar: si maneja bien sus 2 hachas, no extiendas trades 1v1; farmea limpio y espera gank o error de posicionamiento.",
+    ),
+    "Caitlyn": (
+        "Castigar: si gasta su Q en la oleada o falla su E (Red), busca un trade inmediato aprovechando que queda sin escape.",
+        "Respetar: evita quedar bajo torre con poca vida frente a su rango y trampas (W); empuja los primeros 3 melees.",
+    ),
+    "Lucian": (
+        "Castigar: cuando use su E (dash) hacia adelante y quede sin pasiva, extiéndele el trade en la retirada.",
+        "Respetar: respeta su pico de nivel 2 (E + Q + doble básico) si no tienes ventaja de oleada o soporte con CC.",
+    ),
+    "Kai'Sa": (
+        "Castigar: pelea cerca de tus súbditos (para dividir los misiles de su Q) y castígala cuando gaste Q en farmear.",
+        "Respetar: nunca te quedes aislado 1v1 contra su Q completa ni comas su W gratis en línea.",
+    ),
+    "Ezreal": (
+        "Castigar: si usa su E agresivo o falla Q, presiona con ventaja de oleada; detrás de tus súbditos no puede golpearte con Q.",
+        "Respetar: no persigas en línea recta sin visión cuando tenga E y Destello disponibles.",
+    ),
+    "Jhin": (
+        "Castigar: entra justo después de que dispare su 4ª bala (mientras recarga) para ganar el intercambio gratis.",
+        "Respetar: aléjate cuando le quede la 4ª bala cargada o cuando tengas un súbdito bajo de vida al lado (rebote de Q).",
+    ),
+    "Blitzcrank": (
+        "Castigar: si falla su Q (gancho), tienes 15–18 segundos libres para castigar duro a su ADC y ganar la oleada.",
+        "Respetar: juega siempre detrás de tus súbditos y respeta su Destello + E si no tienes visión en el arbusto.",
+    ),
+    "Nautilus": (
+        "Castigar: si falla su Q o la usa mal, castiga su cuerpo grande antes de que recupere el escudo de W.",
+        "Respetar: no avances sin súbditos de escudo; en nivel 6 guarda distancia para su R point-and-click.",
+    ),
+    "Leona": (
+        "Castigar: en nivel 1 pokéala fuerte para bajarla al 60% de vida y quitarle el all-in de nivel 2.",
+        "Respetar: en nivel 2–3 no regales posición en línea recta a su E (atraviesa súbditos).",
+    ),
+    "Darius": (
+        "Castigar: si falla su E o gasta Q en la oleada, haz un trade corto y sal antes de que sume 5 cargas de pasiva.",
+        "Respetar: si lleva Fantasmal, no empujes la oleada lejos de tu torre sin visión del jungla.",
+    ),
+    "Aatrox": (
+        "Castigar: cuando termine su 3ª Q o falle su W, tiene enfriamientos largos en nivel 1–4 para devolverle el trade.",
+        "Respetar: esquiva los bordes de su Q1/Q2 y no te quedes atrapado dentro de las cadenas de su W.",
+    ),
+    "Zed": (
+        "Castigar: apenas gaste su W (sombra), tienes ~18 segundos de ventana para presionarlo fuera de la oleada.",
+        "Respetar: guarda tu CC/defensivo para cuando aparezca detrás de ti tras lanzar su R.",
+    ),
+    "Syndra": (
+        "Castigar: cuando falle su E (empujón/stun), queda totalmente inmóvil para castigarla o llamar a tu jungla.",
+        "Respetar: muévete en diagonal para no regalarle Q gratis al farmear tus magos.",
+    ),
+}
+
+
+def get_skill_and_runes(champ_name: str, archetype: str = "Tirador AD") -> dict:
+    if champ_name in SKILL_AND_RUNE_PROFILES:
+        return SKILL_AND_RUNE_PROFILES[champ_name]
+    defaults = {
+        "Tirador AD": {"max": "Q > W > E", "lvl13": ["Q", "W", "E"], "tree": "Precisión", "key": "Cadencia Letal"},
+        "Luchador AD": {"max": "Q > E > W", "lvl13": ["Q", "E", "W"], "tree": "Precisión", "key": "Conquistador"},
+        "Asesino AD": {"max": "Q > E > W", "lvl13": ["Q", "W", "E"], "tree": "Dominación", "key": "Electrocutar"},
+        "Mago AP": {"max": "Q > E > W", "lvl13": ["Q", "E", "W"], "tree": "Brujería", "key": "Cometa Arcano"},
+        "Tanque": {"max": "Q > W > E", "lvl13": ["Q", "W", "E"], "tree": "Valor", "key": "Aliento del Agónico"},
+        "Soporte": {"max": "E > W > Q", "lvl13": ["E", "Q", "W"], "tree": "Brujería", "key": "Invocar a Aery"},
+    }
+    return defaults.get(archetype, defaults["Tirador AD"])
+
+
+def get_opponent_punish_window(opp_name: str | None) -> tuple[str, str] | None:
+    if not opp_name:
+        return None
+    return OPPONENT_PUNISH_WINDOWS.get(opp_name)

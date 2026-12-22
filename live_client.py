@@ -76,7 +76,13 @@ def poll_live_game() -> dict | None:
         assists = int(scores.get("assists", 0))
         cs = int(scores.get("creepScore", 0))
         ward_score = round(float(scores.get("wardScore", 0.0)), 1)
-        items = [it.get("displayName", "") for it in p.get("items", []) if it.get("displayName")]
+        raw_p_items = p.get("items", []) or []
+        items = [it.get("displayName", "") for it in raw_p_items if it.get("displayName")]
+        item_ids = [
+            str(it.get("itemID", "")).strip()
+            for it in raw_p_items
+            if it.get("itemID") and it.get("slot") != 6
+        ]
         champ = normalize_champ_name(p.get("championName", ""))
         entry = {
             "name": p.get("riotId") or p.get("summonerName", ""),
@@ -89,6 +95,7 @@ def poll_live_game() -> dict | None:
             "ward_score": ward_score,
             "level": int(p.get("level", 1)),
             "items": items,
+            "item_ids": item_ids,
             "is_me": p is my_player,
         }
         if p.get("team") == my_team_id:

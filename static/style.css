@@ -185,6 +185,17 @@ body {
   width: 28px; height: 28px; border-radius: 6px;
   border: 1px solid rgba(234, 179, 8, 0.45); background: #0b0f17; flex-shrink: 0;
 }
+.enemy-items-icons { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.enemy-item-icon {
+  width: 24px; height: 24px; border-radius: 5px;
+  border: 1px solid var(--border); background: #0b0f17;
+}
+.skill-order-bar {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 9px; padding: 7px 12px; margin-bottom: 10px; font-size: 0.86rem;
+}
+.skill-order-bar strong { color: #fde047; letter-spacing: 0.04em; }
 .item-tag { font-weight: 500; font-size: 0.78rem; color: var(--muted); }
 
 .table-wrap, .mini-table-wrap { overflow-x: auto; }

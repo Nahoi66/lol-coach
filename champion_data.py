@@ -280,32 +280,64 @@ def normalize_champ_name(name: str) -> str:
     if not name:
         return ""
     cleaned = name.strip()
+    low = cleaned.lower()
     aliases = {
-        "Wukong": "Wukong",
-        "MonkeyKing": "Wukong",
-        "KaiSa": "Kai'Sa",
-        "Kaisa": "Kai'Sa",
-        "Khazix": "Kha'Zix",
-        "Chogath": "Cho'Gath",
-        "Velkoz": "Vel'Koz",
-        "Belveth": "Bel'Veth",
-        "Ksante": "K'Sante",
-        "DrMundo": "Dr. Mundo",
-        "MasterYi": "Master Yi",
-        "MissFortune": "Miss Fortune",
-        "TahmKench": "Tahm Kench",
-        "TwistedFate": "Twisted Fate",
-        "XinZhao": "Xin Zhao",
-        "JarvanIV": "Jarvan IV",
-        "LeeSin": "Lee Sin",
-        "AurelionSol": "Aurelion Sol",
-        "Renata": "Renata Glasc",
-        "Nunu": "Nunu & Willump",
-        "Nunu y Willump": "Nunu & Willump",
-        "Maestro Yi": "Master Yi",
-        "Bardo": "Bard",
+        "wukong": "Wukong",
+        "monkeyking": "Wukong",
+        "kaisa": "Kai'Sa",
+        "kai'sa": "Kai'Sa",
+        "khazix": "Kha'Zix",
+        "kha'zix": "Kha'Zix",
+        "chogath": "Cho'Gath",
+        "cho'gath": "Cho'Gath",
+        "velkoz": "Vel'Koz",
+        "vel'koz": "Vel'Koz",
+        "belveth": "Bel'Veth",
+        "bel'veth": "Bel'Veth",
+        "kogmaw": "Kog'Maw",
+        "kog'maw": "Kog'Maw",
+        "ksante": "K'Sante",
+        "k'sante": "K'Sante",
+        "reksai": "Rek'Sai",
+        "rek'sai": "Rek'Sai",
+        "drmundo": "Dr. Mundo",
+        "dr. mundo": "Dr. Mundo",
+        "dr mundo": "Dr. Mundo",
+        "masteryi": "Master Yi",
+        "master yi": "Master Yi",
+        "maestro yi": "Master Yi",
+        "missfortune": "Miss Fortune",
+        "miss fortune": "Miss Fortune",
+        "tahmkench": "Tahm Kench",
+        "tahm kench": "Tahm Kench",
+        "twistedfate": "Twisted Fate",
+        "twisted fate": "Twisted Fate",
+        "xinzhao": "Xin Zhao",
+        "xin zhao": "Xin Zhao",
+        "jarvaniv": "Jarvan IV",
+        "jarvan iv": "Jarvan IV",
+        "leesin": "Lee Sin",
+        "lee sin": "Lee Sin",
+        "aurelionsol": "Aurelion Sol",
+        "aurelion sol": "Aurelion Sol",
+        "renata": "Renata Glasc",
+        "renata glasc": "Renata Glasc",
+        "nunu": "Nunu & Willump",
+        "nunu & willump": "Nunu & Willump",
+        "nunu y willump": "Nunu & Willump",
+        "bardo": "Bard",
+        "leblanc": "LeBlanc",
     }
-    return aliases.get(cleaned, cleaned)
+    if low in aliases:
+        return aliases[low]
+    # Coincidencia case-insensitive contra Data Dragon oficial (ej. "sivir" -> "Sivir", "xayah" -> "Xayah")
+    for official in _id_to_name_cache.values():
+        if official.lower() == low:
+            return official
+    for k in _champ_meta_cache.keys():
+        if k.lower() == low:
+            return k
+    return cleaned.title() if cleaned.islower() else cleaned
 
 
 def infer_role_from_champ(champ: str, assigned_pos: str = "") -> str:
