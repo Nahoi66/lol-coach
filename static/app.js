@@ -573,6 +573,37 @@ function renderChampSelect(data) {
   } else {
     gBox.classList.add('hidden');
   }
+
+  // Panel Visual de Counters (Débil contra / Fuerte contra)
+  const ctCard = document.getElementById('cs-counters-card');
+  const ctTitle = document.getElementById('cs-counters-title');
+  const ctBody = document.getElementById('cs-counters-body');
+  const ct = adv.counters;
+  if (ctCard && ctBody && ct && (Array.isArray(ct.weak) || Array.isArray(ct.strong))) {
+    ctCard.classList.remove('hidden');
+    if (ctTitle) ctTitle.textContent = `${ct.champ || adv.champ || 'Campeón'} · Counters y Matchups`;
+    const renderCol = (list, type, label) => {
+      const itemsHtml = (list || []).map(c => {
+        const hitCls = c.in_draft ? (type === 'weak' ? 'hit-weak' : 'hit-strong') : '';
+        const badge = c.in_draft
+          ? `<span class="counter-hit-tag ${type}">${type === 'weak' ? '⚠ EN DRAFT' : '✓ EN DRAFT'}</span>`
+          : '';
+        const ava = c.icon ? `<img class="counter-ava" src="${c.icon}" alt="${c.name}" />` : '';
+        return `<div class="counter-item ${hitCls}" title="${c.name}${c.in_draft ? ' (está en el equipo enemigo)' : ''}">
+          ${ava}
+          <div class="counter-name">${c.name}</div>
+          ${badge}
+        </div>`;
+      }).join('');
+      return `<div class="counter-group ${type}">
+        <div class="counter-group-title">${label}</div>
+        <div class="counter-row">${itemsHtml}</div>
+      </div>`;
+    };
+    ctBody.innerHTML = `${renderCol(ct.weak, 'weak', '🔻 Débil contra (cuidado en línea)')}${renderCol(ct.strong, 'strong', '🔺 Fuerte contra (ventaja de matchup)')}`;
+  } else if (ctCard) {
+    ctCard.classList.add('hidden');
+  }
 }
 
 function renderItemSlot(elId, itemObj, fallbackText) {
@@ -1396,6 +1427,22 @@ function renderIdleDashboard(prof) {
         </div>`;
       }).join('');
     }
+  }
+
+  // Tarjeta 4b: Plan de Champion Pool (rellena Columna 3 con tus picks En Forma vs Evitar)
+  const poolEl = document.getElementById('dash-pool-plan');
+  if (poolEl) {
+    const hots = Array.isArray(prof.hot_champs) ? prof.hot_champs : [];
+    const colds = Array.isArray(prof.cold_champs) ? prof.cold_champs : [];
+    const chips = [
+      ...hots.map(c => `<span class="tag-pill tag-good">🔥 ${c}</span>`),
+      ...colds.map(c => `<span class="tag-pill tag-bad">❄️ Evitar: ${c}</span>`),
+    ];
+    const planTxt = prof.pool_plan || 'Mantén tu pool enfocado en 2–3 campeones principales con más de 50% WR.';
+    poolEl.innerHTML = `
+      ${chips.length ? `<div class="pool-plan-row">${chips.join('')}</div>` : ''}
+      <div class="pool-plan-txt">${planTxt}</div>
+    `;
   }
 
   // Tarjeta 5: Diagnóstico Micro (0–14m) vs. Macro (14m+)

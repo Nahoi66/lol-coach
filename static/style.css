@@ -1174,3 +1174,112 @@ body.compact-mode .mm-metrics {
   color: #e4e7f2;
   line-height: 1.4;
 }
+
+/* ===== COLUMNA 3 APILADA (INICIO) & PLAN CHAMPION POOL ===== */
+.dash-col-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pool-plan-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pool-plan-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.pool-plan-txt {
+  font-size: 0.86rem;
+  color: #d6dae6;
+  line-height: 1.4;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+  padding: 9px 11px;
+}
+
+/* ===== FASE 1: COUNTERS (DÉBIL CONTRA / FUERTE CONTRA) ===== */
+.counters-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 820px) {
+  .counters-split { grid-template-columns: 1fr; }
+}
+body.compact-mode .counters-split {
+  grid-template-columns: 1fr;
+}
+.counter-group {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.counter-group.weak { border-top: 2px solid #e84057; }
+.counter-group.strong { border-top: 2px solid #5383e8; }
+.counter-group-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 12px;
+}
+.counter-group.weak .counter-group-title { color: #f87171; }
+.counter-group.strong .counter-group-title { color: #60a5fa; }
+.counter-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.counter-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px;
+  border-radius: 8px;
+  background: rgba(15, 16, 22, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  position: relative;
+}
+.counter-item.hit-weak {
+  background: rgba(232, 64, 87, 0.16);
+  border-color: #e84057;
+  box-shadow: 0 0 12px rgba(232, 64, 87, 0.35);
+}
+.counter-item.hit-strong {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: #10b981;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.32);
+}
+.counter-ava {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid rgba(255, 255, 255, 0.15);
+}
+.counter-group.weak .counter-ava { border-color: rgba(232, 64, 87, 0.65); }
+.counter-group.strong .counter-ava { border-color: rgba(83, 131, 232, 0.65); }
+.counter-name {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #eceef5;
+  text-align: center;
+  line-height: 1.2;
+}
+.counter-hit-tag {
+  font-size: 0.64rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 999px;
+  letter-spacing: 0.3px;
+}
+.counter-hit-tag.weak { background: #e84057; color: #fff; }
+.counter-hit-tag.strong { background: #10b981; color: #09130f; }

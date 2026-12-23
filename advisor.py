@@ -1290,6 +1290,7 @@ def get_champ_select_advice(
         "runes": runes,
         "rune_icons": rune_icons,
         "rune_matrix": build_visual_rune_matrix(runes),
+        "counters": get_champion_counters(champ, role, clean_enemies),
         "summoner": summoner,
         "summoner_icons": get_summoner_icons(summoner.get("hechizo")),
         "enemy_icons": [{"name": en, "icon": get_champion_icon(en)} for en in clean_enemies],
@@ -1303,6 +1304,97 @@ def get_champ_select_advice(
         },
         "gemini_tip": gemini_note["tip"] if gemini_note else None,
         "gemini_enabled": bool(config.GEMINI_API_KEY),
+    }
+
+
+_CHAMPION_COUNTERS: dict[str, dict[str, list[str]]] = {
+    # ADC
+    "Ashe": {"weak": ["Draven", "Samira", "Tristana", "Nilah", "Twitch"], "strong": ["Ezreal", "Jhin", "Vayne", "Kai'Sa", "Sivir"]},
+    "Jinx": {"weak": ["Draven", "Lucian", "Tristana", "Twitch", "Samira"], "strong": ["Ezreal", "Sivir", "Jhin", "Caitlyn", "Miss Fortune"]},
+    "Kai'Sa": {"weak": ["Kog'Maw", "Caitlyn", "Draven", "Nilah", "Swain"], "strong": ["Ezreal", "Jhin", "Lucian", "Ashe", "Sivir"]},
+    "Varus": {"weak": ["Samira", "Tristana", "Lucian", "Sivir", "Vayne"], "strong": ["Jinx", "Kog'Maw", "Jhin", "Ezreal", "Ashe"]},
+    "Caitlyn": {"weak": ["Jhin", "Sivir", "Ashe", "Miss Fortune", "Varus"], "strong": ["Vayne", "Kai'Sa", "Lucian", "Samira", "Draven"]},
+    "Ezreal": {"weak": ["Vayne", "Kai'Sa", "Draven", "Twitch", "Sivir"], "strong": ["Jhin", "Ashe", "Varus", "Caitlyn", "Miss Fortune"]},
+    "Jhin": {"weak": ["Lucian", "Tristana", "Draven", "Samira", "Vayne"], "strong": ["Caitlyn", "Ashe", "Jinx", "Varus", "Kog'Maw"]},
+    "Lucian": {"weak": ["Caitlyn", "Draven", "Ashe", "Kog'Maw", "Varus"], "strong": ["Jhin", "Kai'Sa", "Vayne", "Ezreal", "Jinx"]},
+    "Miss Fortune": {"weak": ["Tristana", "Samira", "Draven", "Yasuo", "Lucian"], "strong": ["Jhin", "Ashe", "Jinx", "Caitlyn", "Ezreal"]},
+    "Vayne": {"weak": ["Caitlyn", "Draven", "Miss Fortune", "Ashe", "Varus"], "strong": ["Ezreal", "Sivir", "Kai'Sa", "Kog'Maw", "Jhin"]},
+    "Xayah": {"weak": ["Caitlyn", "Jinx", "Ashe", "Kog'Maw", "Varus"], "strong": ["Kai'Sa", "Samira", "Tristana", "Lucian", "Draven"]},
+    "Kog'Maw": {"weak": ["Draven", "Tristana", "Lucian", "Samira", "Caitlyn"], "strong": ["Kai'Sa", "Vayne", "Ezreal", "Sivir", "Jhin"]},
+    "Draven": {"weak": ["Caitlyn", "Ashe", "Varus", "Nilah", "Samira"], "strong": ["Vayne", "Jinx", "Kai'Sa", "Ezreal", "Kog'Maw"]},
+    "Tristana": {"weak": ["Draven", "Caitlyn", "Xayah", "Nilah", "Samira"], "strong": ["Jinx", "Kog'Maw", "Jhin", "Ashe", "Ezreal"]},
+    # Support
+    "Braum": {"weak": ["Morgana", "Zyra", "Vel'Koz", "Senna", "Lux"], "strong": ["Leona", "Nautilus", "Blitzcrank", "Alistar", "Thresh"]},
+    "Leona": {"weak": ["Morgana", "Braum", "Janna", "Thresh", "Alistar"], "strong": ["Sona", "Soraka", "Lux", "Senna", "Yuumi"]},
+    "Nautilus": {"weak": ["Morgana", "Braum", "Taric", "Rell", "Alistar"], "strong": ["Soraka", "Sona", "Senna", "Lux", "Nami"]},
+    "Thresh": {"weak": ["Morgana", "Braum", "Zyra", "Heimerdinger", "Brand"], "strong": ["Leona", "Alistar", "Rakan", "Pyke", "Nautilus"]},
+    "Rakan": {"weak": ["Taric", "Maokai", "Janna", "Neeko", "Senna"], "strong": ["Tahm Kench", "Pantheon", "Sylas", "Karma", "Soraka"]},
+    "Lulu": {"weak": ["Blitzcrank", "Zyra", "Xerath", "Brand", "Senna"], "strong": ["Leona", "Pyke", "Rakan", "Thresh", "Alistar"]},
+    "Nami": {"weak": ["Blitzcrank", "Pyke", "Nautilus", "Leona", "Morgana"], "strong": ["Braum", "Tahm Kench", "Soraka", "Lulu", "Janna"]},
+    "Lux": {"weak": ["Blitzcrank", "Nautilus", "Pyke", "Leona", "Xerath"], "strong": ["Braum", "Lulu", "Janna", "Morgana", "Karma"]},
+    "Morgana": {"weak": ["Karma", "Zyra", "Vel'Koz", "Senna", "Sona"], "strong": ["Leona", "Nautilus", "Blitzcrank", "Thresh", "Pyke"]},
+    "Blitzcrank": {"weak": ["Morgana", "Braum", "Alistar", "Leona", "Taric"], "strong": ["Sona", "Soraka", "Lux", "Senna", "Nami"]},
+    # Mid
+    "Vex": {"weak": ["Syndra", "Orianna", "Viktor", "Xerath", "Anivia"], "strong": ["Yasuo", "Yone", "Katarina", "Akali", "Ahri"]},
+    "Ahri": {"weak": ["Annie", "Malzahar", "Yasuo", "Syndra", "Viktor"], "strong": ["Lux", "Veigar", "Orianna", "Hwei", "Neeko"]},
+    "Neeko": {"weak": ["Syndra", "Orianna", "Xerath", "Viktor", "Anivia"], "strong": ["Ahri", "Katarina", "Sylas", "Akali", "Yasuo"]},
+    "Yasuo": {"weak": ["Vex", "Annie", "Malzahar", "Renekton", "Pantheon"], "strong": ["Lux", "Veigar", "Twisted Fate", "Ahri", "Orianna"]},
+    "Yone": {"weak": ["Vex", "Pantheon", "Renekton", "Akali", "Annie"], "strong": ["Veigar", "Lux", "Aurelion Sol", "Orianna", "Hwei"]},
+    "Syndra": {"weak": ["Fizz", "Ekko", "Katarina", "Zed", "Yasuo"], "strong": ["Ahri", "Vex", "Orianna", "Veigar", "Lux"]},
+    "Malzahar": {"weak": ["Viktor", "Orianna", "Syndra", "Xerath", "Hwei"], "strong": ["Yasuo", "Yone", "Ahri", "Akali", "Katarina"]},
+    # Top
+    "Malphite": {"weak": ["Sylas", "Mordekaiser", "Dr. Mundo", "Shen", "Gwen"], "strong": ["Jax", "Tryndamere", "Fiora", "Yasuo", "Quinn"]},
+    "Garen": {"weak": ["Kayle", "Camille", "Quinn", "Darius", "Vayne"], "strong": ["Jax", "Riven", "Yasuo", "Irelia", "Malphite"]},
+    "Darius": {"weak": ["Quinn", "Vayne", "Kayle", "Yorick", "Wukong"], "strong": ["Garen", "Mordekaiser", "Nasus", "Sion", "Ornn"]},
+    "Mordekaiser": {"weak": ["Fiora", "Vayne", "Olaf", "Gangplank", "Jax"], "strong": ["Malphite", "Ornn", "Sion", "Shen", "Maokai"]},
+    "Dr. Mundo": {"weak": ["Gwen", "Fiora", "Vayne", "Aatrox", "Darius"], "strong": ["Malphite", "Ornn", "Teemo", "Kennen", "Cho'Gath"]},
+    "Aatrox": {"weak": ["Irelia", "Fiora", "Vayne", "Kled", "Malphite"], "strong": ["Sion", "Dr. Mundo", "Ornn", "Mordekaiser", "Garen"]},
+    # Jungle
+    "Amumu": {"weak": ["Olaf", "Dr. Mundo", "Trundle", "Lillia", "Kindred"], "strong": ["Master Yi", "Lee Sin", "Kha'Zix", "Viego", "Vi"]},
+    "Vi": {"weak": ["Poppy", "Morgana", "Trundle", "Amumu", "Volibear"], "strong": ["Kindred", "Kha'Zix", "Ekko", "Karthus", "Evelynn"]},
+    "Jarvan IV": {"weak": ["Poppy", "Graves", "Kindred", "Trundle", "Volibear"], "strong": ["Karthus", "Nidalee", "Kha'Zix", "Evelynn", "Brand"]},
+    "Lee Sin": {"weak": ["Poppy", "Volibear", "Rammus", "Warwick", "Amumu"], "strong": ["Karthus", "Evelynn", "Nidalee", "Kha'Zix", "Ekko"]},
+    "Viego": {"weak": ["Rammus", "Volibear", "Amumu", "Poppy", "Trundle"], "strong": ["Karthus", "Kayn", "Nidalee", "Ekko", "Lillia"]},
+    "Nocturne": {"weak": ["Rammus", "Poppy", "Trundle", "Volibear", "Warwick"], "strong": ["Karthus", "Kindred", "Evelynn", "Nidalee", "Brand"]},
+}
+
+_ROLE_FALLBACK_COUNTERS: dict[str, dict[str, list[str]]] = {
+    "ADC": {"weak": ["Draven", "Caitlyn", "Tristana", "Samira", "Nilah"], "strong": ["Ezreal", "Jhin", "Sivir", "Ashe", "Kog'Maw"]},
+    "Support": {"weak": ["Morgana", "Braum", "Blitzcrank", "Zyra", "Thresh"], "strong": ["Sona", "Soraka", "Lux", "Senna", "Yuumi"]},
+    "Mid": {"weak": ["Syndra", "Orianna", "Viktor", "Malzahar", "Vex"], "strong": ["Veigar", "Lux", "Ahri", "Hwei", "Neeko"]},
+    "Top": {"weak": ["Darius", "Fiora", "Camille", "Mordekaiser", "Gwen"], "strong": ["Malphite", "Sion", "Nasus", "Ornn", "Garen"]},
+    "Jungla": {"weak": ["Poppy", "Trundle", "Volibear", "Rammus", "Amumu"], "strong": ["Karthus", "Evelynn", "Nidalee", "Kha'Zix", "Kayn"]},
+}
+
+
+def get_champion_counters(champ: str | None, role: str, enemies: list[str]) -> dict:
+    """Devuelve 5 campeones contra los que es débil y 5 contra los que es fuerte, resaltando coincidencias del draft enemigo."""
+    cn = normalize_champ_name(champ) if champ else None
+    entry = _CHAMPION_COUNTERS.get(cn) if cn else None
+    if not entry:
+        entry = _ROLE_FALLBACK_COUNTERS.get(role, _ROLE_FALLBACK_COUNTERS["ADC"])
+    enemy_set = {normalize_champ_name(e).lower() for e in (enemies or []) if e and e != "Sin elegir"}
+
+    def _build_list(names: list[str]) -> list[dict]:
+        out = []
+        for n in names:
+            if cn and n.lower() == cn.lower():
+                continue
+            out.append(
+                {
+                    "name": n,
+                    "icon": get_champion_icon(n),
+                    "in_draft": normalize_champ_name(n).lower() in enemy_set,
+                }
+            )
+            if len(out) >= 5:
+                break
+        return out
+
+    return {
+        "champ": cn or "Campeón",
+        "weak": _build_list(entry["weak"]),
+        "strong": _build_list(entry["strong"]),
     }
 
 

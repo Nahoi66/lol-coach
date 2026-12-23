@@ -103,20 +103,30 @@
           <div id="dash-lp-chart" class="trend-card mt-12 hidden"></div>
         </div>
 
-        <div class="card">
-          <div class="card-header">
-            <h2>Roles Principales</h2>
-            <span id="dash-roles-sub" class="muted" style="font-size:0.78rem;">Últimas partidas</span>
+        <div class="dash-col-stack">
+          <div class="card">
+            <div class="card-header">
+              <h2>Roles Principales</h2>
+              <span id="dash-roles-sub" class="muted" style="font-size:0.78rem;">Últimas partidas</span>
+            </div>
+            <div id="dash-roles-chart" class="roles-chart"></div>
           </div>
-          <div id="dash-roles-chart" class="roles-chart"></div>
-        </div>
 
-        <div class="card">
-          <div class="card-header">
-            <h2>Más Jugado Con</h2>
-            <span class="muted" style="font-size:0.78rem;">Juegos · Tasa de victorias</span>
+          <div class="card">
+            <div class="card-header">
+              <h2>Más Jugado Con</h2>
+              <span class="muted" style="font-size:0.78rem;">Juegos · Tasa de victorias</span>
+            </div>
+            <div id="dash-played-with" class="pw-list"></div>
           </div>
-          <div id="dash-played-with" class="pw-list"></div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Plan de Champion Pool</h2>
+              <span class="muted" style="font-size:0.78rem;">Disciplina para subir PL</span>
+            </div>
+            <div id="dash-pool-plan" class="pool-plan-box"></div>
+          </div>
         </div>
 
         <div id="dash-micro-macro-card" class="card mm-full-card hidden">
@@ -245,6 +255,14 @@
             <div><span class="label">Enemigos:</span> <span id="cs-enemies" class="muted">--</span></div>
           </div>
         </div>
+      </div>
+
+      <div id="cs-counters-card" class="card mt-12 hidden">
+        <div class="card-header">
+          <h2 id="cs-counters-title">Counters del Campeón</h2>
+          <span class="muted" style="font-size:0.8rem;">Enemigos en tu draft actual se resaltan automáticamente</span>
+        </div>
+        <div id="cs-counters-body" class="counters-split"></div>
       </div>
     </section>
 
