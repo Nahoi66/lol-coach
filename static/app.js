@@ -178,6 +178,66 @@ async function setDemo(mode) {
   } catch (e) {}
 }
 
+const expandedMatches = new Set();
+
+function formatRoleLabel(role) {
+  const r = String(role || '--').trim().toUpperCase();
+  if (r === 'SUPPORT' || r === 'UTILITY') return 'SUP';
+  if (r === 'MIDDLE') return 'MID';
+  if (r === 'BOTTOM') return 'ADC';
+  if (r === 'JUNGLE') return 'JUNGLA';
+  return r;
+}
+
+function toggleMatchDetail(matchId) {
+  if (expandedMatches.has(matchId)) {
+    expandedMatches.delete(matchId);
+  } else {
+    expandedMatches.add(matchId);
+  }
+  const el = document.getElementById(`md-row-${matchId}`);
+  const arrow = document.getElementById(`md-arr-${matchId}`);
+  if (el) el.classList.toggle('hidden', !expandedMatches.has(matchId));
+  if (arrow) arrow.textContent = expandedMatches.has(matchId) ? '▴' : '▾';
+}
+
+function renderMatchDetailHtml(g) {
+  const det = g.detail;
+  if (!det || (!det.allies?.length && !det.enemies?.length)) {
+    return `<div class="match-detail-box muted">
+      Detalle 5v5 (ítems y jugadores) se guarda automáticamente a partir de tus próximas partidas.
+      Resumen guardado: <strong>${g.Champ}</strong> (${formatRoleLabel(g.Rol)}) · ${g.K}/${g.D}/${g.A} · ${g.CS_min} CS/m · ${g.KP}% KP · ${g.Duracion_min} min.
+    </div>`;
+  }
+  const renderTeam = (players, title, titleColor) => {
+    const rows = (players || []).map(p => {
+      const cImg = p.champion_icon ? `<img class="champ-icon-xs" src="${p.champion_icon}" alt="${p.champion}" />` : '';
+      const itImgs = (p.item_icons || []).map(u => `<img class="enemy-item-icon" src="${u}" alt="item" loading="lazy" />`).join('');
+      return `<div class="md-player ${p.is_me ? 'is-me' : ''}">
+        <div class="md-p-left">
+          ${cImg}
+          <div>
+            <div><strong>${p.champion}</strong>${p.is_me ? ' <span class="role-tag" style="background:rgba(83,131,232,0.28);color:#8ab4f8;">TÚ</span>' : ''}</div>
+            <div class="muted" style="font-size:0.72rem;">${p.name || ''}</div>
+          </div>
+        </div>
+        <div class="enemy-items-icons">${itImgs || '<span class="muted">--</span>'}</div>
+        <div class="md-p-stats">
+          <div><span class="k-num">${p.kills}</span> / <span class="d-num">${p.deaths}</span> / <span class="a-num">${p.assists}</span></div>
+          <div class="muted" style="font-size:0.72rem;">${p.cs} CS · ${p.ward_score} vis</div>
+        </div>
+      </div>`;
+    }).join('');
+    return `<div class="md-team-col"><div class="md-team-title" style="color:${titleColor};">${title}</div>${rows}</div>`;
+  };
+  return `<div class="match-detail-box">
+    <div class="md-teams">
+      ${renderTeam(det.allies, 'Tu Equipo', '#8ab4f8')}
+      ${renderTeam(det.enemies, 'Equipo Rival', '#f87171')}
+    </div>
+  </div>`;
+}
+
 function setList(elId, items) {
   const el = document.getElementById(elId);
   if (!el) return;
@@ -270,7 +330,7 @@ function renderChampSelect(data) {
     return;
   }
 
-  document.getElementById('cs-role-badge').textContent = adv.role || '--';
+  document.getElementById('cs-role-badge').textContent = formatRoleLabel(adv.role);
   const csQuest = document.getElementById('cs-role-quest');
   if (csQuest && adv.role_quest) {
     csQuest.classList.remove('hidden');
@@ -397,7 +457,7 @@ function renderLiveGame(data) {
   if (!live || !build) return;
 
   const me = live.me;
-  document.getElementById('live-champ-time').textContent = `${me.champion} (${me.role}) · ${live.game_time_str}`;
+  document.getElementById('live-champ-time').textContent = `${me.champion} (${formatRoleLabel(me.role)}) · ${live.game_time_str}`;
 
   const kdaEl = document.getElementById('live-kda');
   kdaEl.textContent = `${me.kills} / ${me.deaths} / ${me.assists}`;
@@ -607,24 +667,34 @@ function renderBlock(block) {
 
   const tbody = document.getElementById('block-table-body');
   if (!block.last_3 || block.last_3.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="8" class="muted center">Aún no hay partidas guardadas. Al terminar tu próxima partida se guardará sola.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="muted center">Aún no hay partidas guardadas. Al terminar tu próxima partida se guardará sola.</td></tr>';
     return;
   }
 
-  tbody.innerHTML = block.last_3.map(g => {
+  tbody.innerHTML = block.last_3.map((g, idx) => {
     const t = g.tickets;
     const tHtml = t ? `${t.icons} <span class="muted">(${t.passed}/${t.total})</span>` : '--';
     const cIcon = g.champion_icon ? `<img class="champ-icon-xs" src="${g.champion_icon}" alt="${g.Champ}" />` : '';
+    const matchId = `${g.Fecha}_${g.Champ}_${idx}`.replace(/[^a-zA-Z0-9_-]/g, '');
+    const isOpen = expandedMatches.has(matchId);
+    const resTxt = g.Resultado === 'V' ? '<span class="lp-plus">Victoria</span>' : (g.Resultado === 'D' ? '<span class="lp-minus">Derrota</span>' : '<span class="muted">--</span>');
+    const lpRaw = String(g.LP_delta || '').trim();
+    const lpHtml = lpRaw ? ` <span class="${lpRaw.startsWith('-') ? 'lp-minus' : 'lp-plus'}">(${lpRaw} PL)</span>` : '';
     return `
-      <tr>
+      <tr class="match-row-click" onclick="toggleMatchDetail('${matchId}')" title="Clic para ver el detalle completo de la partida">
         <td>${g.Fecha}</td>
         <td>${cIcon}<strong>${g.Champ}</strong></td>
-        <td>${g.Rol}</td>
+        <td><span class="role-tag">${formatRoleLabel(g.Rol)}</span></td>
+        <td>${resTxt}${lpHtml}</td>
         <td><span class="k-num">${g.K}</span> / <span class="d-num">${g.D}</span> / <span class="a-num">${g.A}</span></td>
         <td>${g.CS_min}</td>
         <td>${g.KP}%</td>
         <td>${g.Duracion_min} min</td>
         <td>${tHtml}</td>
+        <td class="muted" id="md-arr-${matchId}">${isOpen ? '▴' : '▾'}</td>
+      </tr>
+      <tr id="md-row-${matchId}" class="match-detail-row ${isOpen ? '' : 'hidden'}">
+        <td colspan="10">${renderMatchDetailHtml(g)}</td>
       </tr>
     `;
   }).join('');

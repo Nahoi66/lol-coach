@@ -54,6 +54,7 @@ from lcu_client import (
     fetch_last_eog_result,
     fetch_lcu_profile_analysis,
     get_current_queue_label,
+    get_current_ranked_lp,
     poll_champ_select,
 )
 from live_client import poll_live_game
@@ -88,6 +89,7 @@ _locked_core_slots: list[dict] | None = None
 _game_pink_bought = False
 _game_start_announced = False
 _game_start_ts = 0.0
+_game_start_lp: int | None = None
 _last_cs_role: str | None = None
 _last_cs_direct_opponent: str | None = None
 _last_cs_enemies_sig: str = ""
@@ -279,7 +281,7 @@ def _build_demo_state(mode: str, demo_role: str = "bottom") -> dict:
 
 def _background_poller():
     global _active_game_snapshot, _missed_live_polls, _last_defensive_item, _last_defensive_alert_ts
-    global _locked_core_slots, _game_pink_bought, _game_start_announced, _game_start_ts
+    global _locked_core_slots, _game_pink_bought, _game_start_announced, _game_start_ts, _game_start_lp
     global _last_cs_role, _last_cs_direct_opponent, _last_cs_enemies_sig, _last_cs_change_ts
     sync_ddragon()
     load_ddragon_champions()
@@ -321,6 +323,11 @@ def _background_poller():
                         live_data["queue_label"] = "ARAM"
                     else:
                         live_data["queue_label"] = "Normal"
+                _game_start_lp = (
+                    get_current_ranked_lp(live_data["queue_label"])
+                    if live_data["queue_label"] in ("Solo/Dúo", "Flexible")
+                    else None
+                )
             else:
                 live_data["queue_label"] = _active_game_snapshot.get("queue_label", "Solo/Dúo")
             _active_game_snapshot = live_data
@@ -416,10 +423,18 @@ def _background_poller():
                         eog_res = fetch_last_eog_result()
                         if eog_res:
                             _active_game_snapshot["game_result"] = eog_res
-                    saved = save_game_snapshot(_active_game_snapshot, queue_label=q_lbl)
+                    lp_delta_str = ""
+                    if q_lbl in ("Solo/Dúo", "Flexible") and _game_start_lp is not None:
+                        end_lp = get_current_ranked_lp(q_lbl)
+                        if end_lp is not None:
+                            diff_lp = end_lp - _game_start_lp
+                            if -45 <= diff_lp <= 45 and diff_lp != 0:
+                                lp_delta_str = f"+{diff_lp}" if diff_lp > 0 else str(diff_lp)
+                    saved = save_game_snapshot(_active_game_snapshot, queue_label=q_lbl, lp_delta=lp_delta_str)
                     with state_lock:
                         app_state["last_saved_game"] = saved
                 _active_game_snapshot = None
+                _game_start_lp = None
                 _missed_live_polls = 0
                 _last_defensive_item = None
                 _locked_core_slots = None

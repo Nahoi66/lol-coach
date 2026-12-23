@@ -6,10 +6,11 @@ from config import BASE_DIR, HISTORY_CSV_PATH, get_base_pool
 from champion_data import normalize_champ_name
 from visual_icons import get_champion_icon
 
-CSV_HEADERS = ["Fecha", "Cola", "Champ", "Rol", "K", "D", "A", "CS_min", "KP", "Duracion_min", "Resultado"]
+CSV_HEADERS = ["Fecha", "Cola", "Champ", "Rol", "K", "D", "A", "CS_min", "KP", "Duracion_min", "Resultado", "LP_delta"]
 VALID_QUEUES = ("Solo/Dúo", "Flexible", "Normal", "ARAM")
 COACH_MEMORY_PATH = BASE_DIR / "coach_memory.json"
 PROFILE_ANALYSIS_PATH = BASE_DIR / "cache" / "profile_analysis.json"
+MATCH_DETAILS_PATH = BASE_DIR / "cache" / "match_details.json"
 
 # 4 niveles adaptativos de metas (arranca según el rango real del perfil y sube al cumplir 2 bloques seguidos)
 ADAPTIVE_LEVELS = [
@@ -56,7 +57,64 @@ def _normalize_queue_name(raw: str) -> str:
     return "Solo/Dúo"
 
 
-def save_game_snapshot(live_snapshot: dict, queue_label: str = "Solo/Dúo") -> dict:
+def _load_match_details() -> dict:
+    if not MATCH_DETAILS_PATH.exists():
+        return {}
+    try:
+        data = json.loads(MATCH_DETAILS_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_match_detail(match_key: str, live_snapshot: dict):
+    """Guarda el desglose 5v5 (campeones, KDA, CS, ítems con foto) para desplegar en Fase 3."""
+    from item_data import get_ddragon_version
+
+    ver = get_ddragon_version()
+    details = _load_match_details()
+
+    def _pack_team(players: list[dict]) -> list[dict]:
+        out = []
+        for p in players or []:
+            cname = normalize_champ_name(p.get("champion", ""))
+            icons = []
+            for iid in (p.get("item_ids") or [])[:6]:
+                sid = str(iid).strip()
+                if sid:
+                    icons.append(f"https://ddragon.leagueoflegends.com/cdn/{ver}/img/item/{sid}.png")
+            out.append(
+                {
+                    "name": str(p.get("name", "") or "")[:24],
+                    "champion": cname,
+                    "champion_icon": get_champion_icon(cname),
+                    "kills": int(p.get("kills", 0) or 0),
+                    "deaths": int(p.get("deaths", 0) or 0),
+                    "assists": int(p.get("assists", 0) or 0),
+                    "cs": int(p.get("cs", 0) or 0),
+                    "ward_score": round(float(p.get("ward_score", 0.0) or 0.0), 1),
+                    "item_icons": icons,
+                    "is_me": bool(p.get("is_me", False)),
+                }
+            )
+        return out
+
+    details[match_key] = {
+        "allies": _pack_team(live_snapshot.get("allies", [])),
+        "enemies": _pack_team(live_snapshot.get("enemies", [])),
+    }
+    # Conservar las últimas 40 partidas detalladas para no inflar el archivo
+    if len(details) > 40:
+        for old_k in list(details.keys())[:-40]:
+            details.pop(old_k, None)
+    try:
+        MATCH_DETAILS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        MATCH_DETAILS_PATH.write_text(json.dumps(details, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def save_game_snapshot(live_snapshot: dict, queue_label: str = "Solo/Dúo", lp_delta: str = "") -> dict:
     """Guarda el último snapshot válido en historial.csv etiquetado por Cola y actualiza coach_memory.json."""
     ensure_history_file()
     me = live_snapshot.get("me", {})
@@ -65,10 +123,12 @@ def save_game_snapshot(live_snapshot: dict, queue_label: str = "Solo/Dúo") -> d
     if result not in ("V", "D"):
         result = ""
     cola = _normalize_queue_name(queue_label)
+    fecha_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    champ_str = normalize_champ_name(me.get("champion", "Desconocido"))
     row = {
-        "Fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "Fecha": fecha_str,
         "Cola": cola,
-        "Champ": normalize_champ_name(me.get("champion", "Desconocido")),
+        "Champ": champ_str,
         "Rol": me.get("role", "ADC"),
         "K": int(me.get("kills", 0)),
         "D": int(me.get("deaths", 0)),
@@ -77,8 +137,9 @@ def save_game_snapshot(live_snapshot: dict, queue_label: str = "Solo/Dúo") -> d
         "KP": round(float(me.get("kp_pct", 0.0)), 1),
         "Duracion_min": dur_min,
         "Resultado": result,
+        "LP_delta": str(lp_delta or "").strip(),
     }
-    # Si el CSV antiguo no tiene la columna Cola, migrarlo en caliente sin perder filas
+    # Si el CSV antiguo no tiene la columna Cola/LP_delta, migrarlo en caliente sin perder filas
     existing = read_history()
     with open(HISTORY_CSV_PATH, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=CSV_HEADERS)
@@ -86,6 +147,7 @@ def save_game_snapshot(live_snapshot: dict, queue_label: str = "Solo/Dúo") -> d
         for old_r in existing:
             writer.writerow({k: old_r.get(k, "") for k in CSV_HEADERS})
         writer.writerow(row)
+    _save_match_detail(f"{fecha_str}|{champ_str}", live_snapshot)
     if cola == "Solo/Dúo":
         rebuild_coach_memory()
     return row
@@ -115,6 +177,7 @@ def read_history(queue_filter: str | None = None) -> list[dict]:
                             "KP": float(r.get("KP", 0.0)),
                             "Duracion_min": float(r.get("Duracion_min", 0.0)),
                             "Resultado": str(r.get("Resultado", "") or "").strip().upper(),
+                            "LP_delta": str(r.get("LP_delta", "") or "").strip(),
                         }
                     )
                 except Exception:
@@ -558,6 +621,7 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
         error_1 = f"Sin errores críticos: cumpliste todas las metas de {adaptive['name']}."
         next_rule = "Mantén este nivel en 2 bloques seguidos para subir al siguiente rango de metas."
 
+    all_details = _load_match_details()
     enriched_last_3 = []
     for g in reversed(last_3):
         c = normalize_champ_name(g["Champ"])
@@ -566,10 +630,12 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
         g_cs = (g["CS_min"] >= min_cs) if g.get("Rol") == "ADC" else True
         g_kp = g["KP"] >= min_kp
         passed = sum([g_pool, g_deaths, g_cs, g_kp])
+        mkey = f"{g.get('Fecha', '')}|{c}"
         enriched_last_3.append(
             {
                 **g,
                 "champion_icon": get_champion_icon(c),
+                "detail": all_details.get(mkey),
                 "tickets": {
                     "pool": g_pool,
                     "deaths": g_deaths,

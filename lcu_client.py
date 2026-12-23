@@ -483,3 +483,19 @@ def fetch_lcu_profile_analysis() -> dict:
         "cold_champs": cold_champs,
         "champions": champions[:8],
     }
+
+
+def get_current_ranked_lp(queue_label: str = "Solo/Dúo") -> int | None:
+    """Lee los PL actuales en Solo/Dúo o Flexible desde LCU para calcular PL ganados/perdidos."""
+    creds = _find_lockfile_credentials()
+    if not creds:
+        return None
+    port, password = creds
+    token = base64.b64encode(f"riot:{password}".encode("utf-8")).decode("utf-8")
+    headers = {"Authorization": f"Basic {token}"}
+    ranked = _lcu_get(port, headers, "/lol-ranked/v1/current-ranked-stats", timeout=3.0) or {}
+    qmap = ranked.get("queueMap", {}) if isinstance(ranked, dict) else {}
+    q_key = "RANKED_FLEX_SR" if "flex" in (queue_label or "").lower() else "RANKED_SOLO_5x5"
+    entry = qmap.get(q_key, {}) if isinstance(qmap, dict) else {}
+    lp = entry.get("leaguePoints")
+    return int(lp) if lp is not None else None
