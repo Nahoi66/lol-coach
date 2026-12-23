@@ -1183,41 +1183,88 @@ function renderIdleDashboard(prof) {
     </div>`;
   }).join('');
 
-  // Gráfico de Progreso de PL (últimas partidas Solo/Dúo)
+  // Gráfico de Progreso de PL interactivo (con ejes claros, área degradada y tarjeta flotante instantánea con Elo + PL)
   const lpChartEl = document.getElementById('dash-lp-chart');
   const lpPts = prof.lp_progress || [];
   if (lpChartEl && lpPts.length >= 2) {
     lpChartEl.classList.remove('hidden');
     const vals = lpPts.map(p => Number(p.cum_lp) || 0);
-    const minV = Math.min(...vals, 0) - 10;
-    const maxV = Math.max(...vals, 0) + 10;
-    const span = Math.max(20, maxV - minV);
-    const w = 420, h = 68, pad = 8;
-    const step = (w - pad * 2) / (vals.length - 1);
-    const coords = vals.map((v, i) => [pad + i * step, h - pad - ((v - minV) / span) * (h - pad * 2), lpPts[i]]);
+    const minV = Math.min(...vals, 0) - 12;
+    const maxV = Math.max(...vals, 0) + 12;
+    const span = Math.max(24, maxV - minV);
+    const w = 520, h = 96, padL = 44, padR = 14, padT = 12, padB = 18;
+    const step = (w - padL - padR) / (vals.length - 1);
+    const coords = vals.map((v, i) => [
+      padL + i * step,
+      padT + ((maxV - v) / span) * (h - padT - padB),
+      lpPts[i],
+      i,
+    ]);
     const poly = coords.map(c => `${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(' ');
-    const zeroY = h - pad - ((0 - minV) / span) * (h - pad * 2);
+    const areaPts = `${padL},${h - padB} ${poly} ${(w - padR).toFixed(1)},${h - padB}`;
+    const zeroY = padT + ((maxV - 0) / span) * (h - padT - padB);
     const lastNet = vals[vals.length - 1];
     const lineCol = lastNet >= 0 ? '#2ecc71' : '#e84057';
+    const areaCol = lastNet >= 0 ? 'rgba(46,204,113,0.16)' : 'rgba(232,64,87,0.16)';
+    const rankShort = String(prof.rank_label || 'Sin rango');
+    window._lpChartData = { coords, rankShort, w };
+
     const dots = coords.map(c => {
       const p = c[2];
+      const idx = c[3];
       const dCol = p.win ? '#2ecc71' : '#e84057';
-      const dTxt = p.delta > 0 ? `+${p.delta} PL` : `${p.delta} PL`;
-      return `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="3.8" fill="${dCol}"><title>${p.champ} (${p.kda}): ${dTxt} (Balance: ${p.cum_lp >= 0 ? '+' : ''}${p.cum_lp} PL)</title></circle>`;
+      return `<circle class="lp-dot-hit" cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="4.2" fill="${dCol}" stroke="#18181d" stroke-width="1.2"
+        onmouseenter="showLpHover(${idx})" onmouseleave="hideLpHover()" />`;
     }).join('');
+
     lpChartEl.innerHTML = `
-      <div class="trend-header">
-        <span>📈 Progreso de PL (últimas ${lpPts.length} rankeds)</span>
-        <strong style="color:${lineCol};">Balance: ${lastNet >= 0 ? '+' : ''}${lastNet} PL</strong>
-      </div>
-      <svg class="trend-svg" viewBox="0 0 ${w} ${h}">
-        <line x1="${pad}" y1="${zeroY.toFixed(1)}" x2="${w - pad}" y2="${zeroY.toFixed(1)}" stroke="rgba(255,255,255,0.2)" stroke-dasharray="4 3" stroke-width="1" />
-        <polyline fill="none" stroke="${lineCol}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" points="${poly}" />
-        ${dots}
-      </svg>`;
+      <div class="lp-chart-wrap">
+        <div id="lp-hover-card" class="lp-hover-card hidden"></div>
+        <div class="trend-header">
+          <span>📈 Progreso de PL · <strong>${rankShort}</strong> (últimas ${lpPts.length} rankeds)</span>
+          <strong style="color:${lineCol};">Balance: ${lastNet >= 0 ? '+' : ''}${lastNet} PL</strong>
+        </div>
+        <svg class="trend-svg" style="height:98px;" viewBox="0 0 ${w} ${h}">
+          <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="rgba(255,255,255,0.06)" />
+          <line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${w - padR}" y2="${zeroY.toFixed(1)}" stroke="rgba(255,255,255,0.22)" stroke-dasharray="4 3" />
+          <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="rgba(255,255,255,0.08)" />
+          <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" fill="#9e9eb1" font-size="9">${maxV > 0 ? '+' : ''}${Math.round(maxV)}</text>
+          <text x="${padL - 6}" y="${zeroY.toFixed(1)}" text-anchor="end" fill="#e5c07b" font-size="9" font-weight="700">0 PL</text>
+          <text x="${padL - 6}" y="${h - padB}" text-anchor="end" fill="#9e9eb1" font-size="9">${Math.round(minV)}</text>
+          <text x="${padL}" y="${h - 3}" text-anchor="start" fill="#9e9eb1" font-size="9">Hace ${lpPts.length}p</text>
+          <text x="${w - padR}" y="${h - 3}" text-anchor="end" fill="#9e9eb1" font-size="9">Última partida</text>
+          <polygon points="${areaPts}" fill="${areaCol}" />
+          <polyline fill="none" stroke="${lineCol}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" points="${poly}" />
+          ${dots}
+        </svg>
+      </div>`;
   } else if (lpChartEl) {
     lpChartEl.classList.add('hidden');
   }
+}
+
+function showLpHover(idx) {
+  const box = document.getElementById('lp-hover-card');
+  const d = window._lpChartData;
+  if (!box || !d || !d.coords[idx]) return;
+  const [x, , p] = d.coords[idx];
+  const pctLeft = Math.max(18, Math.min(82, (x / d.w) * 100));
+  const resHtml = p.win ? '<span class="lp-plus">Victoria</span>' : '<span class="lp-minus">Derrota</span>';
+  const deltaTxt = p.delta > 0 ? `<span class="lp-plus">+${p.delta} PL</span>` : `<span class="lp-minus">${p.delta} PL</span>`;
+  const balTxt = p.cum_lp >= 0 ? `+${p.cum_lp} PL` : `${p.cum_lp} PL`;
+  box.style.left = `${pctLeft}%`;
+  box.innerHTML = `
+    <div style="font-weight:700;color:#fff;margin-bottom:3px;">${p.champ} · ${resHtml}</div>
+    <div class="htip-line">Elo actual: <strong style="color:#e5c07b;">${d.rankShort}</strong></div>
+    <div class="htip-line">K/D/A: <strong>${p.kda}</strong> · Cambio: ${deltaTxt}</div>
+    <div class="htip-line">Balance acumulado: <strong>${balTxt}</strong></div>
+  `;
+  box.classList.remove('hidden');
+}
+
+function hideLpHover() {
+  const box = document.getElementById('lp-hover-card');
+  if (box) box.classList.add('hidden');
 }
 
 function renderSkillGrid(maxStr, lvl13) {

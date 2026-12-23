@@ -845,3 +845,20 @@ tr:last-child td { border-bottom: none; }
   font-variant-numeric: tabular-nums;
   margin-left: 6px;
 }
+.lp-chart-wrap { position: relative; }
+.lp-hover-card {
+  position: absolute;
+  top: -8px;
+  transform: translate(-50%, -100%);
+  background: #18181d;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 9px;
+  padding: 9px 12px;
+  min-width: 195px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.7);
+  z-index: 70;
+  pointer-events: none;
+  font-size: 0.78rem;
+}
+.lp-dot-hit { cursor: pointer; transition: r 0.12s ease; }
+.lp-dot-hit:hover { r: 6; }
