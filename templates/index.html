@@ -302,7 +302,7 @@
     <!-- FASE 3: SIEMPRE VISIBLE — BLOQUE DE 3 & HISTORIAL -->
     <section id="section-block" class="card mt-16">
       <div class="card-header">
-        <h2>Fase 3 · Historial y Bloques de 3</h2>
+        <h2>Fase 3 · Historial de Partidas</h2>
         <div class="block-progress-wrap">
           <span id="adaptive-level-badge" class="pill pill-cyan">Nivel 1 · Oro</span>
           <span id="block-adherence-badge" class="pill pill-green hidden">Cumplimiento: --</span>
@@ -320,7 +320,7 @@
           <button class="btn-chip" id="qtab-aram" onclick="selectQueue('ARAM')">ARAM <span id="qcnt-aram">(0)</span></button>
         </div>
         <div style="display:flex;gap:6px;">
-          <button class="btn-chip active" id="hscope-block" onclick="setHistoryScope('block')">Bloque (3)</button>
+          <button class="btn-chip active" id="hscope-block" onclick="setHistoryScope('block')" title="Muestra solo tus últimas 3 partidas de esta cola (tu sesión actual)">Últimas 3</button>
           <button class="btn-chip" id="hscope-all" onclick="setHistoryScope('all')">Historial completo</button>
         </div>
       </div>
