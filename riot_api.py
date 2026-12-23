@@ -6,6 +6,8 @@ Integración 100% oficial con Riot Games Developer API:
 Solo se activa cuando RIOT_API_KEY está configurada en .env (o Configuración avanzada).
 """
 from concurrent.futures import ThreadPoolExecutor
+import threading
+import time
 from urllib.parse import quote
 import requests
 from champion_data import infer_role_from_champ, normalize_champ_name
@@ -261,3 +263,106 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
         "cold_champs": cold_champs,
         "champions": champions[:8],
     }
+
+
+_scout_lock = threading.Lock()
+_scout_cache: dict[str, dict[str, dict]] = {}
+_scout_in_flight: set[str] = set()
+
+
+def get_cached_scouting(match_sig: str) -> dict[str, dict]:
+    with _scout_lock:
+        return dict(_scout_cache.get(match_sig, {}))
+
+
+def scout_enemies_async(enemies: list[dict], region: str, api_key: str, match_sig: str):
+    """
+    Consulta en segundo plano (1 sola vez por partida) el rango real y winrate de los 5 enemigos
+    usando Account-V1 + League-V4 de Riot Games API. Cero lag y respetando rate limits.
+    """
+    key = (api_key or "").strip()
+    if not key or not match_sig or not enemies:
+        return
+    with _scout_lock:
+        if match_sig in _scout_cache or match_sig in _scout_in_flight:
+            return
+        _scout_in_flight.add(match_sig)
+
+    reg = (region or "LAS").strip().upper()
+    plat_host = PLATFORM_HOSTS.get(reg, "la2.api.riotgames.com")
+    reg_host = REGIONAL_HOSTS.get(reg, "americas.api.riotgames.com")
+    targets = [str(e.get("name", "")).strip() for e in enemies if "#" in str(e.get("name", ""))]
+
+    def _worker():
+        result_map: dict[str, dict] = {}
+        try:
+            for riot_id in targets[:5]:
+                gname, tag = [p.strip() for p in riot_id.split("#", 1)]
+                if not gname or not tag:
+                    continue
+                acc_url = (
+                    f"https://{reg_host}/riot/account/v1/accounts/by-riot-id/"
+                    f"{quote(gname, safe='')}/{quote(tag, safe='')}"
+                )
+                st, acc = _riot_get(acc_url, key, timeout=6.0)
+                if st in (401, 403):
+                    break  # Clave expirada -> detener sin spamear
+                if st != 200 or not isinstance(acc, dict) or not acc.get("puuid"):
+                    continue
+                puuid = acc["puuid"]
+                time.sleep(0.12)
+
+                st_lg, entries = _riot_get(
+                    f"https://{plat_host}/lol/league/v4/entries/by-puuid/{puuid}", key, timeout=6.0
+                )
+                if st_lg != 200 or not isinstance(entries, list):
+                    continue
+
+                solo = next((e for e in entries if e.get("queueType") == "RANKED_SOLO_5x5"), None)
+                if not solo and entries:
+                    solo = entries[0]
+                if solo:
+                    tier_raw = str(solo.get("tier", "")).upper()
+                    tier_es = TIER_ES.get(tier_raw, tier_raw.title())
+                    div = str(solo.get("rank", "")).strip()
+                    w = int(solo.get("wins", 0) or 0)
+                    l = int(solo.get("losses", 0) or 0)
+                    tot = w + l
+                    wr = round((w / tot) * 100.0) if tot > 0 else 0
+                    tag_lbl = None
+                    tag_type = None
+                    if tot >= 15 and wr >= 56:
+                        tag_lbl = "🔥 Peligro"
+                        tag_type = "bad"
+                    elif tot >= 15 and wr <= 46:
+                        tag_lbl = "🎯 Explotar"
+                        tag_type = "good"
+                    result_map[riot_id] = {
+                        "rank": f"{tier_es} {div}".strip(),
+                        "tier": tier_raw.lower(),
+                        "wr": wr,
+                        "games": tot,
+                        "tag": tag_lbl,
+                        "tag_type": tag_type,
+                    }
+                else:
+                    result_map[riot_id] = {
+                        "rank": "Sin rango",
+                        "tier": "unranked",
+                        "wr": None,
+                        "games": 0,
+                        "tag": None,
+                        "tag_type": None,
+                    }
+                time.sleep(0.12)
+        except Exception:
+            pass
+        finally:
+            with _scout_lock:
+                _scout_cache[match_sig] = result_map
+                if len(_scout_cache) > 10:
+                    for old_k in list(_scout_cache.keys())[:-10]:
+                        _scout_cache.pop(old_k, None)
+                _scout_in_flight.discard(match_sig)
+
+    threading.Thread(target=_worker, daemon=True).start()

@@ -57,7 +57,7 @@ from lcu_client import (
 )
 from visual_icons import resolve_rune_page_ids
 from live_client import poll_live_game
-from riot_api import fetch_riot_api_profile_analysis
+from riot_api import fetch_riot_api_profile_analysis, get_cached_scouting, scout_enemies_async
 from voice import VoiceCoach
 
 app = Flask(__name__)
@@ -216,11 +216,11 @@ def _build_demo_state(mode: str, demo_role: str = "bottom") -> dict:
 
     if mode == "in_game":
         enemies = [
-            {"name": "RivalTop", "champion": "Aatrox", "position": "TOP", "kills": 5, "deaths": 1, "assists": 2, "cs": 132, "ward_score": 12.0, "level": 11, "items": ["Sundered Sky", "Plated Steelcaps"], "is_me": False},
-            {"name": "RivalJg", "champion": "Amumu", "position": "JUNGLE", "kills": 2, "deaths": 2, "assists": 7, "cs": 95, "ward_score": 18.0, "level": 10, "items": ["Sunfire Aegis", "Thornmail"], "is_me": False},
-            {"name": "RivalMid", "champion": "Hwei", "position": "MIDDLE", "kills": 6, "deaths": 1, "assists": 4, "cs": 148, "ward_score": 14.0, "level": 11, "items": ["Luden's Companion", "Sorcerer's Shoes"], "is_me": False},
-            {"name": "RivalBot", "champion": "Kai'Sa", "position": "BOTTOM", "kills": 3, "deaths": 3, "assists": 3, "cs": 128, "ward_score": 11.0, "level": 10, "items": ["Kraken Slayer", "Berserker's Greaves"], "is_me": False},
-            {"name": "RivalSup", "champion": "Leona", "position": "UTILITY", "kills": 0, "deaths": 4, "assists": 8, "cs": 22, "ward_score": 34.0, "level": 8, "items": ["Locket of the Iron Solari"], "is_me": False},
+            {"name": "RivalTop#LAS", "champion": "Aatrox", "position": "TOP", "kills": 5, "deaths": 1, "assists": 2, "cs": 132, "ward_score": 12.0, "level": 11, "items": ["Sundered Sky", "Plated Steelcaps"], "is_me": False, "scout": {"rank": "Platino IV", "tier": "platinum", "wr": 59, "games": 84, "tag": "🔥 Peligro", "tag_type": "bad"}},
+            {"name": "RivalJg#LAS", "champion": "Amumu", "position": "JUNGLE", "kills": 2, "deaths": 2, "assists": 7, "cs": 95, "ward_score": 18.0, "level": 10, "items": ["Sunfire Aegis", "Thornmail"], "is_me": False, "scout": {"rank": "Oro II", "tier": "gold", "wr": 51, "games": 62, "tag": None, "tag_type": None}},
+            {"name": "RivalMid#LAS", "champion": "Hwei", "position": "MIDDLE", "kills": 6, "deaths": 1, "assists": 4, "cs": 148, "ward_score": 14.0, "level": 11, "items": ["Luden's Companion", "Sorcerer's Shoes"], "is_me": False, "scout": {"rank": "Esmeralda IV", "tier": "emerald", "wr": 61, "games": 53, "tag": "🔥 Peligro", "tag_type": "bad"}},
+            {"name": "RivalBot#LAS", "champion": "Kai'Sa", "position": "BOTTOM", "kills": 3, "deaths": 3, "assists": 3, "cs": 128, "ward_score": 11.0, "level": 10, "items": ["Kraken Slayer", "Berserker's Greaves"], "is_me": False, "scout": {"rank": "Oro IV", "tier": "gold", "wr": 44, "games": 91, "tag": "🎯 Explotar", "tag_type": "good"}},
+            {"name": "RivalSup#LAS", "champion": "Leona", "position": "UTILITY", "kills": 0, "deaths": 4, "assists": 8, "cs": 22, "ward_score": 34.0, "level": 8, "items": ["Locket of the Iron Solari"], "is_me": False, "scout": {"rank": "Plata I", "tier": "silver", "wr": 45, "games": 47, "tag": "🎯 Explotar", "tag_type": "good"}},
         ]
         allies = [
             {"name": "AliadoTop", "champion": "Ornn", "position": "TOP", "kills": 2, "deaths": 2, "assists": 4, "cs": 120, "ward_score": 14.0, "level": 11, "items": ["Sunfire Aegis"], "is_me": False},
@@ -352,6 +352,16 @@ def _background_poller():
                 direct_opponent=_last_cs_direct_opponent,
             )
             live_checklist = _build_live_checklist(live_data, _game_pink_bought)
+
+            # Scouting en vivo de los 5 enemigos usando Riot API oficial (1 sola vez por partida, asíncrono)
+            if config.RIOT_API_KEY and live_data.get("enemies"):
+                match_sig = f"{me['champion']}:" + ",".join(sorted(str(e.get("name", "")) for e in live_data["enemies"]))
+                scout_enemies_async(live_data["enemies"], config.ACCOUNT_REGION, config.RIOT_API_KEY, match_sig)
+                scout_map = get_cached_scouting(match_sig)
+                for e in live_data["enemies"]:
+                    sc = scout_map.get(str(e.get("name", "")).strip())
+                    if sc:
+                        e["scout"] = sc
 
             # Aviso de voz al iniciar partida + congelar Core (Botas + 1º + 2º Núcleo) una sola vez
             waiting_gemini = bool(build.get("gemini_pending")) and (time.time() - _game_start_ts < 4.0)

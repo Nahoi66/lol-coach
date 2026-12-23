@@ -650,10 +650,21 @@ function renderLiveGame(data) {
     const dmg = e.damage_type || 'AD';
     const dmgClass = dmg === 'AP' ? 'dmg-ap' : 'dmg-ad';
     const cIcon = e.champion_icon ? `<img class="champ-icon-xs" src="${e.champion_icon}" alt="${e.champion}" />` : '';
+    let scoutHtml = '';
+    if (e.scout && e.scout.rank) {
+      const wrPart = e.scout.wr !== null && e.scout.wr !== undefined ? `<span class="muted">${e.scout.wr}% WR (${e.scout.games}p)</span>` : '';
+      const tagPart = e.scout.tag ? `<span class="${e.scout.tag_type === 'bad' ? 'scout-tag-bad' : 'scout-tag-good'}">${e.scout.tag}</span>` : '';
+      scoutHtml = `<div class="scout-row"><span class="scout-rank ${e.scout.tier || ''}">${e.scout.rank}</span>${wrPart}${tagPart}</div>`;
+    }
     return `<tr>
       <td>
-        ${cIcon}<strong class="${isFed ? 'text-bad' : ''}">${isTopFed ? '🔥 ' : ''}${e.champion}</strong>
-        <span class="dmg-tag ${dmgClass}">${dmg}</span>
+        <div style="display:flex;align-items:center;">
+          ${cIcon}
+          <div>
+            <div><strong class="${isFed ? 'text-bad' : ''}">${isTopFed ? '🔥 ' : ''}${e.champion}</strong> <span class="dmg-tag ${dmgClass}">${dmg}</span></div>
+            ${scoutHtml}
+          </div>
+        </div>
       </td>
       <td>${e.kills}/${e.deaths}/${e.assists}</td>
       <td>${e.cs}</td>

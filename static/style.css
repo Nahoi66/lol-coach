@@ -724,3 +724,27 @@ tr:last-child td { border-bottom: none; }
   margin-bottom: 6px;
 }
 .trend-svg { width: 100%; height: 68px; display: block; overflow: visible; }
+
+/* Scouting en vivo de rivales (Radar Enemigo) */
+.scout-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+  font-size: 0.72rem;
+}
+.scout-rank {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+.scout-rank.gold { color: #e5c07b; background: rgba(217, 168, 78, 0.16); }
+.scout-rank.platinum { color: #7dd3fc; background: rgba(56, 189, 248, 0.16); }
+.scout-rank.emerald { color: #6ee7b7; background: rgba(46, 204, 113, 0.16); }
+.scout-rank.diamond { color: #93c5fd; background: rgba(96, 165, 250, 0.2); }
+.scout-rank.master, .scout-rank.grandmaster, .scout-rank.challenger { color: #d8b4fe; background: rgba(168, 85, 247, 0.2); }
+.scout-tag-bad { color: #f87171; font-weight: 700; }
+.scout-tag-good { color: #6ee7b7; font-weight: 700; }
