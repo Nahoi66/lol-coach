@@ -2,12 +2,16 @@ import base64
 import os
 import re
 import subprocess
+import time
 import urllib3
 import requests
 from config import COMMON_LOCKFILE_PATHS
 from champion_data import get_champion_name, infer_role_from_champ
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+_last_ps_fallback_ts = 0.0
+_PS_FALLBACK_COOLDOWN_SEC = 15.0
 
 
 def _find_lockfile_credentials() -> tuple[str, str] | None:
@@ -23,14 +27,35 @@ def _find_lockfile_credentials() -> tuple[str, str] | None:
                 continue
 
     # Respaldo: detectar ruta del cliente por proceso LeagueClientUx.exe si está en otro disco
+    # Con CREATE_NO_WINDOW + cooldown de 15s para que JAMÁS parpadee una ventana CMD al jugar otros juegos
+    global _last_ps_fallback_ts
+    now = time.time()
+    if now - _last_ps_fallback_ts < _PS_FALLBACK_COOLDOWN_SEC:
+        return None
+    _last_ps_fallback_ts = now
     try:
         cmd = [
             "powershell",
             "-NoProfile",
+            "-WindowStyle",
+            "Hidden",
             "-Command",
             "(Get-CimInstance Win32_Process -Filter \"name='LeagueClientUx.exe'\").CommandLine",
         ]
-        out = subprocess.check_output(cmd, text=True, timeout=3, stderr=subprocess.DEVNULL)
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        startupinfo = None
+        if hasattr(subprocess, "STARTUPINFO"):
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            startupinfo.wShowWindow = 0
+        out = subprocess.check_output(
+            cmd,
+            text=True,
+            timeout=3,
+            stderr=subprocess.DEVNULL,
+            creationflags=creationflags,
+            startupinfo=startupinfo,
+        )
         port_m = re.search(r"--app-port=(\d+)", out)
         tok_m = re.search(r"--remoting-auth-token=([\w-]+)", out)
         if port_m and tok_m:
