@@ -1343,4 +1343,9 @@ body.compact-mode .counters-split {
     max-width: 92%;
     white-space: normal;
   }
+  .scout-row .htip-card {
+    left: 0 !important;
+    transform: none !important;
+    max-width: 240px;
+  }
 }

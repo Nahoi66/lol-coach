@@ -739,12 +739,15 @@ function renderLiveGame(data) {
 
   const mostFedChamp = build.threats ? build.threats.most_fed_champ : null;
 
-  // Tabla compacta de enemigos ordenada por amenaza (threat_score)
+  // Tabla compacta de enemigos ordenada por amenaza (threat_score) con caché anti-parpadeo
   const wrap = document.getElementById('live-enemies-table');
   const sortedEnemies = [...(live.enemies || [])].sort(
     (a, b) => (b.threat_score || 0) - (a.threat_score || 0)
   );
-  const rows = sortedEnemies.map(e => {
+  const enemySig = JSON.stringify({ mostFedChamp, enemies: sortedEnemies });
+  if (enemySig !== window._lastEnemyTableSig) {
+    window._lastEnemyTableSig = enemySig;
+    const rows = sortedEnemies.map(e => {
     const iconItems = Array.isArray(e.item_icons) ? e.item_icons : [];
     const itemsSrc = (e.items_es_mx && e.items_es_mx.length) ? e.items_es_mx : (e.items || []);
     let itemsCellHtml = '<span class="muted">Sin ítems</span>';
@@ -793,7 +796,8 @@ function renderLiveGame(data) {
       <td>${itemsCellHtml}</td>
     </tr>`;
   }).join('');
-  wrap.innerHTML = `<table><thead><tr><th>Rival</th><th>K/D/A</th><th>CS</th><th>Ítems</th></tr></thead><tbody>${rows}</tbody></table>`;
+    wrap.innerHTML = `<table><thead><tr><th>Rival</th><th>K/D/A</th><th>CS</th><th>Ítems</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
 
   const alerts = (data.voice && data.voice.recent_alerts) || [];
   if (alerts.length > 0) {
