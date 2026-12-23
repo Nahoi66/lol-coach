@@ -647,8 +647,10 @@ def api_analyze_profile():
             config.ACCOUNT_NAME = detected_id
             update_env_values({"ACCOUNT_NAME": detected_id})
 
-    # Capa 2: Respaldo automático en OP.GG si LoL está cerrado o si el cliente borró el historial (< 5 partidas)
-    if (not analysis.get("ok")) or int(analysis.get("games_analyzed", 0) or 0) < 5:
+    # Capa 2: Respaldo/enriquecimiento automático en OP.GG si LoL está cerrado o si LCU devolvió pocas partidas (< 15)
+    lcu_ok = bool(analysis.get("ok"))
+    lcu_games = int(analysis.get("games_analyzed", 0) or 0) if lcu_ok else 0
+    if (not lcu_ok) or lcu_games < 15:
         target_id = (
             str(analysis.get("riot_id", "")).strip()
             if analysis.get("riot_id") and "#" in str(analysis.get("riot_id"))
@@ -656,8 +658,15 @@ def api_analyze_profile():
         )
         opgg_analysis = fetch_opgg_profile_analysis(target_id, config.ACCOUNT_REGION)
         if opgg_analysis.get("ok"):
-            analysis = opgg_analysis
-        elif not analysis.get("ok"):
+            opgg_games = int(opgg_analysis.get("games_analyzed", 0) or 0)
+            if (not lcu_ok) or (opgg_games > lcu_games):
+                # Conservar el rango/LP en tiempo real de LCU si estaba conectado
+                if lcu_ok and analysis.get("rank_label") and "Sin clasificar" not in str(analysis.get("rank_label")):
+                    opgg_analysis["rank_label"] = analysis["rank_label"]
+                    if analysis.get("ranked_record"):
+                        opgg_analysis["ranked_record"] = analysis["ranked_record"]
+                analysis = opgg_analysis
+        elif not lcu_ok:
             return jsonify(opgg_analysis), 400
 
     diagnosis = generate_profile_diagnosis(analysis)

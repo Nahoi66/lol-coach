@@ -327,7 +327,7 @@ def fetch_lcu_profile_analysis() -> dict:
         else "Sin clasificar"
     )
 
-    mh = _lcu_get(port, headers, "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=20", timeout=6.0) or {}
+    mh = _lcu_get(port, headers, "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=40", timeout=6.0) or {}
     raw_games = []
     if isinstance(mh, dict):
         games_obj = mh.get("games", {})
@@ -338,7 +338,7 @@ def fetch_lcu_profile_analysis() -> dict:
 
     # Respaldo LCU por puuid directo si current-summoner/matches devolvió vacío
     if not raw_games and puuid:
-        mh2 = _lcu_get(port, headers, f"/lol-match-history/v1/products/lol/{puuid}/matches?begIndex=0&endIndex=20", timeout=6.0) or {}
+        mh2 = _lcu_get(port, headers, f"/lol-match-history/v1/products/lol/{puuid}/matches?begIndex=0&endIndex=40", timeout=6.0) or {}
         if isinstance(mh2, dict):
             g2 = mh2.get("games", {})
             if isinstance(g2, dict):
