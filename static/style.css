@@ -563,8 +563,8 @@ tr:last-child td { border-bottom: none; }
   font-size: 0.84rem;
 }
 .rank-crest-img-wrap {
-  width: 124px;
-  height: 124px;
+  width: 168px;
+  height: 152px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -572,11 +572,11 @@ tr:last-child td { border-bottom: none; }
   overflow: hidden;
 }
 .rank-crest-img {
-  width: 124px;
-  height: 124px;
+  width: 168px;
+  height: 168px;
   object-fit: contain;
-  transform: scale(3.35);
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.6));
+  transform: scale(3.65);
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.65));
 }
 .champ-bars-list { display: flex; flex-direction: column; gap: 10px; }
 .champ-bar-row {
