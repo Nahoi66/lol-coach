@@ -380,15 +380,16 @@
   <div id="modal-feedback" class="modal-backdrop hidden" onclick="closeModalBackdrop(event, 'modal-feedback')">
     <div class="modal-card">
       <div class="card-header">
-        <h2>💬 Enviar comentario o bug</h2>
+        <h2>💬 Enviar feedback</h2>
         <button class="btn-chip" onclick="closeModal('modal-feedback')">✕</button>
       </div>
       <div class="form-group mt-12">
-        <label class="label">Tipo</label>
+        <label class="label">Categoría</label>
         <select id="fb-category" class="input-field">
-          <option value="bug">🐛 Bug / algo recomendó mal</option>
-          <option value="idea">💡 Idea / mejora</option>
-          <option value="ok">✅ Todo funcionó bien</option>
+          <option value="bug">🐛 Error técnico / Fallo de la app</option>
+          <option value="recomendacion">⚔️ Mala recomendación (Build / Runas / Draft)</option>
+          <option value="idea">💡 Idea o mejora</option>
+          <option value="general">⭐ Comentario general</option>
         </select>
       </div>
       <div class="form-group mt-12">

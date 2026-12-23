@@ -21,9 +21,11 @@ def save_and_send_feedback(
     ts_human = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     cat = (category or "bug").strip().lower()
     cat_labels = {
-        "bug": ("🐛 Bug", 0xEF4444),
-        "idea": ("💡 Idea / Mejora", 0x38BDF8),
-        "ok": ("✅ Todo bien", 0x22C55E),
+        "bug": ("🐛 Error técnico", 0xE84057),
+        "recomendacion": ("⚔️ Mala recomendación", 0xF59E0B),
+        "idea": ("💡 Idea o mejora", 0x5383E8),
+        "general": ("⭐ Comentario general", 0x2ECC71),
+        "ok": ("⭐ Comentario general", 0x2ECC71),
     }
     label, color = cat_labels.get(cat, ("💬 Comentario", 0xEAB308))
 
