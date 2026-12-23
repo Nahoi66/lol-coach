@@ -1399,6 +1399,25 @@ body.compact-mode .counters-split {
   color: #e5c07b;
   font-weight: 700;
 }
+.sub-prio-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+  width: 100%;
+}
+.sub-prio-row.is-next {
+  border-top-color: rgba(83, 131, 232, 0.45);
+}
+.sub-prio-lbl {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+  color: #8ab4f8;
+}
 .sub-recipe-list {
   display: flex;
   flex-wrap: wrap;

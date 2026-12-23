@@ -639,16 +639,23 @@ function renderItemSlot(elId, itemObj, fallbackText) {
   let recipeHtml = '';
   const rec = itemObj.recipe;
   if (rec && Array.isArray(rec.components) && rec.components.length > 0 && st !== 'bought') {
-    const steps = rec.components.map((c, idx) => {
-      const ico = c.icon ? `<img class="sub-comp-ico" src="${c.icon}" alt="${c.name}" />` : '';
-      const ownCls = c.owned ? 'owned' : '';
-      const mark = c.owned ? '<span class="sub-comp-ok">✓</span>' : `<span class="sub-comp-gold">${c.gold}g</span>`;
-      const arrow = idx < rec.components.length - 1 ? '<span class="sub-comp-arr">→</span>' : '';
-      return `<span class="sub-comp-chip ${ownCls}" title="${c.name} (${c.gold}g)${c.owned ? ' · Ya en tu inventario' : ''}">${ico}<span class="sub-comp-name">${c.name}</span>${mark}</span>${arrow}`;
-    }).join('');
-    const comb = rec.combine_gold > 0 ? `<span class="sub-comp-comb">+ ${rec.combine_gold}g</span>` : '';
-    const tot = rec.total_gold > 0 ? `<span class="sub-comp-tot">(${rec.total_gold}g)</span>` : '';
-    recipeHtml = `<div class="sub-recipe-bar ${st === 'next' ? 'is-next' : ''}"><span class="sub-recipe-lbl">Sub-orden ${tot}:</span><div class="sub-recipe-list">${steps}${comb}</div></div>`;
+    const ownedCount = rec.components.filter(c => c.owned).length;
+    const totalComps = rec.components.length;
+    const nextComp = rec.components.find(c => !c.owned);
+    if (nextComp) {
+      const ico = nextComp.icon ? `<img class="sub-comp-ico" src="${nextComp.icon}" alt="${nextComp.name}" />` : '';
+      const prog = ownedCount > 0 ? `<span class="sub-comp-ok">✓ ${ownedCount}/${totalComps}</span>` : '';
+      recipeHtml = `<div class="sub-prio-row ${st === 'next' ? 'is-next' : ''}" title="Siguiente componente prioritario para armar ${itemObj.name}">
+        <span class="sub-prio-lbl">${ownedCount > 0 ? 'Siguiente:' : '1º comprar:'}</span>
+        <span class="sub-comp-chip">${ico}<span class="sub-comp-name">${nextComp.name}</span><span class="sub-comp-gold">${nextComp.gold}g</span></span>
+        ${prog}
+      </div>`;
+    } else if (rec.combine_gold > 0) {
+      recipeHtml = `<div class="sub-prio-row is-next">
+        <span class="sub-prio-lbl">Completar:</span>
+        <span class="sub-comp-chip owned"><span class="sub-comp-ok">✓ Componentes listos</span><span class="sub-comp-gold">+ ${rec.combine_gold}g</span></span>
+      </div>`;
+    }
   }
   el.innerHTML = `<div class="build-item-main">${iconHtml}<span class="build-item-title">${itemObj.name}${tagHtml}</span><span class="item-status ${stClass}">${stLabel}</span></div>${recipeHtml}`;
 }
