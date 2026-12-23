@@ -784,8 +784,8 @@ tr:last-child td { border-bottom: none; }
   padding: 12px 14px;
 }
 .gpi-svg { width: 210px; height: 190px; display: block; margin: 0 auto; overflow: visible; }
-.gpi-bars { display: flex; flex-direction: column; gap: 6px; }
-.gpi-bar-line { display: grid; grid-template-columns: 74px 1fr 34px; align-items: center; gap: 8px; font-size: 0.78rem; }
+.gpi-bars { display: flex; flex-direction: column; gap: 7px; }
+.gpi-bar-line { display: grid; grid-template-columns: 102px 1fr 48px; align-items: center; gap: 10px; font-size: 0.8rem; cursor: default; }
 .kpi-strip {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));

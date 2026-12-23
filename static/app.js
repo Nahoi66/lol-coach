@@ -1023,12 +1023,26 @@ function renderIdleDashboard(prof) {
 
   const gpiRow = document.getElementById('dash-gpi-row');
   if (gpiRow && Array.isArray(prof.gpi) && prof.gpi.length === 6) {
+    const kpi = prof.kpis || {};
+    const gpiTips = {
+      Combate: { full: 'Combate', tip: `KDA promedio: <strong>${kpi.kda || '--'}</strong> (${prof.avg_kills}/${prof.avg_deaths}/${prof.avg_assists}).` },
+      Farmeo: { full: 'Farmeo', tip: `Promedio actual: <strong>${prof.avg_cs_min} CS/min</strong>. Más farm = ítems más rápido.` },
+      'Superv.': { full: 'Supervivencia', tip: `Promedias <strong>${prof.avg_deaths} muertes/p</strong>. Bajar a ≤4.5 sube esta barra a verde.` },
+      Visión: { full: 'Visión', tip: `Puntuación de visión: <strong>${prof.avg_vision_score || 0}</strong> · <strong>${prof.avg_pinks} Pinks/p</strong>.` },
+      Impacto: { full: 'Impacto', tip: `Aportas <strong>${kpi.dmg_share || 0}% del daño</strong> y <strong>${kpi.gold_share || 0}% del oro</strong> del equipo.` },
+      Winrate: { full: 'Winrate', tip: `Ganaste el <strong>${prof.recent_wr}%</strong> de tus últimas ${prof.games_analyzed || 0} partidas.` },
+    };
     const barsHtml = prof.gpi.map(p => {
       const col = p.val >= 75 ? '#2ecc71' : (p.val >= 50 ? '#d9a84e' : '#e84057');
-      return `<div class="gpi-bar-line">
-        <span class="muted">${p.label}</span>
+      const meta = gpiTips[p.label] || { full: p.label, tip: `Puntaje: <strong>${p.val}/100</strong>.` };
+      return `<div class="gpi-bar-line htip-wrap htip-block">
+        <span class="muted">${meta.full}</span>
         <div class="dbar-track"><div class="dbar-fill" style="width:${p.val}%;background:${col};"></div></div>
-        <strong style="text-align:right;color:${col};">${p.val}</strong>
+        <strong style="text-align:right;color:${col};font-variant-numeric:tabular-nums;">${p.val}<span class="muted" style="font-size:0.68rem;">/100</span></strong>
+        <div class="htip-card">
+          <div class="htip-title">${meta.full} · ${p.val}/100</div>
+          <div class="htip-line">${meta.tip}</div>
+        </div>
       </div>`;
     }).join('');
     gpiRow.innerHTML = `${renderRadarHexSvg(prof.gpi)}<div class="gpi-bars">${barsHtml}</div>`;
