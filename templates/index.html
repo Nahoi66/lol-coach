@@ -3,15 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LoL Coach · {{ account_name }}</title>
+  <title>EloForge · {{ account_name }}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="logo-dot"></div>
+      <img src="{{ url_for('static', filename='logo.svg') }}" alt="EloForge" class="brand-logo" />
       <div>
-        <h1>LoL Coach <span id="brand-region" class="tag-region">{{ account_region }}</span></h1>
+        <h1>EloForge <span id="brand-region" class="tag-region">{{ account_region }}</span></h1>
         <p class="sub"><span id="brand-account">{{ account_name }}</span></p>
       </div>
     </div>
@@ -20,11 +21,26 @@
       <span id="phase-pill" class="pill pill-idle">Esperando cliente...</span>
       <span id="mode-pill" class="pill pill-warn hidden">Modo Prueba/ARAM</span>
       <span id="patch-pill" class="pill pill-subtle">Parche -- · LAS</span>
-      <button id="btn-mute" class="btn btn-secondary" onclick="toggleMute()" title="Activar o silenciar voz del coach">🔊 Voz: ON</button>
-      <button class="btn btn-primary" onclick="openProfileAnalysisModal()">🔍 Analizar perfil</button>
-      <button class="btn btn-secondary" onclick="openFeedbackModal()">💬 Feedback</button>
-      <button class="btn btn-ghost" onclick="openSettingsModal()">⚙️ Configuración</button>
-      <button class="btn btn-ghost" onclick="shutdownCoach()">⏻ Apagar</button>
+      <button id="btn-mute" class="btn btn-secondary" onclick="toggleMute()" title="Activar o silenciar voz">
+        <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="#6ee7b7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        <span>Voz: ON</span>
+      </button>
+      <button class="btn btn-primary" onclick="openProfileAnalysisModal()">
+        <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+        <span>Analizar perfil</span>
+      </button>
+      <button class="btn btn-secondary" onclick="openFeedbackModal()">
+        <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="#8ab4f8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Feedback</span>
+      </button>
+      <button class="btn btn-secondary" onclick="openSettingsModal()">
+        <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="#e5c07b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Configuración</span>
+      </button>
+      <button class="btn btn-ghost" onclick="shutdownCoach()" title="Apagar EloForge">
+        <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+        <span>Apagar</span>
+      </button>
     </div>
   </header>
 
@@ -41,8 +57,10 @@
     <!-- FASE 0: IDLE — DASHBOARD VISUAL -->
     <section id="section-idle">
       <div class="idle-status-bar">
-        <span>🟢 <strong>Coach listo</strong> · Esperando Selección de Campeones o Partida en Vivo</span>
-        <button class="btn-chip" onclick="openProfileAnalysisModal()">🔄 Actualizar perfil</button>
+        <span style="display:inline-flex;align-items:center;gap:8px;">
+          <span class="status-pulse"></span>
+          <strong>EloForge listo</strong> · Esperando Selección de Campeones o Partida en Vivo
+        </span>
       </div>
 
       <div id="anti-tilt-banner" class="ban-banner hidden mt-12" style="text-align:left;">

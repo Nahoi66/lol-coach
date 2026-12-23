@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="efGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE082"/>
+      <stop offset="48%" stop-color="#D9A84E"/>
+      <stop offset="100%" stop-color="#8C621B"/>
+    </linearGradient>
+    <linearGradient id="efBlue" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#7DD3FC"/>
+      <stop offset="50%" stop-color="#5383E8"/>
+      <stop offset="100%" stop-color="#254EDB"/>
+    </linearGradient>
+    <linearGradient id="efBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#282834"/>
+      <stop offset="100%" stop-color="#14141A"/>
+    </linearGradient>
+    <filter id="efGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <!-- Escudo hexagonal forjado -->
+  <polygon points="64,6 114,28 114,82 64,122 14,82 14,28" fill="url(#efBg)" stroke="url(#efGold)" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="64,14 106,33 106,78 64,113 22,78 22,33" fill="none" stroke="rgba(217,168,78,0.28)" stroke-width="1.5"/>
+  <!-- Yunque / Base forjada dorada -->
+  <path d="M36,82 L92,82 L84,94 L44,94 Z" fill="url(#efGold)" opacity="0.9"/>
+  <!-- Chevrones ascendentes de Elo en azul eléctrico -->
+  <path d="M64,24 L94,54 L82,54 L64,36 L46,54 L34,54 Z" fill="url(#efBlue)" filter="url(#efGlow)"/>
+  <path d="M64,44 L90,70 L78,70 L64,56 L50,70 L38,70 Z" fill="url(#efBlue)"/>
+  <!-- Gema central Hextech -->
+  <polygon points="64,62 72,70 64,78 56,70" fill="#FFE082"/>
+</svg>

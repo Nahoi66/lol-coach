@@ -38,12 +38,28 @@ body {
   z-index: 10;
 }
 
-.brand { display: flex; align-items: center; gap: 10px; }
-.logo-dot {
-  width: 10px; height: 10px; border-radius: 50%;
-  background: var(--cyan);
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-logo {
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 8px rgba(83, 131, 232, 0.35));
+  flex-shrink: 0;
 }
-.brand h1 { font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px; letter-spacing: -0.01em; }
+.brand h1 { font-size: 1.28rem; font-weight: 800; display: flex; align-items: center; gap: 8px; letter-spacing: -0.02em; }
+.svg-ico {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+.status-pulse {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 8px rgba(46, 204, 113, 0.7);
+  display: inline-block;
+}
 .tag-region {
   font-size: 0.7rem; padding: 2px 7px; border-radius: 6px;
   background: rgba(83, 131, 232, 0.16); color: #8ab4f8; border: 1px solid rgba(83, 131, 232, 0.28);
@@ -63,9 +79,10 @@ body {
 .updated-time { margin-left: auto; font-size: 0.76rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .btn, .btn-chip {
-  border: 1px solid var(--border); border-radius: 7px; cursor: pointer;
-  font-size: 0.8rem; font-weight: 600; text-decoration: none;
-  padding: 6px 11px; transition: background 0.15s ease, border-color 0.15s ease; color: var(--text); background: var(--surface-2);
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
+  font-size: 0.86rem; font-weight: 600; text-decoration: none;
+  padding: 8px 13px; transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease; color: var(--text); background: var(--surface-2);
 }
 .btn:hover, .btn-chip:hover { background: #3b3b48; border-color: rgba(255, 255, 255, 0.14); }
 .btn-primary { background: var(--cyan); border-color: transparent; color: #ffffff; }
@@ -186,12 +203,12 @@ body {
 .live-chk-pill.bad { border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
 .live-chk-summary { margin-left: auto; font-size: 0.8rem; font-weight: 700; color: #fde047; }
 .item-icon {
-  width: 46px; height: 46px; border-radius: 8px;
-  border: 1.5px solid rgba(217, 168, 78, 0.5); background: #1c1c1f; flex-shrink: 0;
+  width: 50px; height: 50px; border-radius: 8px;
+  border: 1.5px solid rgba(217, 168, 78, 0.55); background: #1c1c1f; flex-shrink: 0;
 }
 .enemy-items-icons { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .enemy-item-icon {
-  width: 34px; height: 34px; border-radius: 6px;
+  width: 36px; height: 36px; border-radius: 6px;
   border: 1px solid var(--border); background: #1c1c1f;
 }
 .skill-order-bar {
@@ -288,22 +305,22 @@ tr:last-child td { border-bottom: none; }
 .input-field:focus { outline: none; border-color: var(--cyan); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
-/* Íconos visuales oficiales Data Dragon (Fase 1 & Fase 2 — tamaño grande y nítido) */
+/* Íconos visuales oficiales Data Dragon (Fase 1 & Fase 2 — vistosos) */
 .champ-icon-sm {
-  width: 48px;
-  height: 48px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   object-fit: cover;
-  border: 2px solid rgba(217, 168, 78, 0.65);
+  border: 2px solid rgba(217, 168, 78, 0.7);
   vertical-align: middle;
   flex-shrink: 0;
 }
 .champ-icon-xs {
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   object-fit: cover;
-  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
   vertical-align: middle;
   margin-right: 10px;
   flex-shrink: 0;
@@ -315,11 +332,11 @@ tr:last-child td { border-bottom: none; }
   flex-wrap: wrap;
 }
 .spell-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 8px;
-  border: 1.5px solid rgba(217, 168, 78, 0.6);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  width: 52px;
+  height: 52px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(217, 168, 78, 0.65);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
 }
 .rune-row {
   display: flex;
@@ -328,31 +345,31 @@ tr:last-child td { border-bottom: none; }
   margin-bottom: 8px;
 }
 .rune-tree-icon {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   object-fit: contain;
 }
 .rune-keystone-icon {
-  width: 56px;
-  height: 56px;
+  width: 62px;
+  height: 62px;
   object-fit: contain;
-  filter: drop-shadow(0 0 8px rgba(217, 168, 78, 0.4));
+  filter: drop-shadow(0 0 10px rgba(217, 168, 78, 0.45));
 }
 .rune-minor-icon {
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   object-fit: contain;
   background: rgba(28, 28, 31, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   padding: 2px;
 }
 .shard-icon {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   background: rgba(28, 28, 31, 0.95);
-  border: 1px solid rgba(83, 131, 232, 0.42);
+  border: 1px solid rgba(83, 131, 232, 0.45);
   padding: 2px;
 }
 .role-tag {
