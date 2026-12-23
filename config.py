@@ -56,7 +56,7 @@ GITHUB_BRANCH = os.getenv("GITHUB_BRANCH", "main").strip() or "main"
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()        # solo si el repo es privado
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
 
-FLASK_HOST = "127.0.0.1"
+FLASK_HOST = os.getenv("FLASK_HOST", "0.0.0.0").strip() or "0.0.0.0"
 FLASK_PORT = 5000
 
 
