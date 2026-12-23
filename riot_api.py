@@ -70,8 +70,8 @@ def _riot_get(url: str, api_key: str, timeout: float = 8.0) -> tuple[int, dict |
         return 0, None
 
 
-def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> dict:
-    """Consulta oficial a Riot API (Account-V1 + League-V4 + Match-V5) para el perfil del jugador."""
+def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, queue_type: str = "solo") -> dict:
+    """Consulta oficial a Riot API (Account-V1 + League-V4 + Match-V5) para Solo/Dúo o Flexible."""
     key = (api_key or "").strip()
     if not key:
         return {"ok": False, "error": "RIOT_API_KEY no configurada."}
@@ -140,13 +140,15 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
         if flex_e:
             flex_rank_label, flex_record = _fmt_entry(flex_e)
 
-    # 3) Match-V5: IDs de las últimas 20 Solo/Dúo (queue=420)
-    queue_label = "Clasificatoria Solo/Dúo"
+    # 3) Match-V5: IDs de las últimas 20 partidas de la cola elegida (420 = Solo/Dúo, 440 = Flexible)
+    is_flex = (queue_type or "solo").strip().lower() == "flex"
+    q_id = 440 if is_flex else 420
+    queue_label = "Clasificatoria Flexible" if is_flex else "Clasificatoria Solo/Dúo"
     st_ids, match_ids = _riot_get(
-        f"https://{reg_host}/lol/match/v5/matches/by-puuid/{puuid}/ids?queue=420&start=0&count=20",
+        f"https://{reg_host}/lol/match/v5/matches/by-puuid/{puuid}/ids?queue={q_id}&start=0&count=20",
         key,
     )
-    if st_ids != 200 or not isinstance(match_ids, list) or len(match_ids) < 5:
+    if (not is_flex) and (st_ids != 200 or not isinstance(match_ids, list) or len(match_ids) < 5):
         st_ids2, match_ids2 = _riot_get(
             f"https://{reg_host}/lol/match/v5/matches/by-puuid/{puuid}/ids?start=0&count=20",
             key,

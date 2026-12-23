@@ -568,7 +568,22 @@ def api_state():
         if loss_streak >= 2
         else None
     )
-    saved_prof = get_saved_profile_analysis()
+    dash_queue = (request.args.get("dash_queue") or "solo").strip().lower()
+    if dash_queue == "flex":
+        flex_path = config.BASE_DIR / "cache" / "profile_analysis_flex.json"
+        saved_prof = None
+        if flex_path.exists():
+            try:
+                import json as _json
+                saved_prof = _json.loads(flex_path.read_text(encoding="utf-8"))
+            except Exception:
+                saved_prof = None
+        if not saved_prof:
+            saved_prof = get_saved_profile_analysis()
+            dash_queue = "solo"
+    else:
+        saved_prof = get_saved_profile_analysis()
+        dash_queue = "solo"
     if saved_prof and isinstance(saved_prof, dict):
         from visual_icons import get_champion_icon, get_champion_splash
         champs_out = []
@@ -603,11 +618,22 @@ def api_state():
         ]
 
         snapshot["profile_dashboard"] = {
+            "dash_queue": dash_queue,
             "riot_id": saved_prof.get("riot_id", config.ACCOUNT_NAME),
             "profile_icon": saved_prof.get("profile_icon"),
             "summoner_level": saved_prof.get("summoner_level"),
-            "rank_label": saved_prof.get("rank_label", "Sin clasificar"),
-            "ranked_record": saved_prof.get("ranked_record", ""),
+            "rank_label": (
+                saved_prof.get("flex_rank_label") or saved_prof.get("rank_label", "Sin clasificar")
+                if dash_queue == "flex"
+                else saved_prof.get("rank_label", "Sin clasificar")
+            ),
+            "ranked_record": (
+                saved_prof.get("flex_record") or saved_prof.get("ranked_record", "")
+                if dash_queue == "flex"
+                else saved_prof.get("ranked_record", "")
+            ),
+            "solo_rank_label": saved_prof.get("rank_label", "Sin clasificar"),
+            "solo_record": saved_prof.get("ranked_record", ""),
             "flex_rank_label": saved_prof.get("flex_rank_label"),
             "flex_record": saved_prof.get("flex_record"),
             "lp_progress": saved_prof.get("lp_progress") or [],
@@ -736,6 +762,29 @@ def api_analyze_profile():
                 if not c_row.get("icon"):
                     c_row["icon"] = get_champion_icon(c_row.get("champ"))
         return jsonify({"ok": bool(saved), "analysis": saved})
+
+    body = request.get_json(silent=True) or {}
+    req_queue = str(body.get("queue", "solo") or "solo").strip().lower()
+
+    if req_queue == "flex":
+        if not config.RIOT_API_KEY:
+            return jsonify({"ok": False, "error": "Configura tu Clave Riot API en ⚙️ Configuración para analizar Flexible."}), 400
+        analysis = fetch_riot_api_profile_analysis(config.ACCOUNT_NAME, config.ACCOUNT_REGION, config.RIOT_API_KEY, queue_type="flex")
+        if not analysis.get("ok"):
+            return jsonify(analysis), 400
+        from visual_icons import get_champion_icon
+        for c_row in analysis.get("champions", []) or []:
+            c_row["icon"] = get_champion_icon(c_row.get("champ"))
+        diagnosis = generate_profile_diagnosis(analysis)
+        full = {**analysis, "diagnosis": diagnosis, "analyzed_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
+        flex_path = config.BASE_DIR / "cache" / "profile_analysis_flex.json"
+        try:
+            import json as _json
+            flex_path.parent.mkdir(parents=True, exist_ok=True)
+            flex_path.write_text(_json.dumps(full, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+        return jsonify({"ok": True, "analysis": full})
 
     # Capa 1: intentar leer historial directo del cliente de LoL (LCU + puuid)
     analysis = fetch_lcu_profile_analysis()

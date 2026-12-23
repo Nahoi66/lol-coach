@@ -2,6 +2,45 @@ let voiceMuted = false;
 let lastSpokenEventId = null;
 let cachedSpanishVoice = null;
 let selectedQueue = localStorage.getItem('lol_coach_queue') || 'Solo/Dúo';
+let selectedDashQueue = 'solo';
+
+function toggleCompactMode() {
+  const on = document.body.classList.toggle('compact-mode');
+  try { localStorage.setItem('eloforge_compact', on ? '1' : '0'); } catch (e) {}
+  const btn = document.getElementById('btn-compact');
+  if (btn) btn.classList.toggle('active', on);
+}
+
+function initCompactMode() {
+  try {
+    if (localStorage.getItem('eloforge_compact') === '1') {
+      document.body.classList.add('compact-mode');
+      const btn = document.getElementById('btn-compact');
+      if (btn) btn.classList.add('active');
+    }
+  } catch (e) {}
+}
+
+async function selectDashQueue(q) {
+  selectedDashQueue = q === 'flex' ? 'flex' : 'solo';
+  const sBtn = document.getElementById('dash-q-solo');
+  const fBtn = document.getElementById('dash-q-flex');
+  if (sBtn) sBtn.classList.toggle('active', selectedDashQueue === 'solo');
+  if (fBtn) fBtn.classList.toggle('active', selectedDashQueue === 'flex');
+  _lastIdleDashSig = '';
+  if (selectedDashQueue === 'flex') {
+    const atEl = document.getElementById('dash-analyzed-at');
+    if (atEl) atEl.textContent = 'Cargando Flexible...';
+    try {
+      await fetch('/api/analyze-profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ queue: 'flex' }),
+      });
+    } catch (e) {}
+  }
+  fetchState();
+}
 const DEFAULT_NEURAL_VOICE = 'es-CL-LorenzoNeural';
 
 function selectQueue(q) {
@@ -871,7 +910,7 @@ function renderBlock(block) {
 
 async function fetchState() {
   try {
-    const res = await fetch(`/api/state?queue=${encodeURIComponent(selectedQueue)}`);
+    const res = await fetch(`/api/state?queue=${encodeURIComponent(selectedQueue)}&dash_queue=${encodeURIComponent(selectedDashQueue)}`);
     const data = await res.json();
 
     updateMuteButton(data.voice && data.voice.muted);
@@ -1014,9 +1053,16 @@ function renderIdleDashboard(prof) {
 
   const flexEl = document.getElementById('dash-flex-row');
   if (flexEl && prof.flex_rank_label) {
-    const fCrest = getRankCrestStyle(prof.flex_rank_label);
+    const isFlexView = prof.dash_queue === 'flex';
+    const otherLbl = isFlexView ? (prof.solo_rank_label || 'Sin clasificar') : prof.flex_rank_label;
+    const otherRec = isFlexView ? (prof.solo_record || '') : (prof.flex_record || '');
+    const otherTitle = isFlexView ? 'Solo/Dúo:' : 'Flexible:';
+    const otherTarget = isFlexView ? 'solo' : 'flex';
+    const fCrest = getRankCrestStyle(otherLbl);
     flexEl.classList.remove('hidden');
-    flexEl.innerHTML = `<span class="muted">Flexible:</span> <strong style="color:${fCrest.color};">${prof.flex_rank_label}</strong> <span class="muted">· ${prof.flex_record || ''}</span>`;
+    flexEl.style.cursor = 'pointer';
+    flexEl.onclick = () => selectDashQueue(otherTarget);
+    flexEl.innerHTML = `<span class="muted">${otherTitle}</span> <strong style="color:${fCrest.color};">${otherLbl}</strong> <span class="muted">· ${otherRec}</span>`;
   } else if (flexEl) {
     flexEl.classList.add('hidden');
   }
@@ -1550,5 +1596,6 @@ async function shutdownCoach() {
 }
 
 initVoiceSelector();
+initCompactMode();
 fetchState();
 setInterval(fetchState, 2000);

@@ -862,3 +862,12 @@ tr:last-child td { border-bottom: none; }
 }
 .lp-dot-hit { cursor: pointer; transition: r 0.12s ease; }
 .lp-dot-hit:hover { r: 6; }
+
+/* Modo Compacto para 1 solo monitor / ventana lateral */
+body.compact-mode .container { max-width: 520px; width: 98%; padding: 0 8px; }
+body.compact-mode .grid-2 { grid-template-columns: 1fr; }
+body.compact-mode .dash-gpi-row { grid-template-columns: 1fr; }
+body.compact-mode .demo-bar { display: none; }
+body.compact-mode .topbar { padding: 10px 12px; }
+body.compact-mode .brand-logo { width: 34px; height: 34px; }
+body.compact-mode .brand h1 { font-size: 1.05rem; }
