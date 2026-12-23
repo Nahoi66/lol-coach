@@ -502,6 +502,36 @@ function renderChampSelect(data) {
   }
 
   const r = adv.runes;
+  const rm = adv.rune_matrix;
+  const boardEl = document.getElementById('rune-matrix-wrap');
+  if (boardEl && rm && rm.primary && rm.secondary) {
+    const renderTreeCol = (tree, isSec) => {
+      const head = `<div class="rb-head">${tree.icon ? `<img src="${tree.icon}" alt="${tree.name}" />` : ''}<span>${tree.name}</span></div>`;
+      const activeNames = [];
+      const rowsHtml = (tree.rows || []).map((row, rIdx) => {
+        const isKey = (!isSec && rIdx === 0);
+        const nodes = row.map(n => {
+          if (n.active) activeNames.push(n.name);
+          const cls = `rb-node ${isKey ? 'key' : ''} ${n.active ? (isSec ? 'active sec' : 'active') : 'dim'}`;
+          return `<div class="${cls}" title="${n.name}">${n.icon ? `<img src="${n.icon}" alt="${n.name}" loading="lazy" />` : ''}</div>`;
+        }).join('');
+        return `<div class="rb-row">${nodes}</div>`;
+      }).join('');
+      return `<div class="rb-col">${head}${rowsHtml}<div class="rb-summary">${activeNames.join(' · ')}</div></div>`;
+    };
+    const shardNames = [];
+    const shardRowsHtml = (rm.shards || []).map(row => {
+      const nodes = row.map(n => {
+        if (n.active) shardNames.push(n.name);
+        const cls = `rb-node shard ${n.active ? 'active' : 'dim'}`;
+        return `<div class="${cls}" title="${n.name}">${n.icon ? `<img src="${n.icon}" alt="${n.name}" loading="lazy" />` : ''}</div>`;
+      }).join('');
+      return `<div class="rb-row">${nodes}</div>`;
+    }).join('');
+    const shardsCol = `<div class="rb-col"><div class="rb-head"><span>Fragmentos</span></div>${shardRowsHtml}<div class="rb-summary">${shardNames.join(' · ')}</div></div>`;
+    boardEl.innerHTML = `${renderTreeCol(rm.primary, false)}${renderTreeCol(rm.secondary, true)}${shardsCol}`;
+  }
+
   const ri = adv.rune_icons || {};
   document.getElementById('rune-primary-tree').innerHTML = ri.primaria
     ? `<div class="rune-row"><img class="rune-tree-icon" src="${ri.primaria}" alt="${r.primaria}" /><span>${r.primaria}</span></div>`

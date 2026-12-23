@@ -18,6 +18,25 @@ _rune_norm_to_icon: dict[str, str] = {}
 _tree_norm_to_id: dict[str, int] = {}
 _rune_norm_to_id: dict[str, int] = {}
 _tree_default_perks: dict[int, list[int]] = {}
+_trees_by_id: dict[int, dict] = {}
+
+SHARD_MATRIX_ROWS = [
+    [
+        {"id": 5008, "name": "Fuerza Adaptable", "icon": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png"},
+        {"id": 5005, "name": "Velocidad de Ataque", "icon": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAttackSpeedIcon.png"},
+        {"id": 5007, "name": "Velocidad de Habilidad", "icon": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsCDRScalingIcon.png"},
+    ],
+    [
+        {"id": 5008, "name": "Fuerza Adaptable", "icon": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png"},
+        {"id": 5010, "name": "Velocidad de Movimiento", "icon": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsMovementSpeedIcon.png"},
+        {"id": 5001, "name": "Vida Progresiva", "icon": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthScalingIcon.png"},
+    ],
+    [
+        {"id": 5011, "name": "Vida Fija", "icon": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthPlusIcon.png"},
+        {"id": 5013, "name": "Tenacidad", "icon": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsTenacityIcon.png"},
+        {"id": 5001, "name": "Vida Progresiva", "icon": "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthScalingIcon.png"},
+    ],
+]
 
 STAT_SHARD_IDS = {
     "velocidad de ataque": 5005,
@@ -148,9 +167,12 @@ def load_visual_icons() -> str:
     _tree_norm_to_id.clear()
     _rune_norm_to_id.clear()
     _tree_default_perks.clear()
+    _trees_by_id.clear()
     if isinstance(r_raw, list):
         for tree in r_raw:
             tid = int(tree.get("id", 0) or 0)
+            if tid:
+                _trees_by_id[tid] = tree
             t_icon = str(tree.get("icon", "")).strip()
             for tk in (tree.get("name", ""), tree.get("key", "")):
                 nk = _norm(tk)
@@ -356,4 +378,56 @@ def resolve_rune_page_ids(runes: dict) -> dict | None:
         "primaryStyleId": primary_id,
         "subStyleId": sub_id,
         "selectedPerkIds": selected,
+    }
+
+
+def build_visual_rune_matrix(runes: dict) -> dict | None:
+    """Construye la matriz visual completa de Runas (todas las opciones, iluminando solo las elegidas)."""
+    ids = resolve_rune_page_ids(runes)
+    if not ids:
+        return None
+    p_id = ids["primaryStyleId"]
+    s_id = ids["subStyleId"]
+    sel = ids["selectedPerkIds"]
+    p_active = set(sel[:4])
+    s_active = set(sel[4:6])
+    shard_picks = sel[6:9]
+
+    def _pack_tree(tid: int, active_set: set[int], skip_keystone: bool = False) -> dict:
+        t = _trees_by_id.get(tid, {})
+        slots = t.get("slots", []) or []
+        if skip_keystone:
+            slots = slots[1:]
+        rows = []
+        for sl in slots:
+            row = []
+            for r in sl.get("runes", []) or []:
+                rid = int(r.get("id", 0) or 0)
+                icon_p = str(r.get("icon", "")).strip()
+                row.append(
+                    {
+                        "id": rid,
+                        "name": str(r.get("name", "")),
+                        "icon": f"https://ddragon.leagueoflegends.com/cdn/img/{icon_p}" if icon_p else None,
+                        "active": rid in active_set,
+                    }
+                )
+            rows.append(row)
+        t_icon = str(t.get("icon", "")).strip()
+        return {
+            "id": tid,
+            "name": str(t.get("name", "")),
+            "icon": f"https://ddragon.leagueoflegends.com/cdn/img/{t_icon}" if t_icon else None,
+            "rows": rows,
+        }
+
+    shard_rows = []
+    for r_idx, row in enumerate(SHARD_MATRIX_ROWS):
+        picked = shard_picks[r_idx] if r_idx < len(shard_picks) else row[0]["id"]
+        shard_rows.append([{**cell, "active": cell["id"] == picked} for cell in row])
+
+    return {
+        "primary": _pack_tree(p_id, p_active, skip_keystone=False),
+        "secondary": _pack_tree(s_id, s_active, skip_keystone=True),
+        "shards": shard_rows,
     }

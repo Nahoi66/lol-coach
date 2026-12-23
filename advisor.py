@@ -12,6 +12,7 @@ from champion_builds import (
 from ddragon_sync import META_BUILDS_PATCH_PATH
 from history import get_champ_memory_status, get_coach_memory, get_recent_5_profile
 from visual_icons import (
+    build_visual_rune_matrix,
     get_champion_icon,
     get_rune_icon,
     get_shard_icon,
@@ -577,6 +578,7 @@ def get_draft_counterpick(
     divers = _count_matches(clean_enemies, AD_ASSASSIN_DIVE_CHAMPS)
     poke = _count_matches(clean_enemies, POKE_CHAMPS)
     ap_enemies = _count_matches(clean_enemies, AP_THREAT_CHAMPS)
+    ad_enemy_count = max(0, len(clean_enemies) - len(ap_enemies))
     ap_allies = _count_matches(clean_allies, AP_THREAT_CHAMPS)
     cc_allies = _count_matches(clean_allies, HEAVY_CC_CHAMPS)
 
@@ -756,7 +758,7 @@ def get_draft_counterpick(
             counter = 94
         elif pn in ("Vex", "Braum", "Poppy") and len(divers) >= 2:
             counter = 93
-        elif pn in ("Malphite", "Rammus") and len(ad_enemies) >= 3:
+        elif pn in ("Malphite", "Rammus") and ad_enemy_count >= 3:
             counter = 95
         synergy = 86 if (not is_safe and comp.get("needs")) else 80
         if comp.get("need_ap") and pn in AP_THREAT_CHAMPS:
@@ -1076,7 +1078,7 @@ def get_champ_select_advice(
             ],
             "secundaria": "Inspiración",
             "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
-            "fragmentos": ["Velocidad de Habilidad", "Vida Fija", "Vida Progresiva"],
+            "fragmentos": ["Velocidad de Habilidad", "Vida Progresiva", "Vida Fija"],
         }
         summoner = {
             "hechizo": "Destello + Extenuación" if dive_enemies else "Destello + Ignición",
@@ -1160,7 +1162,7 @@ def get_champ_select_advice(
                 ],
                 "secundaria": "Inspiración",
                 "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
-                "fragmentos": ["Velocidad de Habilidad", "Vida Fija", "Vida Progresiva"],
+                "fragmentos": ["Velocidad de Habilidad", "Vida Progresiva", "Vida Fija"],
             }
             plan = [
                 f"Lvl 1–2: Juega disciplinado contra {opp or 'tu rival'}, farmea sin forzar trades largos y escala a tu 1º ítem.",
@@ -1210,8 +1212,28 @@ def get_champ_select_advice(
     sr_prof = get_skill_and_runes(champ, arch_for_cs)
     skill_order = {"max": sr_prof["max"], "lvl13": sr_prof["lvl13"]}
     if champ not in ("Ashe", "Varus", "Vex", "Neeko", "Braum"):
-        runes["primaria"] = sr_prof["tree"]
+        old_prim = runes.get("primaria")
+        new_prim = sr_prof["tree"]
+        runes["primaria"] = new_prim
         runes["clave"] = sr_prof["key"]
+        if new_prim != old_prim:
+            _TREE_DEFAULT_MINORS = {
+                "Precisión": ["Triunfo", "Leyenda: Celeridad", "Golpe de Gracia"],
+                "Dominación": ["Golpe Bajo", "Recuerdo Siniestro", "Cazador Definitivo"],
+                "Brujería": ["Banda de Maná", "Trascendencia", "Quemadura"],
+                "Valor": ["Demoler", "Revestimiento de Huesos", "Sobrecrecimiento"],
+                "Inspiración": ["Calzado Mágico", "Entrega de Galletas", "Perspicacia Cósmica"],
+            }
+            if new_prim in _TREE_DEFAULT_MINORS:
+                runes["menores_primarias"] = list(_TREE_DEFAULT_MINORS[new_prim])
+            if runes.get("secundaria") == new_prim:
+                fallback_sec = "Valor" if new_prim != "Valor" else "Inspiración"
+                runes["secundaria"] = fallback_sec
+                runes["menores_secundarias"] = (
+                    ["Revestimiento de Huesos", "Sobrecrecimiento"]
+                    if fallback_sec == "Valor"
+                    else ["Entrega de Galletas", "Perspicacia Cósmica"]
+                )
 
     # Ventanas de castigo flexibles según rival directo (reemplaza reglas rígidas)
     punish_pair = get_opponent_punish_window(opp)
@@ -1267,6 +1289,7 @@ def get_champ_select_advice(
         "skill_order": skill_order,
         "runes": runes,
         "rune_icons": rune_icons,
+        "rune_matrix": build_visual_rune_matrix(runes),
         "summoner": summoner,
         "summoner_icons": get_summoner_icons(summoner.get("hechizo")),
         "enemy_icons": [{"name": en, "icon": get_champion_icon(en)} for en in clean_enemies],
