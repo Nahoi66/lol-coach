@@ -761,7 +761,21 @@ function renderLiveGame(data) {
     let scoutHtml = '';
     if (e.scout && e.scout.rank) {
       const wrPart = e.scout.wr !== null && e.scout.wr !== undefined ? `<span class="muted">${e.scout.wr}% WR (${e.scout.games}p)</span>` : '';
-      const tagPart = e.scout.tag ? `<span class="${e.scout.tag_type === 'bad' ? 'scout-tag-bad' : 'scout-tag-good'}">${e.scout.tag}</span>` : '';
+      let tagPart = '';
+      if (e.scout.tag) {
+        const isThreat = e.scout.tag_type === 'bad';
+        const tipTitle = isThreat ? `🔥 Peligro · ${e.champion}` : `🎯 Punto débil · ${e.champion}`;
+        const tipStats = isThreat
+          ? `Lleva <strong>${e.scout.wr}% WR</strong> en ${e.scout.games} partidas (${e.scout.rank}).`
+          : `Tiene solo <strong>${e.scout.wr}% WR</strong> en ${e.scout.games} partidas (${e.scout.rank}).`;
+        const tipMatch = !isThreat && Number(e.deaths) >= 3
+          ? `<div class="htip-line">En esta partida va <strong>${e.kills}/${e.deaths}/${e.assists}</strong> (va por detrás).</div>`
+          : '';
+        const tipAdvice = isThreat
+          ? 'Consejo: respeta sus picos de poder, guarda CC para frenarlo y evita pelearle 1v1.'
+          : 'Consejo: es el eslabón más vulnerable del rival; castiga su línea, pide ganks y saca ventaja por su lado.';
+        tagPart = `<span class="htip-wrap ${isThreat ? 'scout-tag-bad' : 'scout-tag-good'}" style="cursor:help;">${e.scout.tag}<div class="htip-card"><div class="htip-title">${tipTitle}</div><div class="htip-line">${tipStats}</div>${tipMatch}<div class="htip-sep"></div><div class="htip-line">${tipAdvice}</div></div></span>`;
+      }
       scoutHtml = `<div class="scout-row"><span class="scout-rank ${e.scout.tier || ''}">${e.scout.rank}</span>${wrPart}${tagPart}</div>`;
     }
     return `<tr>
