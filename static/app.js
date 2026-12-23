@@ -287,13 +287,43 @@ function renderChampSelect(data) {
     coldCard.classList.add('hidden');
   }
 
-  // Mostrar bloque dual: ⭐ Opción Segura (En forma) + 🧩 Opción Flex (Necesidad del equipo)
+  // Mostrar bloque dual estilo iTero: ⭐ Opción Segura + 🧩 Opción Flex con nota S/A/B y 3 factores
   const cpCard = document.getElementById('cs-counterpick-card');
   if (cpCard && cp && !cs.my_champ_locked) {
     cpCard.classList.remove('hidden');
     const safe = cp.safe_option || { pick: cp.pick, reason: cp.reason };
     const flex = cp.flex_option || { pick: cp.alt || '--', reason: '' };
     document.getElementById('cp-team-needs').textContent = cp.team_summary || 'Composición balanceada';
+
+    const meterEl = document.getElementById('cp-comp-meter');
+    if (meterEl && Array.isArray(cp.comp_meter)) {
+      meterEl.innerHTML = cp.comp_meter
+        .map(m => `<span class="comp-pill ${m.ok ? 'ok' : 'miss'}">${m.ok ? '✓' : '!'} ${m.label}</span>`)
+        .join('');
+    }
+
+    const renderScore = (scoreId, barsId, opt) => {
+      const sEl = document.getElementById(scoreId);
+      if (sEl && opt.score) {
+        const g = opt.grade || 'A';
+        sEl.textContent = `${g} · ${opt.score}`;
+        sEl.className = 'draft-grade ' + (g.startsWith('S') ? 'grade-s' : (g === 'A' ? 'grade-a' : 'grade-b'));
+      }
+      const bEl = document.getElementById(barsId);
+      if (bEl && Array.isArray(opt.factors)) {
+        bEl.innerHTML = opt.factors.map(f => {
+          const v = Math.max(0, Math.min(100, Number(f.val) || 0));
+          const col = v >= 85 ? '#2ecc71' : (v >= 70 ? '#5383e8' : '#e84057');
+          return `<div class="dbar-item">
+            <div class="dbar-top"><span>${f.label}</span><span>${v}</span></div>
+            <div class="dbar-track"><div class="dbar-fill" style="width:${v}%;background:${col};"></div></div>
+          </div>`;
+        }).join('');
+      }
+    };
+    renderScore('cp-safe-score', 'cp-safe-bars', safe);
+    renderScore('cp-flex-score', 'cp-flex-bars', flex);
+
     const safeImg = safe.icon ? `<img class="champ-icon-sm" src="${safe.icon}" alt="${safe.pick}" /> ` : '';
     const flexImg = flex.icon ? `<img class="champ-icon-sm" src="${flex.icon}" alt="${flex.pick}" /> ` : '';
     document.getElementById('cp-safe-pick').innerHTML = `${safeImg}${safe.pick}`;
@@ -716,8 +746,10 @@ async function fetchState() {
     }
 
     const gPill = document.getElementById('gemini-pill');
-    gPill.textContent = data.gemini_enabled ? '✨ Gemini Activo' : 'Motor Experto Local';
-    gPill.className = 'pill ' + (data.gemini_enabled ? 'pill-cyan' : 'pill-subtle');
+    if (gPill) {
+      gPill.textContent = data.gemini_enabled ? '✨ Gemini Activo' : 'Motor Experto Local';
+      gPill.className = 'pill ' + (data.gemini_enabled ? 'pill-cyan' : 'pill-subtle');
+    }
 
     // Estado de botones demo
     document.getElementById('demo-off').classList.toggle('active', !data.demo_mode);
@@ -1117,9 +1149,11 @@ async function saveSettings() {
     if (data.ok) {
       document.getElementById('brand-account').textContent = data.account_name;
       document.getElementById('brand-region').textContent = data.account_region;
-      document.getElementById('link-porofessor').href = data.porofessor_url;
-      document.getElementById('link-opgg').href = data.opgg_url;
-      statusEl.textContent = '✅ Perfil guardado en .env correctamente.';
+      const lpEl = document.getElementById('link-porofessor');
+      if (lpEl) lpEl.href = data.porofessor_url;
+      const loEl = document.getElementById('link-opgg');
+      if (loEl) loEl.href = data.opgg_url;
+      statusEl.textContent = '✅ Perfil guardado correctamente.';
       setTimeout(() => closeModal('modal-settings'), 1200);
     }
   } catch (e) {

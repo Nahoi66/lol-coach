@@ -12,29 +12,26 @@
       <div class="logo-dot"></div>
       <div>
         <h1>LoL Coach <span id="brand-region" class="tag-region">{{ account_region }}</span></h1>
-        <p class="sub"><span id="brand-account">{{ account_name }}</span> · Solo Lectura (LCU + Live Client API)</p>
+        <p class="sub"><span id="brand-account">{{ account_name }}</span></p>
       </div>
     </div>
 
     <div class="topbar-actions">
       <span id="phase-pill" class="pill pill-idle">Esperando cliente...</span>
       <span id="mode-pill" class="pill pill-warn hidden">Modo Prueba/ARAM</span>
-      <span id="patch-pill" class="pill pill-subtle" title="Sincronizado automáticamente con Riot Data Dragon">Parche -- · LAS</span>
-      <span id="gemini-pill" class="pill pill-subtle" title="Configura GEMINI_API_KEY en .env para enriquecer el análisis">Motor Local</span>
+      <span id="patch-pill" class="pill pill-subtle">Parche -- · LAS</span>
       <button id="btn-mute" class="btn btn-secondary" onclick="toggleMute()">🔊 Voz: ON</button>
-      <select id="voice-select" class="voice-select" onchange="onVoiceChange()" title="Voz neuronal (Edge TTS)">
+      <select id="voice-select" class="voice-select" onchange="onVoiceChange()">
         <option value="es-CL-LorenzoNeural" selected>Lorenzo (Chile)</option>
         <option value="es-CL-CatalinaNeural">Catalina (Chile)</option>
         <option value="es-MX-JorgeNeural">Jorge (México)</option>
         <option value="es-MX-DaliaNeural">Dalia (México)</option>
       </select>
       <button id="btn-test-voice" class="btn btn-secondary" onclick="testVoice()">🎙️ Probar voz</button>
-      <button class="btn btn-primary" onclick="openProfileAnalysisModal()" title="Analiza tus últimas 20 partidas directo desde el cliente de LoL">🔍 Analizar perfil</button>
-      <button class="btn btn-secondary" onclick="openFeedbackModal()" title="Enviar comentario o bug con captura de la partida">💬 Feedback</button>
-      <button class="btn btn-ghost" onclick="openSettingsModal()" title="Cambiar cuenta local, GitHub o Webhook Discord">⚙️ Perfil</button>
-      <a id="link-porofessor" class="btn btn-primary" href="{{ porofessor_url }}" target="_blank" rel="noopener">Porofessor Live ↗</a>
-      <a id="link-opgg" class="btn btn-ghost" href="{{ opgg_url }}" target="_blank" rel="noopener">OP.GG ↗</a>
-      <button class="btn btn-ghost" onclick="shutdownCoach()" title="Apagar el servidor de LoL Coach en segundo plano">⏻ Apagar</button>
+      <button class="btn btn-primary" onclick="openProfileAnalysisModal()">🔍 Analizar perfil</button>
+      <button class="btn btn-secondary" onclick="openFeedbackModal()">💬 Feedback</button>
+      <button class="btn btn-ghost" onclick="openSettingsModal()">⚙️ Perfil</button>
+      <button class="btn btn-ghost" onclick="shutdownCoach()">⏻ Apagar</button>
     </div>
   </header>
 
@@ -113,17 +110,26 @@
       <div id="cs-counterpick-card" class="counterpick-dual hidden">
         <div class="cp-header-row">
           <span class="pill pill-cyan">Recomendaciones del Draft</span>
+          <div id="cp-comp-meter" class="comp-meter"></div>
           <span id="cp-team-needs" class="muted">--</span>
         </div>
         <div class="cp-options-grid">
           <div class="cp-opt-box safe">
-            <div class="label">⭐ Opción Segura (Tus Mains)</div>
+            <div class="cp-opt-top">
+              <div class="label">⭐ Opción Segura (Tus Mains)</div>
+              <span id="cp-safe-score" class="draft-grade grade-s">--</span>
+            </div>
             <div class="cp-opt-title"><strong id="cp-safe-pick" class="cp-pick">--</strong> <span id="cp-role" class="muted">--</span></div>
+            <div id="cp-safe-bars" class="draft-bars"></div>
             <div id="cp-safe-reason" class="cp-reason">--</div>
           </div>
           <div class="cp-opt-box flex">
-            <div class="label">🧩 Opción Flex (Necesidad del equipo)</div>
+            <div class="cp-opt-top">
+              <div class="label">🧩 Opción Flex (Necesidad del equipo)</div>
+              <span id="cp-flex-score" class="draft-grade grade-a">--</span>
+            </div>
             <div class="cp-opt-title"><strong id="cp-flex-pick" class="cp-pick-flex">--</strong></div>
+            <div id="cp-flex-bars" class="draft-bars"></div>
             <div id="cp-flex-reason" class="cp-reason">--</div>
           </div>
         </div>
@@ -316,9 +322,9 @@
         </div>
       </div>
 
-      <!-- Memoria Evolutiva del Coach (coach_memory.json) -->
+      <!-- Memoria Evolutiva del Coach -->
       <div class="memory-box mt-12">
-        <div class="label">🧠 Memoria del Coach (coach_memory.json)</div>
+        <div class="label">🧠 Memoria del Coach</div>
         <div class="memory-rows">
           <div><span class="mem-tag hot">🔥 Tus Mains (Pool Activo):</span> <span id="mem-hot-pool">--</span></div>
           <div><span class="mem-tag cold">⚠️ Picks fríos (bajo WR, evitar):</span> <span id="mem-cold-picks">--</span></div>
@@ -332,10 +338,10 @@
   <div id="modal-profile-analysis" class="modal-backdrop hidden" onclick="closeModalBackdrop(event, 'modal-profile-analysis')">
     <div class="modal-card" style="max-width: 680px; max-height: 88vh; overflow-y: auto;">
       <div class="card-header">
-        <h2>🔍 Diagnóstico de Perfil (LoL + Respaldo OP.GG)</h2>
+        <h2>🔍 Diagnóstico de Perfil</h2>
         <button class="btn-chip" onclick="closeModal('modal-profile-analysis')">✕</button>
       </div>
-      <div id="pa-status" class="muted">Lee tus partidas desde el cliente de LoL y, si el historial fue borrado o LoL está cerrado, rescata automáticamente tu perfil desde OP.GG.</div>
+      <div id="pa-status" class="muted">Analiza tus partidas recientes y sincroniza tu estilo de juego con el coach.</div>
       <div id="pa-content" class="hidden mt-12">
         <div id="pa-header-summary" class="summoner-box"></div>
         <div id="pa-style-box" class="gemini-box hidden">
@@ -377,7 +383,6 @@
         <h2>💬 Enviar comentario o bug</h2>
         <button class="btn-chip" onclick="closeModal('modal-feedback')">✕</button>
       </div>
-      <p class="muted">Adjunta automáticamente tu campeón, rol, fase y build actual. Se guarda en <code>feedback/</code> y se envía a Discord si está conectado.</p>
       <div class="form-group mt-12">
         <label class="label">Tipo</label>
         <select id="fb-category" class="input-field">
@@ -402,7 +407,7 @@
   <div id="modal-settings" class="modal-backdrop hidden" onclick="closeModalBackdrop(event, 'modal-settings')">
     <div class="modal-card" style="max-height: 88vh; overflow-y: auto;">
       <div class="card-header">
-        <h2>⚙️ Perfil local y Sincronización</h2>
+        <h2>⚙️ Perfil y Preferencias</h2>
         <button class="btn-chip" onclick="closeModal('modal-settings')">✕</button>
       </div>
       <div class="form-group">
@@ -420,20 +425,8 @@
         </select>
       </div>
       <div class="form-group mt-12">
-        <label class="label">Mis campeones principales (opcional, separados por coma)</label>
-        <input id="set-pool" class="input-field" type="text" placeholder="Ej: Jhin, Caitlyn, Thresh (o déjalo vacío para aprender solo)" />
-      </div>
-      <div class="form-group mt-12">
-        <label class="label">Clave Gemini API (opcional, para builds IA de todos los campeones)</label>
-        <input id="set-gemini" class="input-field" type="password" placeholder="Pega tu clave de Google AI Studio" />
-      </div>
-      <div class="form-group mt-12">
-        <label class="label">Repo GitHub (para auto-update)</label>
-        <input id="set-github" class="input-field" type="text" placeholder="ej: tuusuario/lol-coach" />
-      </div>
-      <div class="form-group mt-12">
-        <label class="label">Webhook de Discord (opcional, para recibir bugs al celular)</label>
-        <input id="set-discord" class="input-field" type="password" placeholder="https://discord.com/api/webhooks/..." />
+        <label class="label">Mis campeones principales (opcional)</label>
+        <input id="set-pool" class="input-field" type="text" placeholder="Ej: Jhin, Caitlyn, Thresh (o déjalo vacío)" />
       </div>
       <div class="plan-box mt-12" style="padding:10px 12px;">
         <div class="label" style="margin-bottom:8px;">🎛️ Módulos y Alertas Opcionales (ON / OFF)</div>
@@ -453,6 +446,21 @@
           <input type="checkbox" id="pref-anti-tilt" checked /> 🛡️ Detector Anti-Tilt (muertes rápidas y rachas)
         </label>
       </div>
+      <details class="mt-12" style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;">
+        <summary class="muted" style="cursor:pointer;font-weight:600;font-size:0.8rem;">🔧 Configuración avanzada</summary>
+        <div class="form-group mt-12">
+          <label class="label">Clave Gemini API</label>
+          <input id="set-gemini" class="input-field" type="password" placeholder="Pega tu clave de Google AI Studio" />
+        </div>
+        <div class="form-group mt-12">
+          <label class="label">Repo GitHub (actualizaciones)</label>
+          <input id="set-github" class="input-field" type="text" placeholder="ej: tuusuario/lol-coach" />
+        </div>
+        <div class="form-group mt-12">
+          <label class="label">Webhook de Discord</label>
+          <input id="set-discord" class="input-field" type="password" placeholder="https://discord.com/api/webhooks/..." />
+        </div>
+      </details>
       <div id="set-status" class="muted mt-12"></div>
       <div class="modal-actions mt-12">
         <button class="btn btn-ghost" onclick="closeModal('modal-settings')">Cerrar</button>

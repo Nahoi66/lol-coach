@@ -590,3 +590,28 @@ tr:last-child td { border-bottom: none; }
   font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
+
+/* Puntaje visual de Draft y Medidor de Composición (estilo iTero) */
+.comp-meter { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.comp-pill {
+  font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 5px;
+  border: 1px solid var(--border);
+}
+.comp-pill.ok { background: rgba(46, 204, 113, 0.14); color: #6ee7b7; border-color: rgba(46, 204, 113, 0.35); }
+.comp-pill.miss { background: rgba(232, 64, 87, 0.16); color: #f87171; border-color: rgba(232, 64, 87, 0.4); }
+.cp-opt-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.draft-grade {
+  font-size: 0.8rem; font-weight: 800; padding: 3px 9px; border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.grade-s { background: rgba(217, 168, 78, 0.22); color: #fde68a; border: 1px solid rgba(217, 168, 78, 0.5); }
+.grade-a { background: rgba(83, 131, 232, 0.22); color: #93c5fd; border: 1px solid rgba(83, 131, 232, 0.48); }
+.grade-b { background: rgba(158, 158, 177, 0.16); color: var(--muted); border: 1px solid var(--border); }
+.draft-bars {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  margin: 8px 0;
+}
+.dbar-item { font-size: 0.72rem; color: var(--muted); }
+.dbar-top { display: flex; justify-content: space-between; margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+.dbar-track { height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 999px; overflow: hidden; }
+.dbar-fill { height: 100%; border-radius: 999px; background: var(--cyan); }

@@ -745,6 +745,45 @@ def get_draft_counterpick(
             )
             _request_gemini_counterpick_async(c_key, prompt)
 
+    # Puntaje visual estilo iTero (0-100 + Nota S/A/B + 3 factores: Counter, Sinergia, Dominio)
+    def _score_draft_pick(pick_name: str, is_safe: bool) -> dict:
+        pn = normalize_champ_name(pick_name)
+        in_hot = pn in set(memory.get("hot_pool", []))
+        in_cold = pn in set(memory.get("cold_picks", []))
+        mastery = 88 if in_hot else (42 if in_cold else (74 if is_safe else 66))
+        counter = 84 if (len(clean_enemies) >= 2) else 76
+        if pn in ("Varus", "Kog'Maw", "Vayne") and len(tanks) >= 2:
+            counter = 94
+        elif pn in ("Vex", "Braum", "Poppy") and len(divers) >= 2:
+            counter = 93
+        elif pn in ("Malphite", "Rammus") and len(ad_enemies) >= 3:
+            counter = 95
+        synergy = 86 if (not is_safe and comp.get("needs")) else 80
+        if comp.get("need_ap") and pn in AP_THREAT_CHAMPS:
+            synergy = 94
+        elif comp.get("need_frontline") and (pn in TANK_CHAMPS or pn in SUPPORT_TANK_CHAMPS):
+            synergy = 94
+        total = int(round(mastery * 0.38 + counter * 0.34 + synergy * 0.28))
+        grade = "S+" if total >= 90 else ("S" if total >= 84 else ("A" if total >= 76 else "B"))
+        return {
+            "score": total,
+            "grade": grade,
+            "factors": [
+                {"label": "Counter", "val": counter},
+                {"label": "Sinergia", "val": synergy},
+                {"label": "Dominio", "val": mastery},
+            ],
+        }
+
+    safe_sc = _score_draft_pick(safe["pick"], True)
+    flex_sc = _score_draft_pick(flex_opt.get("pick", ""), False)
+    comp_meter = [
+        {"label": "AD", "ok": not comp.get("need_ad", False)},
+        {"label": "AP", "ok": not comp.get("need_ap", False)},
+        {"label": "Frontline", "ok": not comp.get("need_frontline", False)},
+        {"label": "CC", "ok": len(cc_allies) >= 1 or len(clean_allies) < 2},
+    ]
+
     return {
         "role": safe["role"],
         "pick": safe["pick"],
@@ -755,8 +794,10 @@ def get_draft_counterpick(
             "alt": safe["alt"],
             "reason": safe["reason"],
             "icon": get_champion_icon(safe["pick"]),
+            **safe_sc,
         },
-        "flex_option": {**flex_opt, "icon": get_champion_icon(flex_opt.get("pick"))},
+        "flex_option": {**flex_opt, "icon": get_champion_icon(flex_opt.get("pick")), **flex_sc},
+        "comp_meter": comp_meter,
         "team_needs": comp["needs"],
         "team_summary": comp["summary"],
         "cold_warning": cold_warning,
