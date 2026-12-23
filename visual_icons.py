@@ -58,6 +58,8 @@ RUNE_ALIASES = {
     "coraza osea": "coraza osea",
     "sobrecrecimiento": "crecimiento excesivo",
     "crecimiento excesivo": "crecimiento excesivo",
+    "demoler": "demolicion",
+    "demolicion": "demolicion",
     "corte": "corte",
     "derribado": "corte",
     "recuerdo siniestro": "recuerdos macabros",
