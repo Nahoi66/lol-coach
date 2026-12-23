@@ -60,6 +60,9 @@ FEEDBACK_DIR = BASE_DIR / "feedback"
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
 
+# Opcional: Clave oficial de Riot Games Developer API (https://developer.riotgames.com/)
+RIOT_API_KEY = os.getenv("RIOT_API_KEY", "").strip()
+
 # Auto-actualización por GitHub y Feedback instantáneo a Discord
 GITHUB_REPO = os.getenv("GITHUB_REPO", "").strip()          # ej: tuusuario/lol-coach
 GITHUB_BRANCH = os.getenv("GITHUB_BRANCH", "main").strip() or "main"

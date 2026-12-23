@@ -1,0 +1,260 @@
+"""
+Integración 100% oficial con Riot Games Developer API:
+  - Account-V1 (Riot ID -> PUUID)
+  - League-V4 (Rango, LP, Victorias/Derrotas reales)
+  - Match-V5 (Últimas 20 partidas Solo/Dúo completas con KDA, CS/m, Pinks y campeones)
+Solo se activa cuando RIOT_API_KEY está configurada en .env (o Configuración avanzada).
+"""
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote
+import requests
+from champion_data import infer_role_from_champ, normalize_champ_name
+from visual_icons import get_champion_icon
+
+PLATFORM_HOSTS = {
+    "LAS": "la2.api.riotgames.com",
+    "LAN": "la1.api.riotgames.com",
+    "NA": "na1.api.riotgames.com",
+    "BR": "br1.api.riotgames.com",
+    "EUW": "euw1.api.riotgames.com",
+    "EUNE": "eun1.api.riotgames.com",
+    "KR": "kr.api.riotgames.com",
+}
+
+REGIONAL_HOSTS = {
+    "LAS": "americas.api.riotgames.com",
+    "LAN": "americas.api.riotgames.com",
+    "NA": "americas.api.riotgames.com",
+    "BR": "americas.api.riotgames.com",
+    "EUW": "europe.api.riotgames.com",
+    "EUNE": "europe.api.riotgames.com",
+    "KR": "asia.api.riotgames.com",
+}
+
+TIER_ES = {
+    "IRON": "Hierro",
+    "BRONZE": "Bronce",
+    "SILVER": "Plata",
+    "GOLD": "Oro",
+    "PLATINUM": "Platino",
+    "EMERALD": "Esmeralda",
+    "DIAMOND": "Diamante",
+    "MASTER": "Maestro",
+    "GRANDMASTER": "Gran Maestro",
+    "CHALLENGER": "Retador",
+}
+
+POS_TO_ROLE = {
+    "TOP": "Top",
+    "JUNGLE": "Jungla",
+    "MIDDLE": "Mid",
+    "BOTTOM": "ADC",
+    "UTILITY": "Support",
+}
+
+
+def _riot_get(url: str, api_key: str, timeout: float = 8.0) -> tuple[int, dict | list | None]:
+    try:
+        r = requests.get(
+            url,
+            headers={"X-Riot-Token": api_key, "Accept": "application/json"},
+            timeout=timeout,
+        )
+        if r.status_code == 200:
+            return 200, r.json()
+        return r.status_code, None
+    except Exception:
+        return 0, None
+
+
+def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> dict:
+    """Consulta oficial a Riot API (Account-V1 + League-V4 + Match-V5) para el perfil del jugador."""
+    key = (api_key or "").strip()
+    if not key:
+        return {"ok": False, "error": "RIOT_API_KEY no configurada."}
+
+    if "#" not in (riot_id or ""):
+        return {"ok": False, "error": "El Riot ID debe incluir #TAG (ej: Nombre#LAS)."}
+
+    game_name, tag_line = [p.strip() for p in riot_id.split("#", 1)]
+    reg = (region or "LAS").strip().upper()
+    plat_host = PLATFORM_HOSTS.get(reg, "la2.api.riotgames.com")
+    reg_host = REGIONAL_HOSTS.get(reg, "americas.api.riotgames.com")
+
+    # 1) Account-V1: Riot ID -> PUUID
+    acc_url = (
+        f"https://{reg_host}/riot/account/v1/accounts/by-riot-id/"
+        f"{quote(game_name, safe='')}/{quote(tag_line, safe='')}"
+    )
+    st, acc_data = _riot_get(acc_url, key)
+    if st == 401 or st == 403:
+        return {"ok": False, "error": "Tu clave Riot API expiró o no es válida (las claves de desarrollo duran 24h)."}
+    if st != 200 or not isinstance(acc_data, dict) or not acc_data.get("puuid"):
+        return {"ok": False, "error": f"No se encontró la cuenta {riot_id} en la API de Riot (HTTP {st})."}
+
+    puuid = acc_data["puuid"]
+    canonical_id = f"{acc_data.get('gameName', game_name)}#{acc_data.get('tagLine', tag_line)}"
+
+    # 2) League-V4: Rango y LP oficiales
+    rank_label = "Sin clasificar"
+    ranked_record = "Sin partidas Solo/Dúo"
+    st_lg, entries = _riot_get(f"https://{plat_host}/lol/league/v4/entries/by-puuid/{puuid}", key)
+    if st_lg != 200 or not isinstance(entries, list):
+        # Respaldo clásico via Summoner-V4 si el endpoint by-puuid no respondió
+        st_sum, sum_data = _riot_get(f"https://{plat_host}/lol/summoner/v4/summoners/by-puuid/{puuid}", key)
+        if st_sum == 200 and isinstance(sum_data, dict) and sum_data.get("id"):
+            st_lg, entries = _riot_get(
+                f"https://{plat_host}/lol/league/v4/entries/by-summoner/{sum_data['id']}", key
+            )
+
+    if isinstance(entries, list):
+        solo_e = next((e for e in entries if e.get("queueType") == "RANKED_SOLO_5x5"), None)
+        if not solo_e and entries:
+            solo_e = entries[0]
+        if solo_e:
+            tier_es = TIER_ES.get(str(solo_e.get("tier", "")).upper(), str(solo_e.get("tier", "")))
+            div = str(solo_e.get("rank", "")).strip()
+            lp = int(solo_e.get("leaguePoints", 0) or 0)
+            rw = int(solo_e.get("wins", 0) or 0)
+            rl = int(solo_e.get("losses", 0) or 0)
+            rt = rw + rl
+            rwr = round((rw / rt) * 100.0, 1) if rt > 0 else 0.0
+            rank_label = f"{tier_es} {div} ({lp} LP)".strip()
+            ranked_record = f"{rw}V {rl}D ({rwr}%)"
+
+    # 3) Match-V5: IDs de las últimas 20 Solo/Dúo (queue=420)
+    queue_label = "Clasificatoria Solo/Dúo"
+    st_ids, match_ids = _riot_get(
+        f"https://{reg_host}/lol/match/v5/matches/by-puuid/{puuid}/ids?queue=420&start=0&count=20",
+        key,
+    )
+    if st_ids != 200 or not isinstance(match_ids, list) or len(match_ids) < 5:
+        st_ids2, match_ids2 = _riot_get(
+            f"https://{reg_host}/lol/match/v5/matches/by-puuid/{puuid}/ids?start=0&count=20",
+            key,
+        )
+        if st_ids2 == 200 and isinstance(match_ids2, list) and len(match_ids2) > len(match_ids or []):
+            match_ids = match_ids2
+            queue_label = "Partidas recientes"
+
+    if not match_ids:
+        return {"ok": False, "error": "No se encontraron partidas recientes en Riot API."}
+
+    def _fetch_one(mid: str) -> dict | None:
+        code, mdata = _riot_get(f"https://{reg_host}/lol/match/v5/matches/{mid}", key, timeout=8.0)
+        return mdata if code == 200 and isinstance(mdata, dict) else None
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        matches = [m for m in pool.map(_fetch_one, match_ids[:20]) if m]
+
+    total_g = 0
+    wins = 0
+    k_sum = d_sum = a_sum = pinks_sum = cs_min_sum = 0.0
+    role_counts: dict[str, int] = {}
+    champ_map: dict[str, dict] = {}
+
+    for m in matches:
+        info = m.get("info", {}) or {}
+        dur_sec = float(info.get("gameDuration", 0) or 0)
+        if dur_sec < 300:
+            continue
+        dur_min = dur_sec / 60.0
+        parts = info.get("participants", []) or []
+        me = next((p for p in parts if p.get("puuid") == puuid), None)
+        if not me:
+            continue
+
+        cname = normalize_champ_name(me.get("championName", ""))
+        if not cname or cname == "Sin elegir":
+            continue
+
+        win = bool(me.get("win", False))
+        k = int(me.get("kills", 0) or 0)
+        d = int(me.get("deaths", 0) or 0)
+        a = int(me.get("assists", 0) or 0)
+        cs = int(me.get("totalMinionsKilled", 0) or 0) + int(me.get("neutralMinionsKilled", 0) or 0)
+        pinks = int(me.get("visionWardsBoughtInGame", 0) or 0)
+        cs_m = cs / dur_min
+
+        pos_raw = str(me.get("teamPosition", "") or me.get("individualPosition", "")).upper()
+        role_lbl = POS_TO_ROLE.get(pos_raw) or infer_role_from_champ(cname, "")
+
+        total_g += 1
+        if win:
+            wins += 1
+        k_sum += k
+        d_sum += d
+        a_sum += a
+        pinks_sum += pinks
+        cs_min_sum += cs_m
+        role_counts[role_lbl] = role_counts.get(role_lbl, 0) + 1
+
+        cm = champ_map.setdefault(
+            cname, {"champ": cname, "games": 0, "wins": 0, "losses": 0, "k": 0, "d": 0, "a": 0, "cs_m_sum": 0.0}
+        )
+        cm["games"] += 1
+        if win:
+            cm["wins"] += 1
+        else:
+            cm["losses"] += 1
+        cm["k"] += k
+        cm["d"] += d
+        cm["a"] += a
+        cm["cs_m_sum"] += cs_m
+
+    if total_g == 0:
+        return {"ok": False, "error": "No se pudieron procesar partidas válidas desde Riot API."}
+
+    champions = []
+    hot_champs = []
+    cold_champs = []
+    for cm in champ_map.values():
+        n = cm["games"]
+        wr = round((cm["wins"] / n) * 100.0, 1)
+        avg_d = round(cm["d"] / n, 1)
+        avg_cs = round(cm["cs_m_sum"] / n, 1)
+        kda = round((cm["k"] + cm["a"]) / max(1, cm["d"]), 2)
+        tier = "neutral"
+        if n >= 2 and wr >= 55.0:
+            tier = "hot"
+            hot_champs.append(cm["champ"])
+        elif n >= 3 and wr <= 40.0:
+            tier = "cold"
+            cold_champs.append(cm["champ"])
+        champions.append(
+            {
+                "champ": cm["champ"],
+                "icon": get_champion_icon(cm["champ"]),
+                "games": n,
+                "wins": cm["wins"],
+                "losses": cm["losses"],
+                "wr_pct": wr,
+                "kda": kda,
+                "avg_deaths": avg_d,
+                "avg_cs": avg_cs,
+                "tier": tier,
+            }
+        )
+
+    champions.sort(key=lambda x: (-x["games"], -x["wr_pct"]))
+    main_role = max(role_counts.items(), key=lambda x: x[1])[0] if role_counts else "ADC"
+
+    return {
+        "ok": True,
+        "source": "riot_api",
+        "riot_id": canonical_id,
+        "rank_label": rank_label,
+        "ranked_record": ranked_record,
+        "queue_analyzed": queue_label,
+        "games_analyzed": total_g,
+        "recent_wr": round((wins / total_g) * 100.0, 1),
+        "main_role": main_role,
+        "avg_kills": round(k_sum / total_g, 1),
+        "avg_deaths": round(d_sum / total_g, 1),
+        "avg_assists": round(a_sum / total_g, 1),
+        "avg_cs_min": round(cs_min_sum / total_g, 1),
+        "avg_pinks": round(pinks_sum / total_g, 1),
+        "hot_champs": hot_champs,
+        "cold_champs": cold_champs,
+        "champions": champions[:8],
+    }

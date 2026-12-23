@@ -59,6 +59,7 @@ from lcu_client import (
 )
 from live_client import poll_live_game
 from opgg_fallback import fetch_opgg_profile_analysis
+from riot_api import fetch_riot_api_profile_analysis
 from voice import VoiceCoach
 
 app = Flask(__name__)
@@ -615,6 +616,7 @@ def api_settings():
                 "main_pool": config.MAIN_POOL_RAW,
                 "github_repo": config.GITHUB_REPO,
                 "gemini_configured": bool(config.GEMINI_API_KEY),
+                "riot_api_configured": bool(config.RIOT_API_KEY),
                 "discord_configured": bool(config.DISCORD_WEBHOOK_URL),
                 "preferences": load_preferences(),
             }
@@ -640,6 +642,11 @@ def api_settings():
         if val:
             config.GEMINI_API_KEY = val
             updates["GEMINI_API_KEY"] = val
+    if "riot_api_key" in body:
+        val = str(body["riot_api_key"]).strip()
+        if val:
+            config.RIOT_API_KEY = val
+            updates["RIOT_API_KEY"] = val
     if "github_repo" in body:
         val = str(body["github_repo"]).strip()
         config.GITHUB_REPO = val
@@ -668,6 +675,7 @@ def api_settings():
             "main_pool": config.MAIN_POOL_RAW,
             "github_repo": config.GITHUB_REPO,
             "gemini_configured": bool(config.GEMINI_API_KEY),
+            "riot_api_configured": bool(config.RIOT_API_KEY),
             "discord_configured": bool(config.DISCORD_WEBHOOK_URL),
             "preferences": prefs,
             "porofessor_url": poro_url,
@@ -697,20 +705,30 @@ def api_analyze_profile():
             config.ACCOUNT_NAME = detected_id
             update_env_values({"ACCOUNT_NAME": detected_id})
 
-    # Capa 2: Respaldo/enriquecimiento automático en OP.GG si LoL está cerrado o si LCU devolvió pocas partidas (< 15)
+    # Capa 2: API Oficial de Riot Games (si RIOT_API_KEY está configurada y LCU devolvió < 15 partidas)
     lcu_ok = bool(analysis.get("ok"))
     lcu_games = int(analysis.get("games_analyzed", 0) or 0) if lcu_ok else 0
+    target_id = (
+        str(analysis.get("riot_id", "")).strip()
+        if analysis.get("riot_id") and "#" in str(analysis.get("riot_id"))
+        else config.ACCOUNT_NAME
+    )
+
+    if config.RIOT_API_KEY and ((not lcu_ok) or lcu_games < 15):
+        riot_analysis = fetch_riot_api_profile_analysis(target_id, config.ACCOUNT_REGION, config.RIOT_API_KEY)
+        if riot_analysis.get("ok"):
+            riot_games = int(riot_analysis.get("games_analyzed", 0) or 0)
+            if (not lcu_ok) or (riot_games > lcu_games):
+                analysis = riot_analysis
+                lcu_ok = True
+                lcu_games = riot_games
+
+    # Capa 3: Respaldo silencioso solo si aún faltan datos (< 15 partidas)
     if (not lcu_ok) or lcu_games < 15:
-        target_id = (
-            str(analysis.get("riot_id", "")).strip()
-            if analysis.get("riot_id") and "#" in str(analysis.get("riot_id"))
-            else config.ACCOUNT_NAME
-        )
         opgg_analysis = fetch_opgg_profile_analysis(target_id, config.ACCOUNT_REGION)
         if opgg_analysis.get("ok"):
             opgg_games = int(opgg_analysis.get("games_analyzed", 0) or 0)
             if (not lcu_ok) or (opgg_games > lcu_games):
-                # Conservar el rango/LP en tiempo real de LCU si estaba conectado
                 if lcu_ok and analysis.get("rank_label") and "Sin clasificar" not in str(analysis.get("rank_label")):
                     opgg_analysis["rank_label"] = analysis["rank_label"]
                     if analysis.get("ranked_record"):

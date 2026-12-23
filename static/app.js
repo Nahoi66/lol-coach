@@ -1065,6 +1065,13 @@ async function openSettingsModal() {
     document.getElementById('set-gemini').placeholder = s.gemini_configured
       ? 'Clave Gemini activa (deja vacío para mantenerla)'
       : 'Pega tu clave de Google AI Studio';
+    const riotEl = document.getElementById('set-riot-api');
+    if (riotEl) {
+      riotEl.value = '';
+      riotEl.placeholder = s.riot_api_configured
+        ? 'Clave Riot API activa (deja vacío para mantenerla)'
+        : 'RGAPI-... (developer.riotgames.com)';
+    }
     document.getElementById('set-github').value = s.github_repo || '';
     document.getElementById('set-discord').value = '';
     document.getElementById('set-discord').placeholder = s.discord_configured
@@ -1135,6 +1142,8 @@ async function saveSettings() {
   };
   const gem = document.getElementById('set-gemini').value.trim();
   if (gem) payload.gemini_api_key = gem;
+  const riotKey = document.getElementById('set-riot-api') ? document.getElementById('set-riot-api').value.trim() : '';
+  if (riotKey) payload.riot_api_key = riotKey;
   const disc = document.getElementById('set-discord').value.trim();
   if (disc) payload.discord_webhook_url = disc;
 
