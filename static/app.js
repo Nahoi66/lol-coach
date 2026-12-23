@@ -1331,6 +1331,72 @@ function renderIdleDashboard(prof) {
   } else if (lpChartEl) {
     lpChartEl.classList.add('hidden');
   }
+
+  // Tarjeta 3: Roles Principales (5 carriles con barras dobles verde/rojo + WR%)
+  const rolesEl = document.getElementById('dash-roles-chart');
+  const rolesSub = document.getElementById('dash-roles-sub');
+  if (rolesEl) {
+    const rb = Array.isArray(prof.roles_breakdown) && prof.roles_breakdown.length > 0
+      ? prof.roles_breakdown
+      : ['Top', 'Jungla', 'Mid', 'ADC', 'Support'].map(r => ({ role: r, games: 0, wins: 0, losses: 0, wr_pct: 0 }));
+    if (rolesSub) rolesSub.textContent = `${prof.games_analyzed || 0} partidas · ${prof.dash_queue === 'flex' ? 'Flexible' : 'Solo/Dúo'}`;
+    const maxVal = Math.max(1, ...rb.map(x => Math.max(Number(x.wins) || 0, Number(x.losses) || 0)));
+    const ROLE_SVGS = {
+      Top: '<svg class="role-svg-ico" viewBox="0 0 24 24" fill="none"><path d="M4 4h12l-3 3H7v6l-3 3V4z" fill="#cbd5e1"/><path d="M20 20H8l3-3h6v-6l3-3v12z" fill="#475569"/><rect x="10" y="10" width="4" height="4" fill="#64748b"/></svg>',
+      Jungla: '<svg class="role-svg-ico" viewBox="0 0 24 24" fill="none"><path d="M12 3c-1.5 4.2-2.2 7.5-2 11 1.2 2.2 2 4.5 2 7 0-2.5.8-4.8 2-7 .2-3.5-.5-6.8-2-11z" fill="#cbd5e1"/><path d="M5 7c2.8 2.2 4.3 5 4.5 8.5-2.2-1.4-4-3.7-4.5-8.5zM19 7c-2.8 2.2-4.3 5-4.5 8.5 2.2-1.4 4-3.7 4.5-8.5z" fill="#94a3b8"/></svg>',
+      Mid: '<svg class="role-svg-ico" viewBox="0 0 24 24" fill="none"><path d="M4 17L17 4h3v3L7 20H4v-3z" fill="#cbd5e1"/><path d="M4 4h8l-3 3H7v2L4 12V4zm16 16h-8l3-3h2v-2l3-3v8z" fill="#475569"/></svg>',
+      ADC: '<svg class="role-svg-ico" viewBox="0 0 24 24" fill="none"><path d="M20 20H8l3-3h6v-6l3-3v12z" fill="#cbd5e1"/><path d="M4 4h12l-3 3H7v6l-3 3V4z" fill="#475569"/><rect x="10" y="10" width="4" height="4" fill="#64748b"/></svg>',
+      Support: '<svg class="role-svg-ico" viewBox="0 0 24 24" fill="none"><path d="M12 4l3 4-3 12-3-12 3-4z" fill="#cbd5e1"/><path d="M3 8l6 1-2 5-4-6zm18 0l-6 1 2 5 4-6z" fill="#94a3b8"/></svg>',
+    };
+    rolesEl.innerHTML = rb.map(r => {
+      const g = Number(r.games) || 0;
+      const w = Number(r.wins) || 0;
+      const l = Number(r.losses) || 0;
+      const wr = Number(r.wr_pct) || 0;
+      const wH = w > 0 ? Math.max(8, Math.round((w / maxVal) * 82)) : 2;
+      const lH = l > 0 ? Math.max(8, Math.round((l / maxVal) * 82)) : 2;
+      const wrCol = g === 0 ? 'var(--muted)' : (wr >= 53 ? '#10b981' : (wr < 46 ? '#e84057' : '#f3f4f8'));
+      return `<div class="role-col htip-wrap" title="${r.role}: ${w}V - ${l}D (${wr}%)">
+        <div class="role-bars-box">
+          <div class="role-bar win ${w === 0 ? 'zero' : ''}" style="height:${wH}px;"></div>
+          <div class="role-bar loss ${l === 0 ? 'zero' : ''}" style="height:${lH}px;"></div>
+        </div>
+        ${ROLE_SVGS[r.role] || ''}
+        <div class="role-games-num">${g}</div>
+        <div class="role-wr-num" style="color:${wrCol};">${g > 0 ? wr.toFixed(1) + '%' : '0.0%'}</div>
+        <div class="htip-card">
+          <div class="htip-title">${r.role} · ${g} partidas</div>
+          <div class="htip-line"><span class="k-num">${w}V</span> - <span class="d-num">${l}D</span> (${wr.toFixed(1)}% WR)</div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // Tarjeta 4: Más Jugado Con (Sinergia de Dúo / Flexible)
+  const pwEl = document.getElementById('dash-played-with');
+  if (pwEl) {
+    const pw = Array.isArray(prof.played_with) ? prof.played_with : [];
+    if (pw.length === 0) {
+      pwEl.innerHTML = `<div class="pw-empty">Sin compañeros repetidos en tus últimas ${prof.games_analyzed || 20} partidas.<br><span style="font-size:0.78rem;">Cuando juegues en Dúo o Flexible (2+ partidas juntos) aparecerán aquí.</span></div>`;
+    } else {
+      pwEl.innerHTML = pw.map(p => {
+        const wr = Number(p.wr_pct) || 0;
+        const wrCol = wr >= 55 ? '#10b981' : (wr < 45 ? '#e84057' : '#f3f4f8');
+        const ava = p.icon ? `<img class="pw-avatar" src="${p.icon}" alt="${p.name}" />` : '';
+        return `<div class="pw-row">
+          <div class="pw-left">
+            ${ava}
+            <div class="pw-name">${p.name}</div>
+          </div>
+          <div class="pw-right">
+            <span class="muted">${p.wins}V ${p.losses}D</span>
+            <span class="muted">·</span>
+            <strong style="color:${wrCol};">${wr.toFixed(1)}%</strong>
+          </div>
+        </div>`;
+      }).join('');
+    }
+  }
 }
 
 function showLpHover(idx) {

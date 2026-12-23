@@ -99,14 +99,14 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
     canonical_id = f"{acc_data.get('gameName', game_name)}#{acc_data.get('tagLine', tag_line)}"
 
     # 2) Summoner-V4 (Foto de invocador + Nivel) + League-V4 (Solo/Dúo + Flexible)
+    dd_ver = get_ddragon_version()
     profile_icon_url = None
     summoner_level = None
     st_sum, sum_data = _riot_get(f"https://{plat_host}/lol/summoner/v4/summoners/by-puuid/{puuid}", key)
     if st_sum == 200 and isinstance(sum_data, dict):
         icon_id = sum_data.get("profileIconId")
         if icon_id is not None:
-            ver = get_ddragon_version()
-            profile_icon_url = f"https://ddragon.leagueoflegends.com/cdn/{ver}/img/profileicon/{icon_id}.png"
+            profile_icon_url = f"https://ddragon.leagueoflegends.com/cdn/{dd_ver}/img/profileicon/{icon_id}.png"
         if sum_data.get("summonerLevel") is not None:
             summoner_level = int(sum_data["summonerLevel"])
 
@@ -172,6 +172,11 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
     k_sum = d_sum = a_sum = pinks_sum = cs_min_sum = vis_sum = 0.0
     dmg_share_sum = gold_share_sum = dpm_sum = gpm_sum = kp_sum = 0.0
     role_counts: dict[str, int] = {}
+    role_stats: dict[str, dict] = {
+        r: {"role": r, "games": 0, "wins": 0, "losses": 0}
+        for r in ("Top", "Jungla", "Mid", "ADC", "Support")
+    }
+    teammate_map: dict[str, dict] = {}
     champ_map: dict[str, dict] = {}
     match_chron: list[dict] = []
 
@@ -225,6 +230,43 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         gpm_sum += my_gold / dur_min
         kp_sum += ((k + a) / team_kills) * 100.0
         role_counts[role_lbl] = role_counts.get(role_lbl, 0) + 1
+        if role_lbl in role_stats:
+            rs = role_stats[role_lbl]
+            rs["games"] += 1
+            if win:
+                rs["wins"] += 1
+            else:
+                rs["losses"] += 1
+
+        for tm in teammates:
+            tm_puuid = tm.get("puuid")
+            if not tm_puuid or tm_puuid == puuid:
+                continue
+            tm_name = str(tm.get("riotIdGameName") or tm.get("summonerName") or "").strip()
+            tm_tag = str(tm.get("riotIdTagline") or "").strip()
+            if not tm_name:
+                continue
+            tm_icon_id = tm.get("profileIcon")
+            tm_entry = teammate_map.setdefault(
+                tm_puuid,
+                {
+                    "name": tm_name,
+                    "tag": tm_tag,
+                    "icon": (
+                        f"https://ddragon.leagueoflegends.com/cdn/{dd_ver}/img/profileicon/{tm_icon_id}.png"
+                        if tm_icon_id is not None
+                        else None
+                    ),
+                    "games": 0,
+                    "wins": 0,
+                    "losses": 0,
+                },
+            )
+            tm_entry["games"] += 1
+            if win:
+                tm_entry["wins"] += 1
+            else:
+                tm_entry["losses"] += 1
 
         cm = champ_map.setdefault(
             cname, {"champ": cname, "games": 0, "wins": 0, "losses": 0, "k": 0, "d": 0, "a": 0, "cs_m_sum": 0.0}
@@ -292,6 +334,20 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
     champions.sort(key=lambda x: (-x["games"], -x["wr_pct"]))
     main_role = max(role_counts.items(), key=lambda x: x[1])[0] if role_counts else "ADC"
 
+    roles_breakdown = []
+    for r in ("Top", "Jungla", "Mid", "ADC", "Support"):
+        rs = role_stats[r]
+        g = rs["games"]
+        wr = round((rs["wins"] / g) * 100.0, 1) if g > 0 else 0.0
+        roles_breakdown.append({**rs, "wr_pct": wr})
+
+    played_with = []
+    for tm in teammate_map.values():
+        if tm["games"] >= 2:
+            wr = round((tm["wins"] / tm["games"]) * 100.0, 1)
+            played_with.append({**tm, "wr_pct": wr})
+    played_with.sort(key=lambda x: (-x["games"], -x["wr_pct"]))
+
     return {
         "ok": True,
         "source": "riot_api",
@@ -303,6 +359,8 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         "flex_rank_label": flex_rank_label,
         "flex_record": flex_record,
         "lp_progress": lp_progress,
+        "roles_breakdown": roles_breakdown,
+        "played_with": played_with[:5],
         "queue_analyzed": queue_label,
         "games_analyzed": total_g,
         "recent_wr": round((wins / total_g) * 100.0, 1),
