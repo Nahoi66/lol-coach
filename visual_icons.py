@@ -15,6 +15,20 @@ _loaded = False
 _version = "16.24.1"
 _champ_norm_to_dd_id: dict[str, str] = {}
 _rune_norm_to_icon: dict[str, str] = {}
+_tree_norm_to_id: dict[str, int] = {}
+_rune_norm_to_id: dict[str, int] = {}
+_tree_default_perks: dict[int, list[int]] = {}
+
+STAT_SHARD_IDS = {
+    "velocidad de ataque": 5005,
+    "fuerza adaptable": 5008,
+    "velocidad de habilidad": 5007,
+    "vida progresiva": 5001,
+    "vida fija": 5011,
+    "vida": 5011,
+    "velocidad de movimiento": 5010,
+    "tenacidad": 5013,
+}
 
 SUMMONER_SPELL_KEYS = {
     "destello": "SummonerFlash",
@@ -128,23 +142,40 @@ def load_visual_icons() -> str:
             if nk:
                 _champ_norm_to_dd_id[nk] = dd_id
 
-    # 2) Runas (árboles, claves y menores)
+    # 2) Runas (árboles, claves y menores: íconos + IDs oficiales para importar al cliente LCU)
     r_raw = read_json_cache(RUNES_ES_MX_PATH)
     _rune_norm_to_icon.clear()
+    _tree_norm_to_id.clear()
+    _rune_norm_to_id.clear()
+    _tree_default_perks.clear()
     if isinstance(r_raw, list):
         for tree in r_raw:
+            tid = int(tree.get("id", 0) or 0)
             t_icon = str(tree.get("icon", "")).strip()
             for tk in (tree.get("name", ""), tree.get("key", "")):
                 nk = _norm(tk)
-                if nk and t_icon:
-                    _rune_norm_to_icon[nk] = t_icon
+                if nk:
+                    if t_icon:
+                        _rune_norm_to_icon[nk] = t_icon
+                    if tid:
+                        _tree_norm_to_id[nk] = tid
+            defaults = []
             for slot in tree.get("slots", []) or []:
-                for rune in slot.get("runes", []) or []:
+                runes_in_slot = slot.get("runes", []) or []
+                if runes_in_slot and runes_in_slot[0].get("id"):
+                    defaults.append(int(runes_in_slot[0]["id"]))
+                for rune in runes_in_slot:
+                    rid = int(rune.get("id", 0) or 0)
                     r_icon = str(rune.get("icon", "")).strip()
                     for rk in (rune.get("name", ""), rune.get("key", "")):
                         nk = _norm(rk)
-                        if nk and r_icon:
-                            _rune_norm_to_icon[nk] = r_icon
+                        if nk:
+                            if r_icon:
+                                _rune_norm_to_icon[nk] = r_icon
+                            if rid:
+                                _rune_norm_to_id[nk] = rid
+            if tid and defaults:
+                _tree_default_perks[tid] = defaults
 
     _loaded = True
     return _version
@@ -221,3 +252,90 @@ def get_shard_icon(shard_name: str | None) -> str | None:
         if k in nk:
             return f"https://ddragon.leagueoflegends.com/cdn/img/{path}"
     return None
+
+
+def _resolve_rune_id(name: str | None) -> int | None:
+    if not name:
+        return None
+    if not _loaded:
+        load_visual_icons()
+    nk = _norm(name)
+    if nk in _rune_norm_to_id:
+        return _rune_norm_to_id[nk]
+    alias = RUNE_ALIASES.get(nk)
+    if alias:
+        ak = _norm(alias)
+        if ak in _rune_norm_to_id:
+            return _rune_norm_to_id[ak]
+    for k, rid in _rune_norm_to_id.items():
+        if len(nk) >= 5 and (nk in k or k in nk):
+            return rid
+    return None
+
+
+def _resolve_tree_id(name: str | None) -> int | None:
+    if not name:
+        return None
+    if not _loaded:
+        load_visual_icons()
+    nk = _norm(name)
+    return _tree_norm_to_id.get(nk)
+
+
+def _resolve_shard_id(name: str | None, fallback: int = 5008) -> int:
+    nk = _norm(name or "")
+    for k, sid in STAT_SHARD_IDS.items():
+        if k in nk:
+            return sid
+    return fallback
+
+
+def resolve_rune_page_ids(runes: dict) -> dict | None:
+    """Convierte una recomendación de runas de advisor.py a los IDs oficiales de Riot para LCU."""
+    if not isinstance(runes, dict):
+        return None
+    if not _loaded:
+        load_visual_icons()
+
+    primary_id = _resolve_tree_id(runes.get("primaria")) or 8000  # Precisión
+    sub_id = _resolve_tree_id(runes.get("secundaria")) or 8300    # Inspiración
+    if sub_id == primary_id:
+        sub_id = 8300 if primary_id != 8300 else 8400
+
+    p_defaults = _tree_default_perks.get(primary_id, [8008, 8009, 9104, 8014])
+    s_defaults = _tree_default_perks.get(sub_id, [8351, 8304, 8345, 8347])
+
+    keystone_id = _resolve_rune_id(runes.get("clave")) or p_defaults[0]
+    p_minors = []
+    for idx, rn in enumerate((runes.get("menores_primarias") or [])[:3]):
+        rid = _resolve_rune_id(rn)
+        if rid:
+            p_minors.append(rid)
+        elif idx + 1 < len(p_defaults):
+            p_minors.append(p_defaults[idx + 1])
+    while len(p_minors) < 3 and len(p_defaults) > len(p_minors) + 1:
+        p_minors.append(p_defaults[len(p_minors) + 1])
+
+    s_minors = []
+    for idx, rn in enumerate((runes.get("menores_secundarias") or [])[:2]):
+        rid = _resolve_rune_id(rn)
+        if rid:
+            s_minors.append(rid)
+        elif idx + 1 < len(s_defaults):
+            s_minors.append(s_defaults[idx + 1])
+    while len(s_minors) < 2 and len(s_defaults) > len(s_minors) + 1:
+        s_minors.append(s_defaults[len(s_minors) + 1])
+
+    shard_names = list(runes.get("fragmentos") or [])
+    shard_fallbacks = [5005, 5008, 5001]
+    shards = [
+        _resolve_shard_id(shard_names[i] if i < len(shard_names) else "", shard_fallbacks[i])
+        for i in range(3)
+    ]
+
+    selected = [keystone_id] + p_minors[:3] + s_minors[:2] + shards[:3]
+    return {
+        "primaryStyleId": primary_id,
+        "subStyleId": sub_id,
+        "selectedPerkIds": selected,
+    }

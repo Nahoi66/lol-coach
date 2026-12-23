@@ -181,6 +181,66 @@ async function setDemo(mode) {
 }
 
 const expandedMatches = new Set();
+let historyScope = 'block';
+
+function setHistoryScope(scope) {
+  historyScope = scope === 'all' ? 'all' : 'block';
+  const bBtn = document.getElementById('hscope-block');
+  const aBtn = document.getElementById('hscope-all');
+  if (bBtn) bBtn.classList.toggle('active', historyScope === 'block');
+  if (aBtn) aBtn.classList.toggle('active', historyScope === 'all');
+  _lastBlockSig = '';
+  fetchState();
+}
+
+async function applyRunesToLoL() {
+  const btn = document.getElementById('btn-apply-runes');
+  const st = document.getElementById('apply-runes-status');
+  if (btn) btn.disabled = true;
+  if (st) {
+    st.classList.remove('hidden');
+    st.textContent = 'Aplicando página de runas en tu cliente de LoL...';
+  }
+  try {
+    const res = await fetch('/api/apply-runes', { method: 'POST' });
+    const data = await res.json();
+    if (st) {
+      st.textContent = data.ok ? `✅ ${data.message}` : `❌ ${data.error || 'No se pudo aplicar.'}`;
+    }
+  } catch (e) {
+    if (st) st.textContent = '❌ Error de conexión local.';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function renderTrendSparkline(points, key, label, color, targetVal, unit) {
+  const vals = points.map(p => Number(p[key]) || 0);
+  const maxV = Math.max(...vals, targetVal || 1, 1) * 1.15;
+  const w = 260, h = 60, pad = 6;
+  const step = vals.length > 1 ? (w - pad * 2) / (vals.length - 1) : 0;
+  const coords = vals.map((v, i) => {
+    const x = pad + i * step;
+    const y = h - pad - (v / maxV) * (h - pad * 2);
+    return [x, y, v, points[i].champ];
+  });
+  const poly = coords.map(c => `${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(' ');
+  const dots = coords.map(c => `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="3.5" fill="${color}"><title>${c[3]}: ${c[2]}${unit}</title></circle>`).join('');
+  let targetLine = '';
+  if (targetVal) {
+    const ty = h - pad - (targetVal / maxV) * (h - pad * 2);
+    targetLine = `<line x1="${pad}" y1="${ty.toFixed(1)}" x2="${w - pad}" y2="${ty.toFixed(1)}" stroke="rgba(255,255,255,0.22)" stroke-dasharray="4 3" stroke-width="1" />`;
+  }
+  const latest = vals[vals.length - 1];
+  return `<div class="trend-card">
+    <div class="trend-header"><span>${label}</span><strong style="color:${color};">Última: ${latest}${unit}</strong></div>
+    <svg class="trend-svg" viewBox="0 0 ${w} ${h}">
+      ${targetLine}
+      <polyline fill="none" stroke="${color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" points="${poly}" />
+      ${dots}
+    </svg>
+  </div>`;
+}
 
 function formatRoleLabel(role) {
   const r = String(role || '--').trim().toUpperCase();
@@ -205,8 +265,14 @@ function toggleMatchDetail(matchId) {
 
 function renderMatchDetailHtml(g) {
   const det = g.detail;
+  const verdictBanner = g.verdict
+    ? `<div style="margin-bottom:10px;padding:8px 12px;border-radius:7px;background:rgba(83,131,232,0.1);border:1px solid rgba(83,131,232,0.3);font-size:0.84rem;">
+        <strong>Revisión Post-Partida (${g.grade || 'B'}):</strong> ${g.verdict}
+       </div>`
+    : '';
   if (!det || (!det.allies?.length && !det.enemies?.length)) {
     return `<div class="match-detail-box muted">
+      ${verdictBanner}
       Detalle 5v5 (ítems y jugadores) se guarda automáticamente a partir de tus próximas partidas.
       Resumen guardado: <strong>${g.Champ}</strong> (${formatRoleLabel(g.Rol)}) · ${g.K}/${g.D}/${g.A} · ${g.CS_min} CS/m · ${g.KP}% KP · ${g.Duracion_min} min.
     </div>`;
@@ -233,6 +299,7 @@ function renderMatchDetailHtml(g) {
     return `<div class="md-team-col"><div class="md-team-title" style="color:${titleColor};">${title}</div>${rows}</div>`;
   };
   return `<div class="match-detail-box">
+    ${verdictBanner}
     <div class="md-teams">
       ${renderTeam(det.allies, 'Tu Equipo', '#8ab4f8')}
       ${renderTeam(det.enemies, 'Equipo Rival', '#f87171')}
@@ -727,13 +794,39 @@ function renderBlock(block) {
     }
   }
 
+  // Gráfico SVG de tendencia (Muertes y CS/m últimas partidas)
+  const trendBox = document.getElementById('trend-chart-box');
+  const pts = block.trend_points || [];
+  if (trendBox && pts.length >= 2) {
+    trendBox.classList.remove('hidden');
+    const maxD = block.adaptive ? block.adaptive.max_deaths : 4.5;
+    const minCs = block.adaptive ? block.adaptive.min_cs : 6.8;
+    trendBox.innerHTML = `
+      <div class="label">📈 Evolución reciente (${pts.length} partidas · línea punteada = meta)</div>
+      <div class="trend-grid">
+        ${renderTrendSparkline(pts, 'deaths', 'Muertes por partida (menor es mejor)', '#f87171', maxD, ' D')}
+        ${renderTrendSparkline(pts, 'cs_min', 'Farmeo (CS/min)', '#6ee7b7', minCs, ' CS/m')}
+        ${renderTrendSparkline(pts, 'kp', 'Participación (KP%)', '#8ab4f8', block.adaptive ? block.adaptive.min_kp : 52, '%')}
+      </div>
+    `;
+  } else if (trendBox) {
+    trendBox.classList.add('hidden');
+  }
+
+  const allBtn = document.getElementById('hscope-all');
+  if (allBtn) allBtn.textContent = `Historial completo (${block.total_games || 0})`;
+
+  const rowsToShow = (historyScope === 'all' && Array.isArray(block.all_games) && block.all_games.length)
+    ? block.all_games
+    : (block.last_3 || []);
+
   const tbody = document.getElementById('block-table-body');
-  if (!block.last_3 || block.last_3.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="10" class="muted center">Aún no hay partidas guardadas. Al terminar tu próxima partida se guardará sola.</td></tr>';
+  if (!rowsToShow || rowsToShow.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="11" class="muted center">Aún no hay partidas guardadas. Al terminar tu próxima partida se guardará sola.</td></tr>';
     return;
   }
 
-  tbody.innerHTML = block.last_3.map((g, idx) => {
+  tbody.innerHTML = rowsToShow.map((g, idx) => {
     const t = g.tickets;
     const tHtml = t ? `${t.icons} <span class="muted">(${t.passed}/${t.total})</span>` : '--';
     const cIcon = g.champion_icon ? `<img class="champ-icon-xs" src="${g.champion_icon}" alt="${g.Champ}" />` : '';
@@ -742,11 +835,14 @@ function renderBlock(block) {
     const resTxt = g.Resultado === 'V' ? '<span class="lp-plus">Victoria</span>' : (g.Resultado === 'D' ? '<span class="lp-minus">Derrota</span>' : '<span class="muted">--</span>');
     const lpRaw = String(g.LP_delta || '').trim();
     const lpHtml = lpRaw ? ` <span class="${lpRaw.startsWith('-') ? 'lp-minus' : 'lp-plus'}">(${lpRaw} PL)</span>` : '';
+    const gr = g.grade || 'B';
+    const grCls = gr.startsWith('S') ? 'mgrade-s' : (gr === 'A' ? 'mgrade-a' : (gr === 'C' ? 'mgrade-c' : 'mgrade-b'));
     return `
-      <tr class="match-row-click" onclick="toggleMatchDetail('${matchId}')" title="Clic para ver el detalle completo de la partida">
+      <tr class="match-row-click" onclick="toggleMatchDetail('${matchId}')" title="Clic para ver la revisión post-partida y el detalle 5v5">
         <td>${g.Fecha}</td>
         <td>${cIcon}<strong>${g.Champ}</strong></td>
         <td><span class="role-tag">${formatRoleLabel(g.Rol)}</span></td>
+        <td><span class="mgrade ${grCls}">${gr}</span></td>
         <td>${resTxt}${lpHtml}</td>
         <td><span class="k-num">${g.K}</span> / <span class="d-num">${g.D}</span> / <span class="a-num">${g.A}</span></td>
         <td>${g.CS_min}</td>
@@ -756,7 +852,7 @@ function renderBlock(block) {
         <td class="muted" id="md-arr-${matchId}">${isOpen ? '▴' : '▾'}</td>
       </tr>
       <tr id="md-row-${matchId}" class="match-detail-row ${isOpen ? '' : 'hidden'}">
-        <td colspan="10">${renderMatchDetailHtml(g)}</td>
+        <td colspan="11">${renderMatchDetailHtml(g)}</td>
       </tr>
     `;
   }).join('');

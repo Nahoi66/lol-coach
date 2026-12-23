@@ -170,8 +170,12 @@
         <div class="card">
           <div class="card-header">
             <h2>Runas & Orden de Habilidades</h2>
-            <span id="cs-role-badge" class="pill pill-subtle">--</span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button id="btn-apply-runes" class="btn btn-primary" style="padding:5px 11px;font-size:0.78rem;" onclick="applyRunesToLoL()">⚡ Aplicar Runas en LoL</button>
+              <span id="cs-role-badge" class="pill pill-subtle">--</span>
+            </div>
           </div>
+          <div id="apply-runes-status" class="muted hidden" style="margin:-6px 0 10px 0;font-size:0.8rem;"></div>
           <div id="cs-skill-order" class="skill-matrix">
             <div class="skill-matrix-top">
               <span class="label">Orden de Habilidades (Lvl 1–10)</span>
@@ -289,16 +293,25 @@
         </div>
       </div>
 
-      <!-- Pestañas separadas por Cola (no mezcla Solo/Dúo con Flex, Normales ni ARAM) -->
-      <div class="queue-tabs">
-        <button class="btn-chip active" id="qtab-soloduo" onclick="selectQueue('Solo/Dúo')">Solo/Dúo <span id="qcnt-soloduo">(0)</span></button>
-        <button class="btn-chip" id="qtab-flex" onclick="selectQueue('Flexible')">Flexible <span id="qcnt-flex">(0)</span></button>
-        <button class="btn-chip" id="qtab-normal" onclick="selectQueue('Normal')">Normal <span id="qcnt-normal">(0)</span></button>
-        <button class="btn-chip" id="qtab-aram" onclick="selectQueue('ARAM')">ARAM <span id="qcnt-aram">(0)</span></button>
+      <!-- Pestañas separadas por Cola + selector Bloque vs Historial completo -->
+      <div class="queue-tabs" style="justify-content:space-between;align-items:center;">
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button class="btn-chip active" id="qtab-soloduo" onclick="selectQueue('Solo/Dúo')">Solo/Dúo <span id="qcnt-soloduo">(0)</span></button>
+          <button class="btn-chip" id="qtab-flex" onclick="selectQueue('Flexible')">Flexible <span id="qcnt-flex">(0)</span></button>
+          <button class="btn-chip" id="qtab-normal" onclick="selectQueue('Normal')">Normal <span id="qcnt-normal">(0)</span></button>
+          <button class="btn-chip" id="qtab-aram" onclick="selectQueue('ARAM')">ARAM <span id="qcnt-aram">(0)</span></button>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn-chip active" id="hscope-block" onclick="setHistoryScope('block')">Bloque (3)</button>
+          <button class="btn-chip" id="hscope-all" onclick="setHistoryScope('all')">Historial completo</button>
+        </div>
       </div>
       <div id="rolling-9-bar" class="rolling-bar muted hidden"></div>
 
       <div id="block-checklist" class="checklist-row"></div>
+
+      <!-- Gráfico SVG de evolución (Muertes y CS/m en últimas partidas) -->
+      <div id="trend-chart-box" class="trend-box hidden mt-12"></div>
 
       <div class="table-wrap mt-12">
         <table>
@@ -307,6 +320,7 @@
               <th>Fecha</th>
               <th>Campeón</th>
               <th>Rol</th>
+              <th>Nota</th>
               <th>Resultado / PL</th>
               <th>K/D/A</th>
               <th>CS/m</th>
@@ -317,7 +331,7 @@
             </tr>
           </thead>
           <tbody id="block-table-body">
-            <tr><td colspan="10" class="muted center">Aún no hay partidas guardadas. Al terminar tu próxima partida se guardará sola.</td></tr>
+            <tr><td colspan="11" class="muted center">Aún no hay partidas guardadas. Al terminar tu próxima partida se guardará sola.</td></tr>
           </tbody>
         </table>
       </div>

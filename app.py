@@ -48,12 +48,14 @@ from history import (
 )
 from preferences import load_preferences, save_preferences
 from lcu_client import (
+    apply_rune_page_to_lcu,
     fetch_last_eog_result,
     fetch_lcu_profile_analysis,
     get_current_queue_label,
     get_current_ranked_lp,
     poll_champ_select,
 )
+from visual_icons import resolve_rune_page_ids
 from live_client import poll_live_game
 from riot_api import fetch_riot_api_profile_analysis
 from voice import VoiceCoach
@@ -761,6 +763,32 @@ def api_feedback():
 def api_mute():
     muted = voice_coach.toggle_mute()
     return jsonify({"muted": muted})
+
+
+@app.route("/api/apply-runes", methods=["POST"])
+def api_apply_runes():
+    """Aplica la página de runas recomendada en 1 clic directo al cliente de LoL."""
+    with state_lock:
+        snapshot = dict(app_state)
+    if snapshot.get("demo_mode") == "champ_select":
+        snapshot.update(_build_demo_state("champ_select", snapshot.get("demo_role", "bottom")))
+
+    adv = snapshot.get("champ_select_advice")
+    if not adv or not adv.get("runes"):
+        return jsonify({"ok": False, "error": "Primero pre-selecciona un campeón en Selección de Campeones."}), 400
+
+    resolved = resolve_rune_page_ids(adv["runes"])
+    if not resolved:
+        return jsonify({"ok": False, "error": "No se pudieron resolver los IDs de runas."}), 400
+
+    champ = adv.get("champ") or "LoL"
+    res = apply_rune_page_to_lcu(
+        page_name=f"EloForge: {champ}",
+        primary_style_id=resolved["primaryStyleId"],
+        sub_style_id=resolved["subStyleId"],
+        selected_perk_ids=resolved["selectedPerkIds"],
+    )
+    return jsonify(res), (200 if res.get("ok") else 400)
 
 
 @app.route("/api/shutdown", methods=["POST"])

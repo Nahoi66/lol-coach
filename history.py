@@ -621,32 +621,95 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
         error_1 = f"Sin errores críticos: cumpliste todas las metas de {adaptive['name']}."
         next_rule = "Mantén este nivel en 2 bloques seguidos para subir al siguiente rango de metas."
 
+    def _grade_match(g: dict, g_deaths: bool, g_cs: bool, g_kp: bool) -> tuple[str, str]:
+        k, d, a = int(g["K"]), int(g["D"]), int(g["A"])
+        kda = (k + a) / max(1, d)
+        score = 50
+        if g_deaths:
+            score += 18
+        elif d >= 9:
+            score -= 18
+        if g_cs:
+            score += 14
+        if g_kp:
+            score += 12
+        if kda >= 4.0:
+            score += 14
+        elif kda >= 2.5:
+            score += 6
+        elif kda < 1.3:
+            score -= 12
+        if g.get("Resultado") == "V":
+            score += 6
+        if score >= 94:
+            grade = "S+"
+        elif score >= 84:
+            grade = "S"
+        elif score >= 70:
+            grade = "A"
+        elif score >= 52:
+            grade = "B"
+        else:
+            grade = "C"
+
+        # Diagnóstico breve de 1 línea para revisión post-partida
+        if d >= 8:
+            verdict = f"Demasiadas muertes ({d}): prioriza posicionamiento seguro y evita peleas sin visión."
+        elif not g_kp:
+            verdict = f"Participación baja ({g['KP']}% KP): rota 30s antes a objetivos con tu equipo."
+        elif not g_cs and g.get("Rol") not in ("Support", "SUP"):
+            verdict = f"Farmeo bajo ({g['CS_min']} CS/m): asegura oleadas antes de buscar peleas."
+        elif grade in ("S+", "S"):
+            verdict = f"Partidaza ({k}/{d}/{a}, {kda:.1f} KDA): excelente control de muertes e impacto."
+        else:
+            verdict = f"Partida sólida ({k}/{d}/{a}, {g['KP']}% KP): mantén consistencia para subir."
+        return grade, verdict
+
     all_details = _load_match_details()
-    enriched_last_3 = []
-    for g in reversed(last_3):
-        c = normalize_champ_name(g["Champ"])
-        g_pool = c not in cold_set
-        g_deaths = g["D"] <= max_d
-        g_cs = (g["CS_min"] >= min_cs) if g.get("Rol") not in ("Support", "SUP") else True
-        g_kp = g["KP"] >= min_kp
-        passed = sum([g_pool, g_deaths, g_cs, g_kp])
-        mkey = f"{g.get('Fecha', '')}|{c}"
-        enriched_last_3.append(
-            {
-                **g,
-                "champion_icon": get_champion_icon(c),
-                "detail": all_details.get(mkey),
-                "tickets": {
-                    "pool": g_pool,
-                    "deaths": g_deaths,
-                    "cs": g_cs,
-                    "kp": g_kp,
-                    "passed": passed,
-                    "total": 4,
-                    "icons": "".join("✅" if ok else "❌" for ok in (g_pool, g_deaths, g_cs, g_kp)),
-                },
-            }
-        )
+
+    def _enrich_rows(row_list: list[dict]) -> list[dict]:
+        out = []
+        for g in reversed(row_list):
+            c = normalize_champ_name(g["Champ"])
+            g_pool = c not in cold_set
+            g_deaths = g["D"] <= max_d
+            g_cs = (g["CS_min"] >= min_cs) if g.get("Rol") not in ("Support", "SUP") else True
+            g_kp = g["KP"] >= min_kp
+            passed = sum([g_pool, g_deaths, g_cs, g_kp])
+            grade, verdict = _grade_match(g, g_deaths, g_cs, g_kp)
+            mkey = f"{g.get('Fecha', '')}|{c}"
+            out.append(
+                {
+                    **g,
+                    "champion_icon": get_champion_icon(c),
+                    "detail": all_details.get(mkey),
+                    "grade": grade,
+                    "verdict": verdict,
+                    "tickets": {
+                        "pool": g_pool,
+                        "deaths": g_deaths,
+                        "cs": g_cs,
+                        "kp": g_kp,
+                        "passed": passed,
+                        "total": 4,
+                        "icons": "".join("✅" if ok else "❌" for ok in (g_pool, g_deaths, g_cs, g_kp)),
+                    },
+                }
+            )
+        return out
+
+    enriched_last_3 = _enrich_rows(last_3)
+    enriched_all = _enrich_rows(all_rows[-50:])
+    trend_points = [
+        {
+            "champ": g["Champ"],
+            "deaths": g["D"],
+            "cs_min": g["CS_min"],
+            "kp": g["KP"],
+            "res": g.get("Resultado", ""),
+        }
+        for g in all_rows[-12:]
+    ]
 
     block_passed = sum([pool_ok, deaths_ok, cs_ok, kp_ok])
     adherence_label = f"Cumplimiento: {block_passed}/4 ✅"
@@ -663,6 +726,8 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
         "memory": memory,
         "adherence_label": adherence_label,
         "last_3": enriched_last_3,
+        "all_games": enriched_all,
+        "trend_points": trend_points,
         "checklist": {
             "pool": {
                 "ok": pool_ok,

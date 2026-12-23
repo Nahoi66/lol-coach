@@ -502,3 +502,65 @@ def get_current_ranked_lp(queue_label: str = "Solo/Dúo") -> int | None:
     entry = qmap.get(q_key, {}) if isinstance(qmap, dict) else {}
     lp = entry.get("leaguePoints")
     return int(lp) if lp is not None else None
+
+
+def apply_rune_page_to_lcu(
+    page_name: str,
+    primary_style_id: int,
+    sub_style_id: int,
+    selected_perk_ids: list[int],
+) -> dict:
+    """
+    Importa 1 página de runas en 1 clic al cliente oficial de LoL usando /lol-perks/v1/pages
+    (mismo endpoint oficial usado por Blitz / Porofessor / U.GG).
+    """
+    creds = _find_lockfile_credentials()
+    if not creds:
+        return {"ok": False, "error": "Abre el cliente de League of Legends para aplicar runas."}
+
+    port, password = creds
+    token = base64.b64encode(f"riot:{password}".encode("utf-8")).decode("utf-8")
+    headers = {"Authorization": f"Basic {token}", "Content-Type": "application/json"}
+    base_url = f"https://127.0.0.1:{port}"
+
+    try:
+        pages_resp = requests.get(f"{base_url}/lol-perks/v1/pages", headers=headers, verify=False, timeout=3.0)
+        pages = pages_resp.json() if pages_resp.status_code == 200 else []
+        if not isinstance(pages, list):
+            pages = []
+
+        # Borrar página previa creada por EloForge (o la última editable si ya está lleno el cupo)
+        editable = [p for p in pages if p.get("isDeletable") and p.get("isEditable")]
+        target_del = next(
+            (p for p in editable if str(p.get("name", "")).startswith("EloForge")),
+            None,
+        )
+        if not target_del and editable:
+            target_del = editable[-1]
+        if target_del and target_del.get("id"):
+            requests.delete(
+                f"{base_url}/lol-perks/v1/pages/{target_del['id']}",
+                headers=headers,
+                verify=False,
+                timeout=3.0,
+            )
+
+        payload = {
+            "name": page_name[:32],
+            "primaryStyleId": int(primary_style_id),
+            "subStyleId": int(sub_style_id),
+            "selectedPerkIds": [int(x) for x in selected_perk_ids],
+            "current": True,
+        }
+        create_resp = requests.post(
+            f"{base_url}/lol-perks/v1/pages",
+            headers=headers,
+            json=payload,
+            verify=False,
+            timeout=4.0,
+        )
+        if create_resp.status_code in (200, 201):
+            return {"ok": True, "message": f"Página '{payload['name']}' aplicada en tu cliente de LoL."}
+        return {"ok": False, "error": f"El cliente de LoL rechazó la página (HTTP {create_resp.status_code})."}
+    except Exception as exc:
+        return {"ok": False, "error": f"No se pudo comunicar con el cliente de LoL ({exc})."}
