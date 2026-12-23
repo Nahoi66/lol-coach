@@ -4,6 +4,7 @@ from datetime import datetime
 import config
 from config import BASE_DIR, HISTORY_CSV_PATH, get_base_pool
 from champion_data import normalize_champ_name
+from visual_icons import get_champion_icon
 
 CSV_HEADERS = ["Fecha", "Cola", "Champ", "Rol", "K", "D", "A", "CS_min", "KP", "Duracion_min", "Resultado"]
 VALID_QUEUES = ("Solo/Dúo", "Flexible", "Normal", "ARAM")
@@ -568,6 +569,7 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
         enriched_last_3.append(
             {
                 **g,
+                "champion_icon": get_champion_icon(c),
                 "tickets": {
                     "pool": g_pool,
                     "deaths": g_deaths,

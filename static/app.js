@@ -300,6 +300,7 @@ function renderChampSelect(data) {
       const l = adv.skill_order.lvl13;
       slEl.textContent = `Lvl 1: ${l[0]} · Lvl 2: ${l[1]} · Lvl 3: ${l[2]}`;
     }
+    renderSkillGrid(adv.skill_order.max, adv.skill_order.lvl13);
   }
 
   const r = adv.runes;
@@ -613,12 +614,13 @@ function renderBlock(block) {
   tbody.innerHTML = block.last_3.map(g => {
     const t = g.tickets;
     const tHtml = t ? `${t.icons} <span class="muted">(${t.passed}/${t.total})</span>` : '--';
+    const cIcon = g.champion_icon ? `<img class="champ-icon-xs" src="${g.champion_icon}" alt="${g.Champ}" />` : '';
     return `
       <tr>
         <td>${g.Fecha}</td>
-        <td><strong>${g.Champ}</strong></td>
+        <td>${cIcon}<strong>${g.Champ}</strong></td>
         <td>${g.Rol}</td>
-        <td>${g.K}/${g.D}/${g.A}</td>
+        <td><span class="k-num">${g.K}</span> / <span class="d-num">${g.D}</span> / <span class="a-num">${g.A}</span></td>
         <td>${g.CS_min}</td>
         <td>${g.KP}%</td>
         <td>${g.Duracion_min} min</td>
@@ -697,21 +699,79 @@ async function fetchState() {
   }
 }
 
+function renderSkillGrid(maxStr, lvl13) {
+  const grid = document.getElementById('skill-grid');
+  if (!grid) return;
+  const order = String(maxStr || 'Q > W > E').split('>').map(s => s.trim().toUpperCase());
+  const firstMax = order[0] || 'Q';
+  const secondMax = order[1] || 'W';
+  const l13 = Array.isArray(lvl13) && lvl13.length >= 3 ? lvl13.map(x => String(x).toUpperCase()) : [firstMax, secondMax, order[2] || 'E'];
+  // Secuencia estándar Lvl 1..10: [l1, l2, l3, 1st, 1st, R, 1st, 2nd, 1st, 2nd]
+  const seq = [l13[0], l13[1], l13[2], firstMax, firstMax, 'R', firstMax, secondMax, firstMax, secondMax];
+
+  let html = '<div class="sk-hdr"></div>';
+  for (let lv = 1; lv <= 10; lv++) html += `<div class="sk-hdr">${lv}</div>`;
+  ['Q', 'W', 'E', 'R'].forEach(k => {
+    html += `<div class="sk-key">${k}</div>`;
+    for (let i = 0; i < 10; i++) {
+      const hit = seq[i] === k;
+      const cls = hit ? (k === 'R' ? 'sk-cell sk-r' : 'sk-cell sk-on') : 'sk-cell';
+      html += `<div class="${cls}">${hit ? k : ''}</div>`;
+    }
+  });
+  grid.innerHTML = html;
+}
+
+function renderDonutSvg(pct, subLabel) {
+  const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+  const r = 34;
+  const circ = 2 * Math.PI * r;
+  const fill = (clamped / 100) * circ;
+  const strokeColor = clamped >= 52 ? '#5383e8' : (clamped >= 48 ? '#d9a84e' : '#e84057');
+  return `
+    <div class="donut-wrap">
+      <svg viewBox="0 0 82 82">
+        <circle cx="41" cy="41" r="${r}" fill="none" stroke="rgba(232,64,87,0.32)" stroke-width="8" />
+        <circle cx="41" cy="41" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="8"
+          stroke-dasharray="${fill.toFixed(1)} ${circ.toFixed(1)}" stroke-linecap="round" />
+      </svg>
+      <div class="donut-center">
+        <span>${Math.round(clamped)}%</span>
+        <span class="donut-sub">${subLabel || 'WR'}</span>
+      </div>
+    </div>`;
+}
+
 function renderProfileAnalysis(a) {
   if (!a || !a.diagnosis) return;
   const d = a.diagnosis;
   document.getElementById('pa-content').classList.remove('hidden');
   document.getElementById('pa-header-summary').innerHTML = `
-    <div style="font-size:1.05rem;font-weight:700;color:#fde047;">${a.riot_id} · ${a.rank_label}</div>
-    <div class="muted" style="margin-top:3px;">${a.ranked_record} · ${a.queue_analyzed} (${a.games_analyzed}p: ${a.recent_wr}% WR) · Prom: ${a.avg_kills}/${a.avg_deaths}/${a.avg_assists} · ${a.avg_cs_min} CS/m · ${a.avg_pinks} Pinks/p</div>
-    <div style="margin-top:6px;font-size:0.88rem;">${d.summary}</div>
+    <div class="pa-hero">
+      ${renderDonutSvg(a.recent_wr, `${a.games_analyzed || 0}p`)}
+      <div style="flex:1;min-width:220px;">
+        <div style="font-size:1.05rem;font-weight:700;color:#e5c07b;">${a.riot_id} · ${a.rank_label}</div>
+        <div class="muted" style="margin-top:3px;">${a.ranked_record} · ${a.queue_analyzed}</div>
+        <div style="margin-top:4px;font-size:0.86rem;">
+          Prom: <span class="k-num">${a.avg_kills}</span> / <span class="d-num">${a.avg_deaths}</span> / <span class="a-num">${a.avg_assists}</span>
+          · <strong>${a.avg_cs_min}</strong> CS/m · <strong>${a.avg_pinks}</strong> Pinks/p
+        </div>
+        <div style="margin-top:6px;font-size:0.86rem;color:#d5d7de;">${d.summary}</div>
+      </div>
+    </div>
   `;
   const styleBox = document.getElementById('pa-style-box');
   if (styleBox && d.player_style) {
     styleBox.classList.remove('hidden');
     document.getElementById('pa-style-archetype').textContent = d.player_style.archetype || '';
     document.getElementById('pa-style-traits').innerHTML = (d.player_style.traits || [])
-      .map(t => `<span class="badge">${t}</span>`).join('');
+      .map(t => {
+        const tl = String(t).toLowerCase();
+        const cls = (tl.includes('alta') || tl.includes('élite') || tl.includes('bueno'))
+          ? 'ptag ptag-good'
+          : (tl.includes('baja') || tl.includes('bajo') ? 'ptag ptag-bad' : 'ptag ptag-warn');
+        return `<span class="${cls}">${t}</span>`;
+      }).join('');
     document.getElementById('pa-style-note').textContent = d.player_style.tactical_note || '';
   } else if (styleBox) {
     styleBox.classList.add('hidden');
@@ -722,10 +782,12 @@ function renderProfileAnalysis(a) {
   const tbody = document.getElementById('pa-champs-body');
   tbody.innerHTML = (a.champions || []).map(c => {
     const tag = c.tier === 'hot' ? '🔥 ' : (c.tier === 'cold' ? '⚠️ ' : '');
+    const cIcon = c.icon ? `<img class="champ-icon-xs" src="${c.icon}" alt="${c.champ}" />` : '';
+    const wrCls = c.wr_pct >= 55 ? 'k-num' : (c.wr_pct <= 45 ? 'd-num' : '');
     return `<tr>
-      <td><strong>${tag}${c.champ}</strong></td>
+      <td>${cIcon}<strong>${tag}${c.champ}</strong></td>
       <td>${c.wins}V ${c.losses}D (${c.games})</td>
-      <td>${c.wr_pct}%</td>
+      <td class="${wrCls}">${c.wr_pct}%</td>
       <td>${c.kda}</td>
       <td>${c.avg_deaths}</td>
       <td>${c.avg_cs}</td>

@@ -635,6 +635,11 @@ def api_settings():
 def api_analyze_profile():
     if request.method == "GET":
         saved = get_saved_profile_analysis()
+        if saved and isinstance(saved.get("champions"), list):
+            from visual_icons import get_champion_icon
+            for c_row in saved["champions"]:
+                if not c_row.get("icon"):
+                    c_row["icon"] = get_champion_icon(c_row.get("champ"))
         return jsonify({"ok": bool(saved), "analysis": saved})
 
     # Capa 1: intentar leer historial directo del cliente de LoL (LCU + puuid)
@@ -668,6 +673,11 @@ def api_analyze_profile():
                 analysis = opgg_analysis
         elif not lcu_ok:
             return jsonify(opgg_analysis), 400
+
+    # Enriquecer tabla de campeones del análisis con retratos oficiales Data Dragon
+    from visual_icons import get_champion_icon
+    for c_row in analysis.get("champions", []) or []:
+        c_row["icon"] = get_champion_icon(c_row.get("champ"))
 
     diagnosis = generate_profile_diagnosis(analysis)
     full = merge_lcu_analysis_into_memory(analysis, diagnosis)
