@@ -77,10 +77,12 @@
           <div class="dash-splash-inner">
             <div class="card-header">
               <h2>Puntuación Personal & Radar GPI</h2>
-              <div style="display:flex;align-items:center;gap:6px;">
-                <button id="dash-q-solo" class="btn-chip active" onclick="selectDashQueue('solo')">Solo/Dúo</button>
-                <button id="dash-q-flex" class="btn-chip" onclick="selectDashQueue('flex')">Flexible</button>
-                <span id="dash-analyzed-at" class="muted" style="font-size:0.75rem;margin-left:4px;">--</span>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <div class="dash-q-switch">
+                  <button id="dash-q-solo" class="dq-btn active" onclick="selectDashQueue('solo')">Solo/Dúo</button>
+                  <button id="dash-q-flex" class="dq-btn" onclick="selectDashQueue('flex')">Flexible</button>
+                </div>
+                <span id="dash-analyzed-at" class="muted" style="font-size:0.75rem;">--</span>
               </div>
             </div>
             <div id="dash-rank-hero" class="pa-hero"></div>
