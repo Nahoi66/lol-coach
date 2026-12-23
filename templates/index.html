@@ -48,16 +48,43 @@
       <span id="last-updated" class="updated-time">--:--:--</span>
     </section>
 
-    <!-- FASE 0: IDLE -->
-    <section id="section-idle" class="card">
-      <div class="idle-box">
-        <h2>Esperando Selección de Campeones o Partida en Vivo</h2>
-        <p>Abre el cliente de League of Legends y entra a cola. El panel se adapta automáticamente a cualquier campeón, rol y draft.</p>
-        <div id="idle-pool-badges" class="pool-badges">
-          <span class="badge">🧠 Modo adaptativo: aprendiendo tu pool automáticamente</span>
+    <!-- FASE 0: IDLE — DASHBOARD VISUAL ESTILO POROFESSOR -->
+    <section id="section-idle">
+      <div class="idle-status-bar">
+        <span>🟢 <strong>Coach listo</strong> · Esperando Selección de Campeones o Partida en Vivo</span>
+        <button class="btn-chip" onclick="openProfileAnalysisModal()">🔄 Actualizar perfil</button>
+      </div>
+
+      <div id="anti-tilt-banner" class="ban-banner hidden mt-12" style="text-align:left;">
+        <div id="anti-tilt-text" class="cp-reason"></div>
+      </div>
+
+      <div id="idle-dashboard-grid" class="grid-2 mt-12 hidden">
+        <div class="card">
+          <div class="card-header">
+            <h2>Puntuación Personal</h2>
+            <span id="dash-analyzed-at" class="muted" style="font-size:0.75rem;">--</span>
+          </div>
+          <div id="dash-rank-hero" class="pa-hero"></div>
+          <div id="dash-style-line" class="mt-12"></div>
         </div>
-        <div id="anti-tilt-banner" class="ban-banner hidden mt-12" style="text-align:left;">
-          <div id="anti-tilt-text" class="cp-reason"></div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Etiquetas de Jugador & Top Campeones</h2>
+            <span id="dash-role-pill" class="role-tag">--</span>
+          </div>
+          <div id="dash-player-tags" class="pool-badges" style="justify-content:flex-start;margin-bottom:12px;"></div>
+          <div id="dash-champ-bars" class="champ-bars-list"></div>
+        </div>
+      </div>
+
+      <div id="idle-empty-box" class="card mt-12">
+        <div class="idle-box">
+          <h2>Analiza tu perfil para activar tu Dashboard Visual</h2>
+          <p>Lee tu rango, etiquetas de jugador y barras de winrate por campeón en 3 segundos.</p>
+          <button class="btn btn-primary" onclick="openProfileAnalysisModal()">🔍 Analizar mi perfil ahora</button>
+          <div id="idle-pool-badges" class="pool-badges mt-12"></div>
         </div>
       </div>
     </section>

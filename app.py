@@ -562,6 +562,35 @@ def api_state():
         if loss_streak >= 2
         else None
     )
+    saved_prof = get_saved_profile_analysis()
+    if saved_prof and isinstance(saved_prof, dict):
+        from visual_icons import get_champion_icon
+        champs_out = []
+        for c_row in (saved_prof.get("champions") or [])[:6]:
+            cc = dict(c_row)
+            if not cc.get("icon"):
+                cc["icon"] = get_champion_icon(cc.get("champ"))
+            champs_out.append(cc)
+        snapshot["profile_dashboard"] = {
+            "riot_id": saved_prof.get("riot_id", config.ACCOUNT_NAME),
+            "rank_label": saved_prof.get("rank_label", "Sin clasificar"),
+            "ranked_record": saved_prof.get("ranked_record", ""),
+            "queue_analyzed": saved_prof.get("queue_analyzed", "Clasificatoria Solo/Dúo"),
+            "games_analyzed": saved_prof.get("games_analyzed", 0),
+            "recent_wr": saved_prof.get("recent_wr", 0),
+            "main_role": saved_prof.get("main_role", "ADC"),
+            "avg_kills": saved_prof.get("avg_kills", 0),
+            "avg_deaths": saved_prof.get("avg_deaths", 0),
+            "avg_assists": saved_prof.get("avg_assists", 0),
+            "avg_cs_min": saved_prof.get("avg_cs_min", 0),
+            "avg_pinks": saved_prof.get("avg_pinks", 0),
+            "analyzed_at": saved_prof.get("analyzed_at", ""),
+            "player_style": (saved_prof.get("diagnosis") or {}).get("player_style"),
+            "champions": champs_out,
+            "loss_streak": loss_streak,
+        }
+    else:
+        snapshot["profile_dashboard"] = None
     poro_url, opgg_url = build_profile_urls(config.ACCOUNT_NAME, config.ACCOUNT_REGION)
     snapshot["gemini_enabled"] = bool(config.GEMINI_API_KEY)
     snapshot["discord_enabled"] = bool(config.DISCORD_WEBHOOK_URL)

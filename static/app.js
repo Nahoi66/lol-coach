@@ -753,6 +753,7 @@ async function fetchState() {
       pill.textContent = 'Esperando Cliente LoL';
       pill.className = 'pill pill-idle';
       secIdle.classList.remove('hidden');
+      renderIdleDashboard(data.profile_dashboard);
     }
 
     const tiltBox = document.getElementById('anti-tilt-banner');
@@ -767,6 +768,108 @@ async function fetchState() {
   } catch (e) {
     // Silencioso si el servidor está reiniciando
   }
+}
+
+function getRankCrestStyle(rankLabel) {
+  const rk = String(rankLabel || '').toLowerCase();
+  if (rk.includes('retador') || rk.includes('challenger')) return { icon: '👑', bg: 'rgba(245,197,66,0.2)', color: '#fde68a', label: 'RETADOR' };
+  if (rk.includes('maestro') || rk.includes('master')) return { icon: '🔮', bg: 'rgba(168,85,247,0.2)', color: '#d8b4fe', label: 'MAESTRO' };
+  if (rk.includes('diamante') || rk.includes('diamond')) return { icon: '💎', bg: 'rgba(96,165,250,0.2)', color: '#93c5fd', label: 'DIAMANTE' };
+  if (rk.includes('esmeralda') || rk.includes('emerald')) return { icon: '✳️', bg: 'rgba(46,204,113,0.2)', color: '#6ee7b7', label: 'ESMERALDA' };
+  if (rk.includes('platino') || rk.includes('platinum')) return { icon: '💠', bg: 'rgba(56,189,248,0.2)', color: '#7dd3fc', label: 'PLATINO' };
+  if (rk.includes('oro') || rk.includes('gold')) return { icon: '🏅', bg: 'rgba(217,168,78,0.2)', color: '#e5c07b', label: 'ORO' };
+  if (rk.includes('plata') || rk.includes('silver')) return { icon: '🛡️', bg: 'rgba(148,163,184,0.2)', color: '#cbd5e1', label: 'PLATA' };
+  if (rk.includes('bronce') || rk.includes('bronze')) return { icon: '🥉', bg: 'rgba(180,83,9,0.22)', color: '#fdba74', label: 'BRONCE' };
+  return { icon: '⚔️', bg: 'rgba(158,158,177,0.14)', color: '#9e9eb1', label: 'RANK' };
+}
+
+function renderIdleDashboard(prof) {
+  const grid = document.getElementById('idle-dashboard-grid');
+  const emptyBox = document.getElementById('idle-empty-box');
+  if (!grid || !emptyBox) return;
+  if (!prof) {
+    grid.classList.add('hidden');
+    emptyBox.classList.remove('hidden');
+    return;
+  }
+  grid.classList.remove('hidden');
+  emptyBox.classList.add('hidden');
+
+  const atEl = document.getElementById('dash-analyzed-at');
+  if (atEl) atEl.textContent = prof.analyzed_at ? `Act. ${prof.analyzed_at}` : '';
+
+  const crest = getRankCrestStyle(prof.rank_label);
+  document.getElementById('dash-rank-hero').innerHTML = `
+    <div class="rank-crest" style="background:${crest.bg};color:${crest.color};">
+      <span>${crest.icon}</span>
+      <span class="rank-crest-sub">${crest.label}</span>
+    </div>
+    <div style="flex:1;min-width:170px;">
+      <div style="font-size:1.15rem;font-weight:700;color:${crest.color};">${prof.rank_label}</div>
+      <div class="muted" style="font-size:0.8rem;">${prof.ranked_record || prof.queue_analyzed}</div>
+      <div style="margin-top:6px;font-size:0.86rem;">
+        <span class="k-num">${prof.avg_kills}</span> / <span class="d-num">${prof.avg_deaths}</span> / <span class="a-num">${prof.avg_assists}</span>
+        <span class="muted"> · ${prof.avg_cs_min} CS/m · ${prof.avg_pinks} Pinks/p</span>
+      </div>
+    </div>
+    ${renderDonutSvg(prof.recent_wr, `${prof.games_analyzed || 0}p`)}
+  `;
+
+  const styleEl = document.getElementById('dash-style-line');
+  if (styleEl && prof.player_style && prof.player_style.archetype) {
+    styleEl.innerHTML = `<div class="plan-box" style="margin-bottom:0;padding:10px 12px;">
+      <div style="font-weight:700;font-size:0.88rem;color:#8ab4f8;">${prof.player_style.archetype}</div>
+      <div class="muted" style="font-size:0.8rem;margin-top:3px;">${prof.player_style.tactical_note || ''}</div>
+    </div>`;
+  } else if (styleEl) {
+    styleEl.innerHTML = '';
+  }
+
+  const rolePill = document.getElementById('dash-role-pill');
+  if (rolePill) rolePill.textContent = `MAIN ${formatRoleLabel(prof.main_role)}`;
+
+  // Etiquetas visuales estilo Porofessor
+  const tags = [];
+  const champs = prof.champions || [];
+  champs.filter(c => c.tier === 'hot').slice(0, 3).forEach(c => {
+    tags.push({ cls: 'ptag ptag-good', txt: `Loco por ${c.champ}` });
+  });
+  if (Number(prof.avg_cs_min) >= 7.0) tags.push({ cls: 'ptag ptag-good', txt: `Buen farmeo (${prof.avg_cs_min} CS/m)` });
+  else if (formatRoleLabel(prof.main_role) === 'ADC' && Number(prof.avg_cs_min) < 6.5) tags.push({ cls: 'ptag ptag-warn', txt: 'Farmeo mejorable' });
+
+  if (Number(prof.avg_deaths) <= 4.5) tags.push({ cls: 'ptag ptag-good', txt: 'Buena supervivencia' });
+  else if (Number(prof.avg_deaths) >= 6.0) tags.push({ cls: 'ptag ptag-bad', txt: `Muertes altas (${prof.avg_deaths}/p)` });
+
+  if (Number(prof.avg_pinks) >= 1.5) tags.push({ cls: 'ptag ptag-good', txt: 'Buen control de visión' });
+  else if (Number(prof.avg_pinks) < 1.0) tags.push({ cls: 'ptag ptag-warn', txt: 'Pocos Pinks' });
+
+  champs.filter(c => c.tier === 'cold').slice(0, 2).forEach(c => {
+    tags.push({ cls: 'ptag ptag-bad', txt: `Evitar ${c.champ}` });
+  });
+  if (Number(prof.loss_streak) >= 2) tags.push({ cls: 'ptag ptag-bad', txt: `Mala racha (${prof.loss_streak}D)` });
+
+  document.getElementById('dash-player-tags').innerHTML = tags
+    .map(t => `<span class="${t.cls}">${t.txt}</span>`)
+    .join('');
+
+  // Barras visuales de Top Campeones
+  document.getElementById('dash-champ-bars').innerHTML = champs.slice(0, 5).map(c => {
+    const img = c.icon ? `<img class="champ-icon-sm" src="${c.icon}" alt="${c.champ}" />` : '';
+    const wr = Math.max(0, Math.min(100, Number(c.wr_pct) || 0));
+    const barColor = wr >= 55 ? '#2ecc71' : (wr >= 48 ? '#5383e8' : '#e84057');
+    const txtColor = wr >= 55 ? 'k-num' : (wr <= 45 ? 'd-num' : '');
+    return `<div class="champ-bar-row">
+      <div class="champ-bar-left">
+        ${img}
+        <div style="overflow:hidden;">
+          <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.champ}</div>
+          <div class="muted" style="font-size:0.72rem;">${c.games}p · ${c.kda} KDA</div>
+        </div>
+      </div>
+      <div class="wr-bar-track"><div class="wr-bar-fill" style="width:${wr}%;background:${barColor};"></div></div>
+      <div class="champ-bar-right ${txtColor}">${wr}%</div>
+    </div>`;
+  }).join('');
 }
 
 function renderSkillGrid(maxStr, lvl13) {
