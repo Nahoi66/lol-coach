@@ -381,7 +381,10 @@
     <div class="modal-card" style="max-width: 680px; max-height: 88vh; overflow-y: auto;">
       <div class="card-header">
         <h2>🔍 Diagnóstico de Perfil</h2>
-        <button class="btn-chip" onclick="closeModal('modal-profile-analysis')">✕</button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="btn-run-analysis" class="btn btn-primary" style="padding:6px 12px;font-size:0.82rem;" onclick="runProfileAnalysis()">🔄 Analizar perfil ahora</button>
+          <button class="btn-chip" onclick="closeModal('modal-profile-analysis')">✕</button>
+        </div>
       </div>
       <div id="pa-status" class="muted">Analiza tus partidas recientes y sincroniza tu estilo de juego con el coach.</div>
       <div id="pa-content" class="hidden mt-12">
@@ -413,7 +416,6 @@
       </div>
       <div class="modal-actions mt-12">
         <button class="btn btn-ghost" onclick="closeModal('modal-profile-analysis')">Cerrar</button>
-        <button id="btn-run-analysis" class="btn btn-primary" onclick="runProfileAnalysis()">🔄 Analizar perfil ahora</button>
       </div>
     </div>
   </div>
