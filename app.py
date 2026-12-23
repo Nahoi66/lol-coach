@@ -550,7 +550,7 @@ def api_state():
     snapshot["block"] = get_block_summary(queue_filter=selected_queue)
     prefs = load_preferences()
     snapshot["preferences"] = prefs
-    loss_streak = get_recent_loss_streak() if prefs.get("anti_tilt", True) else 0
+    loss_streak = get_recent_loss_streak(queue_filter="Solo/Dúo") if prefs.get("anti_tilt", True) else 0
     snapshot["anti_tilt_banner"] = (
         f"🛡️ Detector Anti-Tilt: llevas {loss_streak} derrotas seguidas. Tómate 10 minutos de pausa o juega un ARAM antes de volver a Ranked."
         if loss_streak >= 2

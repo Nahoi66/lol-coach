@@ -808,7 +808,8 @@ async function fetchState() {
       pill.textContent = data.demo_mode ? 'DEMO · En Partida' : 'En Partida (Vivo)';
       pill.className = 'pill pill-green';
       if (data.live_game && data.live_game.is_ranked_eligible === false) {
-        modePill.textContent = `${data.live_game.mode_label || 'Modo Prueba/ARAM'} · No guarda`;
+        const qLbl = data.live_game.queue_label || data.live_game.mode_label || 'ARAM';
+        modePill.textContent = qLbl === 'Práctica' ? 'Modo Práctica · No guarda' : `${qLbl} · Pestaña propia`;
         modePill.classList.remove('hidden');
       }
       secLive.classList.remove('hidden');
