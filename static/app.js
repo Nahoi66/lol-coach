@@ -772,15 +772,18 @@ async function fetchState() {
 
 function getRankCrestStyle(rankLabel) {
   const rk = String(rankLabel || '').toLowerCase();
-  if (rk.includes('retador') || rk.includes('challenger')) return { icon: '👑', bg: 'rgba(245,197,66,0.2)', color: '#fde68a', label: 'RETADOR' };
-  if (rk.includes('maestro') || rk.includes('master')) return { icon: '🔮', bg: 'rgba(168,85,247,0.2)', color: '#d8b4fe', label: 'MAESTRO' };
-  if (rk.includes('diamante') || rk.includes('diamond')) return { icon: '💎', bg: 'rgba(96,165,250,0.2)', color: '#93c5fd', label: 'DIAMANTE' };
-  if (rk.includes('esmeralda') || rk.includes('emerald')) return { icon: '✳️', bg: 'rgba(46,204,113,0.2)', color: '#6ee7b7', label: 'ESMERALDA' };
-  if (rk.includes('platino') || rk.includes('platinum')) return { icon: '💠', bg: 'rgba(56,189,248,0.2)', color: '#7dd3fc', label: 'PLATINO' };
-  if (rk.includes('oro') || rk.includes('gold')) return { icon: '🏅', bg: 'rgba(217,168,78,0.2)', color: '#e5c07b', label: 'ORO' };
-  if (rk.includes('plata') || rk.includes('silver')) return { icon: '🛡️', bg: 'rgba(148,163,184,0.2)', color: '#cbd5e1', label: 'PLATA' };
-  if (rk.includes('bronce') || rk.includes('bronze')) return { icon: '🥉', bg: 'rgba(180,83,9,0.22)', color: '#fdba74', label: 'BRONCE' };
-  return { icon: '⚔️', bg: 'rgba(158,158,177,0.14)', color: '#9e9eb1', label: 'RANK' };
+  const base = 'https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/images/ranked-emblem/emblem-';
+  if (rk.includes('retador') || rk.includes('challenger')) return { img: `${base}challenger.png`, color: '#fde68a', label: 'RETADOR' };
+  if (rk.includes('gran maestro') || rk.includes('grandmaster')) return { img: `${base}grandmaster.png`, color: '#f87171', label: 'GRAN MAESTRO' };
+  if (rk.includes('maestro') || rk.includes('master')) return { img: `${base}master.png`, color: '#d8b4fe', label: 'MAESTRO' };
+  if (rk.includes('diamante') || rk.includes('diamond')) return { img: `${base}diamond.png`, color: '#93c5fd', label: 'DIAMANTE' };
+  if (rk.includes('esmeralda') || rk.includes('emerald')) return { img: `${base}emerald.png`, color: '#6ee7b7', label: 'ESMERALDA' };
+  if (rk.includes('platino') || rk.includes('platinum')) return { img: `${base}platinum.png`, color: '#7dd3fc', label: 'PLATINO' };
+  if (rk.includes('oro') || rk.includes('gold')) return { img: `${base}gold.png`, color: '#e5c07b', label: 'ORO' };
+  if (rk.includes('plata') || rk.includes('silver')) return { img: `${base}silver.png`, color: '#cbd5e1', label: 'PLATA' };
+  if (rk.includes('bronce') || rk.includes('bronze')) return { img: `${base}bronze.png`, color: '#fdba74', label: 'BRONCE' };
+  if (rk.includes('hierro') || rk.includes('iron')) return { img: `${base}iron.png`, color: '#a1a1aa', label: 'HIERRO' };
+  return { img: `${base}iron.png`, color: '#9e9eb1', label: 'SIN RANGO' };
 }
 
 function renderIdleDashboard(prof) {
@@ -800,14 +803,13 @@ function renderIdleDashboard(prof) {
 
   const crest = getRankCrestStyle(prof.rank_label);
   document.getElementById('dash-rank-hero').innerHTML = `
-    <div class="rank-crest" style="background:${crest.bg};color:${crest.color};">
-      <span>${crest.icon}</span>
-      <span class="rank-crest-sub">${crest.label}</span>
+    <div class="rank-crest-img-wrap">
+      <img class="rank-crest-img" src="${crest.img}" alt="${crest.label}" loading="lazy" />
     </div>
-    <div style="flex:1;min-width:170px;">
-      <div style="font-size:1.15rem;font-weight:700;color:${crest.color};">${prof.rank_label}</div>
-      <div class="muted" style="font-size:0.8rem;">${prof.ranked_record || prof.queue_analyzed}</div>
-      <div style="margin-top:6px;font-size:0.86rem;">
+    <div style="flex:1;min-width:190px;">
+      <div style="font-size:1.45rem;font-weight:800;color:${crest.color};letter-spacing:-0.01em;">${prof.rank_label}</div>
+      <div class="muted" style="font-size:0.9rem;margin-top:2px;">${prof.ranked_record || prof.queue_analyzed}</div>
+      <div style="margin-top:8px;font-size:0.95rem;">
         <span class="k-num">${prof.avg_kills}</span> / <span class="d-num">${prof.avg_deaths}</span> / <span class="a-num">${prof.avg_assists}</span>
         <span class="muted"> · ${prof.avg_cs_min} CS/m · ${prof.avg_pinks} Pinks/p</span>
       </div>
@@ -816,13 +818,21 @@ function renderIdleDashboard(prof) {
   `;
 
   const styleEl = document.getElementById('dash-style-line');
-  if (styleEl && prof.player_style && prof.player_style.archetype) {
-    styleEl.innerHTML = `<div class="plan-box" style="margin-bottom:0;padding:10px 12px;">
-      <div style="font-weight:700;font-size:0.88rem;color:#8ab4f8;">${prof.player_style.archetype}</div>
-      <div class="muted" style="font-size:0.8rem;margin-top:3px;">${prof.player_style.tactical_note || ''}</div>
-    </div>`;
-  } else if (styleEl) {
-    styleEl.innerHTML = '';
+  if (styleEl) {
+    let inner = '';
+    if (prof.player_style && prof.player_style.archetype) {
+      inner += `<div class="plan-box" style="margin-bottom:10px;padding:12px 14px;">
+        <div style="font-weight:700;font-size:0.95rem;color:#8ab4f8;">${prof.player_style.archetype}</div>
+        <div class="muted" style="font-size:0.86rem;margin-top:4px;">${prof.player_style.tactical_note || ''}</div>
+      </div>`;
+    }
+    if (Array.isArray(prof.goals) && prof.goals.length) {
+      inner += `<div class="plan-box" style="margin-bottom:0;padding:12px 14px;">
+        <div class="label" style="margin-bottom:6px;">🎯 Metas activas para subir de rango</div>
+        <ul class="clean-list">${prof.goals.slice(0, 3).map(g => `<li>${g}</li>`).join('')}</ul>
+      </div>`;
+    }
+    styleEl.innerHTML = inner;
   }
 
   const rolePill = document.getElementById('dash-role-pill');

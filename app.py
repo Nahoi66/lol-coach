@@ -586,6 +586,7 @@ def api_state():
             "avg_pinks": saved_prof.get("avg_pinks", 0),
             "analyzed_at": saved_prof.get("analyzed_at", ""),
             "player_style": (saved_prof.get("diagnosis") or {}).get("player_style"),
+            "goals": (saved_prof.get("diagnosis") or {}).get("goals") or [],
             "champions": champs_out,
             "loss_streak": loss_streak,
         }

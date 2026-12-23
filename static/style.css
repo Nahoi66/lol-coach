@@ -13,12 +13,14 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
+html { font-size: 16px; }
+
 body {
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   background: var(--bg);
   color: var(--text);
-  line-height: 1.48;
-  padding-bottom: 36px;
+  line-height: 1.5;
+  padding-bottom: 40px;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -50,7 +52,7 @@ body {
 
 .topbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 
-.container { max-width: 1180px; margin: 18px auto; padding: 0 18px; }
+.container { max-width: 1580px; width: 95%; margin: 20px auto; padding: 0 12px; }
 
 .demo-bar {
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
@@ -98,16 +100,16 @@ body {
 
 .card {
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: 10px; padding: 16px 18px;
+  border-radius: 12px; padding: 20px 22px;
 }
 .card-header {
   display: flex; justify-content: space-between; align-items: center;
-  gap: 10px; margin-bottom: 14px; padding-bottom: 10px;
+  gap: 10px; margin-bottom: 16px; padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
-.card-header h2 { font-size: 0.96rem; font-weight: 700; color: var(--text); }
+.card-header h2 { font-size: 1.06rem; font-weight: 700; color: var(--text); }
 
-.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(350px, 1fr)); gap: 14px; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 18px; }
 .metrics-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
 .metric-card {
   background: var(--surface); border: 1px solid var(--border);
@@ -493,11 +495,11 @@ tr:last-child td { border-bottom: none; }
 }
 .donut-wrap {
   position: relative;
-  width: 82px;
-  height: 82px;
+  width: 96px;
+  height: 96px;
   flex-shrink: 0;
 }
-.donut-wrap svg { transform: rotate(-90deg); width: 82px; height: 82px; }
+.donut-wrap svg { transform: rotate(-90deg); width: 96px; height: 96px; }
 .donut-center {
   position: absolute;
   inset: 0;
@@ -505,11 +507,11 @@ tr:last-child td { border-bottom: none; }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-size: 0.92rem;
+  font-size: 1.08rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.donut-sub { font-size: 0.62rem; color: var(--muted); font-weight: 600; }
+.donut-sub { font-size: 0.7rem; color: var(--muted); font-weight: 600; }
 
 /* Etiquetas estilo Porofessor */
 .ptag {
@@ -543,35 +545,37 @@ tr:last-child td { border-bottom: none; }
   border-radius: 10px;
   font-size: 0.84rem;
 }
-.rank-crest {
-  width: 66px;
-  height: 66px;
-  border-radius: 12px;
+.rank-crest-img-wrap {
+  width: 108px;
+  height: 108px;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-weight: 800;
-  font-size: 1.35rem;
-  border: 1.5px solid rgba(255, 255, 255, 0.14);
   flex-shrink: 0;
+  overflow: visible;
 }
-.rank-crest-sub { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.06em; margin-top: 2px; }
-.champ-bars-list { display: flex; flex-direction: column; gap: 8px; }
+.rank-crest-img {
+  width: 108px;
+  height: 108px;
+  object-fit: contain;
+  transform: scale(1.42);
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.55));
+}
+.champ-bars-list { display: flex; flex-direction: column; gap: 10px; }
 .champ-bar-row {
   display: grid;
-  grid-template-columns: 155px 1fr 78px;
+  grid-template-columns: 185px 1fr 78px;
   align-items: center;
-  gap: 10px;
-  padding: 5px 8px;
+  gap: 12px;
+  padding: 8px 12px;
   background: var(--surface-2);
   border-radius: 8px;
   border: 1px solid var(--border);
-  font-size: 0.82rem;
+  font-size: 0.9rem;
 }
-.champ-bar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.champ-bar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .wr-bar-track {
-  height: 10px;
+  height: 12px;
   background: rgba(255, 255, 255, 0.08);
   border-radius: 999px;
   overflow: hidden;
