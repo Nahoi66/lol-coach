@@ -188,9 +188,11 @@ def load_ddragon_items() -> str:
             _map_item_meta[map_id][iid] = {
                 "tags": list(obj.get("tags", [])),
                 "total_gold": int(obj.get("gold", {}).get("total", 0)),
+                "base_gold": int(obj.get("gold", {}).get("base", 0)),
                 "en_name": en_name or es_name,
                 "es_name": es_name,
                 "into": list(obj.get("into", []) or []),
+                "from": [str(x) for x in (obj.get("from", []) or [])],
             }
             for candidate in (es_name, en_name):
                 nk = _norm(candidate)
@@ -215,6 +217,49 @@ def get_item_icon_url(item_id: str | None) -> str | None:
     if not item_id:
         return None
     return f"https://ddragon.leagueoflegends.com/cdn/{_version}/img/item/{item_id}.png"
+
+
+def get_item_components(item_id: str | None, map_id: str = "11", owned_ids: list[str] | set[str] | None = None) -> dict | None:
+    """Devuelve la receta oficial de Data Dragon (sub-orden por mayor costo de oro) y marca qué componentes ya posees."""
+    if not item_id:
+        return None
+    if not _loaded:
+        load_ddragon_items()
+    m = map_id if map_id in ("11", "12") else "11"
+    meta = _map_item_meta[m].get(str(item_id))
+    if not meta:
+        return None
+    from_ids = meta.get("from") or []
+    if not from_ids:
+        return None
+
+    owned_bag = [str(x).strip() for x in (owned_ids or []) if str(x).strip()]
+    comps = []
+    for cid in from_ids:
+        cmeta = _map_item_meta[m].get(str(cid))
+        if not cmeta:
+            continue
+        is_owned = False
+        if str(cid) in owned_bag:
+            is_owned = True
+            owned_bag.remove(str(cid))
+        comps.append(
+            {
+                "id": str(cid),
+                "name": cmeta["es_name"],
+                "icon": get_item_icon_url(str(cid)),
+                "gold": int(cmeta.get("total_gold", 0) or 0),
+                "owned": is_owned,
+            }
+        )
+    if not comps:
+        return None
+    comps.sort(key=lambda x: (-x["gold"], x["name"]))
+    return {
+        "components": comps,
+        "combine_gold": int(meta.get("base_gold", 0) or 0),
+        "total_gold": int(meta.get("total_gold", 0) or 0),
+    }
 
 
 def get_item_total_gold(item_id: str | None, map_id: str = "11") -> int:

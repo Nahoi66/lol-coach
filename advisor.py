@@ -20,6 +20,7 @@ from visual_icons import (
 )
 from item_data import (
     get_ddragon_version,
+    get_item_components,
     get_owned_completed_item_ids,
     get_owned_tier2_boot_id,
     get_valid_items_for_archetype,
@@ -2222,13 +2223,16 @@ def get_live_build_advice(
         if is_bought:
             slot["status"] = "bought"
             slot["status_label"] = "✅ Comprado"
+            slot["recipe"] = None
         elif not next_assigned:
             slot["status"] = "next"
             slot["status_label"] = "➡️ Siguiente"
+            slot["recipe"] = get_item_components(sid, map_id=map_id, owned_ids=my_item_ids)
             next_assigned = True
         else:
             slot["status"] = "pending"
             slot["status_label"] = "⏳ Pendiente"
+            slot["recipe"] = get_item_components(sid, map_id=map_id, owned_ids=my_item_ids)
 
     return {
         "archetype": archetype,
