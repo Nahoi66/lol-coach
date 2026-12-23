@@ -1354,8 +1354,20 @@ body.compact-mode .counters-split {
 .build-item-main {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
   width: 100%;
+  min-width: 0;
+}
+.build-item-title {
+  flex: 1;
+  min-width: 110px;
+  line-height: 1.25;
+}
+.build-item-main .item-status {
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .build-row .item-val,
 .build-row > span:last-child {
@@ -1368,10 +1380,13 @@ body.compact-mode .counters-split {
 .sub-recipe-bar {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   padding-top: 6px;
-  border-top: 1px dashed rgba(83, 131, 232, 0.35);
+  border-top: 1px dashed rgba(255, 255, 255, 0.12);
   width: 100%;
+}
+.sub-recipe-bar.is-next {
+  border-top-color: rgba(83, 131, 232, 0.45);
 }
 .sub-recipe-lbl {
   font-size: 0.72rem;
@@ -1379,6 +1394,10 @@ body.compact-mode .counters-split {
   text-transform: uppercase;
   letter-spacing: 0.4px;
   color: #8ab4f8;
+}
+.sub-comp-tot {
+  color: #e5c07b;
+  font-weight: 700;
 }
 .sub-recipe-list {
   display: flex;

@@ -638,25 +638,19 @@ function renderItemSlot(elId, itemObj, fallbackText) {
   }
   let recipeHtml = '';
   const rec = itemObj.recipe;
-  if (rec && Array.isArray(rec.components) && rec.components.length > 0) {
-    if (st === 'next') {
-      const steps = rec.components.map((c, idx) => {
-        const ico = c.icon ? `<img class="sub-comp-ico" src="${c.icon}" alt="${c.name}" />` : '';
-        const ownCls = c.owned ? 'owned' : '';
-        const mark = c.owned ? '<span class="sub-comp-ok">✓</span>' : `<span class="sub-comp-gold">${c.gold}g</span>`;
-        const arrow = idx < rec.components.length - 1 ? '<span class="sub-comp-arr">→</span>' : '';
-        return `<span class="sub-comp-chip ${ownCls}" title="${c.name} (${c.gold}g)${c.owned ? ' · Ya en tu inventario' : ''}">${ico}<span class="sub-comp-name">${c.name}</span>${mark}</span>${arrow}`;
-      }).join('');
-      const comb = rec.combine_gold > 0 ? `<span class="sub-comp-comb">+ ${rec.combine_gold}g</span>` : '';
-      recipeHtml = `<div class="sub-recipe-bar"><span class="sub-recipe-lbl">Sub-orden:</span><div class="sub-recipe-list">${steps}${comb}</div></div>`;
-    } else if (st === 'pending') {
-      const miniIcons = rec.components.map(c =>
-        `<span class="sub-mini-ico-wrap" title="${c.name} (${c.gold}g)">${c.icon ? `<img class="sub-mini-ico" src="${c.icon}" alt="${c.name}" />` : ''}</span>`
-      ).join('<span class="sub-mini-plus">+</span>');
-      recipeHtml = `<div class="sub-recipe-mini">${miniIcons}<span class="sub-mini-gold">${rec.total_gold || ''}g</span></div>`;
-    }
+  if (rec && Array.isArray(rec.components) && rec.components.length > 0 && st !== 'bought') {
+    const steps = rec.components.map((c, idx) => {
+      const ico = c.icon ? `<img class="sub-comp-ico" src="${c.icon}" alt="${c.name}" />` : '';
+      const ownCls = c.owned ? 'owned' : '';
+      const mark = c.owned ? '<span class="sub-comp-ok">✓</span>' : `<span class="sub-comp-gold">${c.gold}g</span>`;
+      const arrow = idx < rec.components.length - 1 ? '<span class="sub-comp-arr">→</span>' : '';
+      return `<span class="sub-comp-chip ${ownCls}" title="${c.name} (${c.gold}g)${c.owned ? ' · Ya en tu inventario' : ''}">${ico}<span class="sub-comp-name">${c.name}</span>${mark}</span>${arrow}`;
+    }).join('');
+    const comb = rec.combine_gold > 0 ? `<span class="sub-comp-comb">+ ${rec.combine_gold}g</span>` : '';
+    const tot = rec.total_gold > 0 ? `<span class="sub-comp-tot">(${rec.total_gold}g)</span>` : '';
+    recipeHtml = `<div class="sub-recipe-bar ${st === 'next' ? 'is-next' : ''}"><span class="sub-recipe-lbl">Sub-orden ${tot}:</span><div class="sub-recipe-list">${steps}${comb}</div></div>`;
   }
-  el.innerHTML = `<div class="build-item-main">${iconHtml}<span>${itemObj.name}${tagHtml}</span><span class="item-status ${stClass}">${stLabel}</span></div>${recipeHtml}`;
+  el.innerHTML = `<div class="build-item-main">${iconHtml}<span class="build-item-title">${itemObj.name}${tagHtml}</span><span class="item-status ${stClass}">${stLabel}</span></div>${recipeHtml}`;
 }
 
 function renderLiveChecklist(checklist) {
