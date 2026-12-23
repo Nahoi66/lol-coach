@@ -551,7 +551,14 @@ def scout_enemies_async(enemies: list[dict], region: str, api_key: str, match_si
     reg = (region or "LAS").strip().upper()
     plat_host = PLATFORM_HOSTS.get(reg, "la2.api.riotgames.com")
     reg_host = REGIONAL_HOSTS.get(reg, "americas.api.riotgames.com")
-    targets = [str(e.get("name", "")).strip() for e in enemies if "#" in str(e.get("name", ""))]
+    # Respetar privacidad de Modo Streamer e ignorar Bots sin llamar a Account-V1
+    targets = [
+        str(e.get("name", "")).strip()
+        for e in enemies
+        if not e.get("is_bot")
+        and not e.get("is_streamer_mode")
+        and "#" in str(e.get("name", ""))
+    ]
 
     def _worker():
         result_map: dict[str, dict] = {}

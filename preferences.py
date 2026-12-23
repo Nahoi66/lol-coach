@@ -4,9 +4,6 @@ from config import BASE_DIR
 PREFERENCES_PATH = BASE_DIR / "coach_preferences.json"
 
 DEFAULT_PREFERENCES: dict[str, bool] = {
-    "power_spike_alerts": True,   # Alerta de Power Spike / Recall por oro real
-    "level6_alerts": True,        # Alerta cuando una amenaza rival sube a nivel 6
-    "macro_alerts": True,         # Alertas de Torre de Bot y Dragón 45s
     "micro_challenge": True,      # Micro-Reto de 1 sola misión en Fase 2
     "anti_tilt": True,            # Detector Anti-Tilt (muertes rápidas / racha derrotas)
 }

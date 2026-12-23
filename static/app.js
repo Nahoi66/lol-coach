@@ -1,4 +1,4 @@
-let voiceMuted = false;
+let voiceMuted = true;
 let lastSpokenEventId = null;
 let cachedSpanishVoice = null;
 let selectedQueue = localStorage.getItem('lol_coach_queue') || 'Solo/Dúo';
@@ -614,7 +614,7 @@ function renderChampSelect(data) {
   }
 }
 
-function renderItemSlot(elId, itemObj, fallbackText) {
+function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0) {
   const el = document.getElementById(elId);
   if (!el) return;
   const row = el.closest('.build-row');
@@ -645,15 +645,26 @@ function renderItemSlot(elId, itemObj, fallbackText) {
     if (nextComp) {
       const ico = nextComp.icon ? `<img class="sub-comp-ico" src="${nextComp.icon}" alt="${nextComp.name}" />` : '';
       const prog = ownedCount > 0 ? `<span class="sub-comp-ok">✓ ${ownedCount}/${totalComps}</span>` : '';
+      const goldNow = Number(currentGold) || 0;
+      const goldReadyBadge = (st === 'next' && rec.total_gold > 0 && goldNow >= rec.total_gold)
+        ? '<span class="gold-ready-pill">💰 Oro listo (ítem)</span>'
+        : ((st === 'next' && nextComp.gold > 0 && goldNow >= nextComp.gold)
+          ? '<span class="gold-ready-pill">💰 Oro listo</span>'
+          : '');
       recipeHtml = `<div class="sub-prio-row ${st === 'next' ? 'is-next' : ''}" title="Siguiente componente prioritario para armar ${itemObj.name}">
         <span class="sub-prio-lbl">${ownedCount > 0 ? 'Siguiente:' : '1º comprar:'}</span>
         <span class="sub-comp-chip">${ico}<span class="sub-comp-name">${nextComp.name}</span><span class="sub-comp-gold">${nextComp.gold}g</span></span>
-        ${prog}
+        ${prog}${goldReadyBadge}
       </div>`;
     } else if (rec.combine_gold > 0) {
+      const goldNow = Number(currentGold) || 0;
+      const combReady = (st === 'next' && goldNow >= rec.combine_gold)
+        ? '<span class="gold-ready-pill">💰 Oro listo</span>'
+        : '';
       recipeHtml = `<div class="sub-prio-row is-next">
         <span class="sub-prio-lbl">Completar:</span>
         <span class="sub-comp-chip owned"><span class="sub-comp-ok">✓ Componentes listos</span><span class="sub-comp-gold">+ ${rec.combine_gold}g</span></span>
+        ${combReady}
       </div>`;
     }
   }
@@ -727,16 +738,17 @@ function renderLiveGame(data) {
     liveQuest.classList.add('hidden');
   }
 
-  renderItemSlot('build-boots', build.boots_item, build.boots);
-  renderItemSlot('build-core-1', (build.core_items || [])[0], build.core[0]);
-  renderItemSlot('build-core-2', (build.core_items || [])[1], build.core[1]);
-  renderItemSlot('build-sit-1', (build.situational_items || [])[0], build.situational[0]);
-  renderItemSlot('build-sit-2', (build.situational_items || [])[1], build.situational[1]);
-  renderItemSlot('build-sit-3', (build.situational_items || [])[2], build.situational[2]);
+  const myGold = Number(me.gold) || 0;
+  renderItemSlot('build-boots', build.boots_item, build.boots, myGold);
+  renderItemSlot('build-core-1', (build.core_items || [])[0], build.core[0], myGold);
+  renderItemSlot('build-core-2', (build.core_items || [])[1], build.core[1], myGold);
+  renderItemSlot('build-sit-1', (build.situational_items || [])[0], build.situational[0], myGold);
+  renderItemSlot('build-sit-2', (build.situational_items || [])[1], build.situational[1], myGold);
+  renderItemSlot('build-sit-3', (build.situational_items || [])[2], build.situational[2], myGold);
   const row6 = document.getElementById('build-row-6');
   if (row6 && build.quest_item_6) {
     row6.classList.remove('hidden');
-    renderItemSlot('build-sit-4', build.quest_item_6, build.quest_item_6.display);
+    renderItemSlot('build-sit-4', build.quest_item_6, build.quest_item_6.display, myGold);
   } else if (row6) {
     row6.classList.add('hidden');
   }
@@ -783,7 +795,11 @@ function renderLiveGame(data) {
     const dmgClass = dmg === 'AP' ? 'dmg-ap' : 'dmg-ad';
     const cIcon = e.champion_icon ? `<img class="champ-icon-xs" src="${e.champion_icon}" alt="${e.champion}" />` : '';
     let scoutHtml = '';
-    if (e.scout && e.scout.rank) {
+    if (e.is_bot) {
+      scoutHtml = `<div class="scout-row"><span class="scout-bot">🤖 Bot</span></div>`;
+    } else if (e.is_streamer_mode) {
+      scoutHtml = `<div class="scout-row"><span class="scout-streamer" title="Jugador con privacidad activa (Modo Streamer)">🔒 Modo Streamer</span></div>`;
+    } else if (e.scout && e.scout.rank) {
       const wrPart = e.scout.wr !== null && e.scout.wr !== undefined ? `<span class="muted">${e.scout.wr}% WR (${e.scout.games}p)</span>` : '';
       let tagPart = '';
       if (e.scout.tag) {
@@ -1773,9 +1789,6 @@ async function openSettingsModal() {
       ? 'Webhook ya configurado (deja vacío para mantenerlo)'
       : 'https://discord.com/api/webhooks/...';
     const p = s.preferences || {};
-    document.getElementById('pref-power-spike').checked = p.power_spike_alerts !== false;
-    document.getElementById('pref-level6').checked = p.level6_alerts !== false;
-    document.getElementById('pref-macro').checked = p.macro_alerts !== false;
     document.getElementById('pref-micro-challenge').checked = p.micro_challenge !== false;
     document.getElementById('pref-anti-tilt').checked = p.anti_tilt !== false;
   } catch (e) {}
@@ -1828,9 +1841,6 @@ async function saveSettings() {
     main_pool: document.getElementById('set-pool').value.trim(),
     github_repo: document.getElementById('set-github').value.trim(),
     preferences: {
-      power_spike_alerts: document.getElementById('pref-power-spike').checked,
-      level6_alerts: document.getElementById('pref-level6').checked,
-      macro_alerts: document.getElementById('pref-macro').checked,
       micro_challenge: document.getElementById('pref-micro-challenge').checked,
       anti_tilt: document.getElementById('pref-anti-tilt').checked,
     },

@@ -1418,6 +1418,30 @@ body.compact-mode .counters-split {
   letter-spacing: 0.35px;
   color: #8ab4f8;
 }
+.gold-ready-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(229, 192, 123, 0.16);
+  border: 1px solid rgba(229, 192, 123, 0.5);
+  color: #f3d28f;
+}
+.scout-streamer, .scout-bot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #cbd5e1;
+}
 .sub-recipe-list {
   display: flex;
   flex-wrap: wrap;
