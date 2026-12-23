@@ -210,7 +210,8 @@ function renderChampSelect(data) {
   const banCard = document.getElementById('cs-ban-card');
   if (banCard && ban && cs.is_ban_phase && !cs.my_ban_completed) {
     banCard.classList.remove('hidden');
-    document.getElementById('ban-primary').textContent = `Banea ${ban.primary}`;
+    const banImg = ban.primary_icon ? `<img class="champ-icon-sm" src="${ban.primary_icon}" alt="${ban.primary}" /> ` : '';
+    document.getElementById('ban-primary').innerHTML = `${banImg}Banea ${ban.primary}`;
     document.getElementById('ban-alt').textContent = ban.alt ? `(Alt: ${ban.alt})` : '';
     document.getElementById('ban-reason').textContent = ban.reason;
   } else if (banCard) {
@@ -233,18 +234,34 @@ function renderChampSelect(data) {
     const safe = cp.safe_option || { pick: cp.pick, reason: cp.reason };
     const flex = cp.flex_option || { pick: cp.alt || '--', reason: '' };
     document.getElementById('cp-team-needs').textContent = cp.team_summary || 'Composición balanceada';
-    document.getElementById('cp-safe-pick').textContent = safe.pick;
+    const safeImg = safe.icon ? `<img class="champ-icon-sm" src="${safe.icon}" alt="${safe.pick}" /> ` : '';
+    const flexImg = flex.icon ? `<img class="champ-icon-sm" src="${flex.icon}" alt="${flex.pick}" /> ` : '';
+    document.getElementById('cp-safe-pick').innerHTML = `${safeImg}${safe.pick}`;
     document.getElementById('cp-role').textContent = `(${cp.role})`;
     document.getElementById('cp-safe-reason').textContent = safe.reason;
-    document.getElementById('cp-flex-pick').textContent = flex.pick;
+    document.getElementById('cp-flex-pick').innerHTML = `${flexImg}${flex.pick}`;
     document.getElementById('cp-flex-reason').textContent = flex.reason;
   } else if (cpCard) {
     cpCard.classList.add('hidden');
   }
 
-  document.getElementById('cs-champ-badge').textContent = cs.my_champ || 'Eligiendo...';
-  document.getElementById('cs-enemies').textContent =
-    (cs.enemies && cs.enemies.length) ? cs.enemies.join(', ') : 'Esperando picks enemigos...';
+  const champBadgeEl = document.getElementById('cs-champ-badge');
+  if (adv && adv.champ_icon) {
+    champBadgeEl.innerHTML = `<span class="champ-badge-inner"><img class="champ-icon-sm" src="${adv.champ_icon}" alt="${cs.my_champ}" />${cs.my_champ || 'Eligiendo...'}</span>`;
+  } else {
+    champBadgeEl.textContent = cs.my_champ || 'Eligiendo...';
+  }
+
+  const csEnemiesEl = document.getElementById('cs-enemies');
+  if (adv && Array.isArray(adv.enemy_icons) && adv.enemy_icons.length) {
+    csEnemiesEl.innerHTML = `<span class="enemy-chips-row">${adv.enemy_icons.map(en => {
+      const img = en.icon ? `<img class="champ-icon-xs" style="margin-right:0;" src="${en.icon}" alt="${en.name}" />` : '';
+      return `<span class="enemy-chip">${img}${en.name}</span>`;
+    }).join('')}</span>`;
+  } else {
+    csEnemiesEl.textContent =
+      (cs.enemies && cs.enemies.length) ? cs.enemies.join(', ') : 'Esperando picks enemigos...';
+  }
 
   if (!adv) {
     document.getElementById('cs-summoner').textContent = 'Pre-selecciona tu campeón';
@@ -262,7 +279,16 @@ function renderChampSelect(data) {
   } else if (csQuest) {
     csQuest.classList.add('hidden');
   }
-  document.getElementById('cs-summoner').textContent = adv.summoner.hechizo;
+  const sumEl = document.getElementById('cs-summoner');
+  if (Array.isArray(adv.summoner_icons) && adv.summoner_icons.length) {
+    const imgs = adv.summoner_icons
+      .filter(s => s.icon)
+      .map(s => `<img class="spell-icon" src="${s.icon}" alt="${s.name}" title="${s.name}" />`)
+      .join('');
+    sumEl.innerHTML = `<div class="spell-row">${imgs}<span>${adv.summoner.hechizo}</span></div>`;
+  } else {
+    sumEl.textContent = adv.summoner.hechizo;
+  }
   document.getElementById('cs-summoner-reason').textContent = adv.summoner.razon;
   setList('cs-plan', adv.plan_lvl_1_3);
 
@@ -277,12 +303,39 @@ function renderChampSelect(data) {
   }
 
   const r = adv.runes;
-  document.getElementById('rune-primary-tree').textContent = r.primaria;
-  document.getElementById('rune-keystone').textContent = r.clave;
-  setList('rune-primary-list', r.menores_primarias);
-  document.getElementById('rune-secondary-tree').textContent = r.secundaria;
-  setList('rune-secondary-list', r.menores_secundarias);
-  setList('rune-shards', r.fragmentos);
+  const ri = adv.rune_icons || {};
+  document.getElementById('rune-primary-tree').innerHTML = ri.primaria
+    ? `<div class="rune-row"><img class="rune-tree-icon" src="${ri.primaria}" alt="${r.primaria}" /><span>${r.primaria}</span></div>`
+    : r.primaria;
+  document.getElementById('rune-keystone').innerHTML = ri.clave
+    ? `<div class="rune-row"><img class="rune-keystone-icon" src="${ri.clave}" alt="${r.clave}" /><span>${r.clave}</span></div>`
+    : r.clave;
+  const setIconList = (elId, arr, imgClass) => {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.innerHTML = (arr || []).map(it => {
+      const img = it.icon ? `<img class="${imgClass}" src="${it.icon}" alt="${it.name}" />` : '';
+      return `<li class="rune-row" style="list-style:none;">${img}<span>${it.name}</span></li>`;
+    }).join('');
+  };
+  if (Array.isArray(ri.menores_primarias) && ri.menores_primarias.length) {
+    setIconList('rune-primary-list', ri.menores_primarias, 'rune-minor-icon');
+  } else {
+    setList('rune-primary-list', r.menores_primarias);
+  }
+  document.getElementById('rune-secondary-tree').innerHTML = ri.secundaria
+    ? `<div class="rune-row"><img class="rune-tree-icon" src="${ri.secundaria}" alt="${r.secundaria}" /><span>${r.secundaria}</span></div>`
+    : r.secundaria;
+  if (Array.isArray(ri.menores_secundarias) && ri.menores_secundarias.length) {
+    setIconList('rune-secondary-list', ri.menores_secundarias, 'rune-minor-icon');
+  } else {
+    setList('rune-secondary-list', r.menores_secundarias);
+  }
+  if (Array.isArray(ri.fragmentos) && ri.fragmentos.length) {
+    setIconList('rune-shards', ri.fragmentos, 'shard-icon');
+  } else {
+    setList('rune-shards', r.fragmentos);
+  }
 
   const gBox = document.getElementById('cs-gemini-box');
   if (adv.gemini_tip) {
@@ -436,9 +489,10 @@ function renderLiveGame(data) {
     const isFed = (e.kills >= 4 && (e.kills - e.deaths) >= 2) || e.kills >= 6;
     const dmg = e.damage_type || 'AD';
     const dmgClass = dmg === 'AP' ? 'dmg-ap' : 'dmg-ad';
+    const cIcon = e.champion_icon ? `<img class="champ-icon-xs" src="${e.champion_icon}" alt="${e.champion}" />` : '';
     return `<tr>
       <td>
-        <strong class="${isFed ? 'text-bad' : ''}">${isTopFed ? '🔥 ' : ''}${e.champion}</strong>
+        ${cIcon}<strong class="${isFed ? 'text-bad' : ''}">${isTopFed ? '🔥 ' : ''}${e.champion}</strong>
         <span class="dmg-tag ${dmgClass}">${dmg}</span>
       </td>
       <td>${e.kills}/${e.deaths}/${e.assists}</td>

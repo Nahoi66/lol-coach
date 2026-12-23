@@ -11,6 +11,12 @@ from champion_builds import (
 )
 from ddragon_sync import META_BUILDS_PATCH_PATH
 from history import get_champ_memory_status, get_coach_memory, get_recent_5_profile
+from visual_icons import (
+    get_champion_icon,
+    get_rune_icon,
+    get_shard_icon,
+    get_summoner_icons,
+)
 from item_data import (
     get_ddragon_version,
     get_owned_completed_item_ids,
@@ -333,6 +339,7 @@ def get_ban_recommendation(
     return {
         "role": role,
         "primary": primary_ban,
+        "primary_icon": get_champion_icon(primary_ban),
         "alt": alt_ban,
         "reason": reason,
         "voice_text": voice_text,
@@ -743,8 +750,13 @@ def get_draft_counterpick(
         "pick": safe["pick"],
         "alt": safe["alt"],
         "reason": safe["reason"],
-        "safe_option": {"pick": safe["pick"], "alt": safe["alt"], "reason": safe["reason"]},
-        "flex_option": flex_opt,
+        "safe_option": {
+            "pick": safe["pick"],
+            "alt": safe["alt"],
+            "reason": safe["reason"],
+            "icon": get_champion_icon(safe["pick"]),
+        },
+        "flex_option": {**flex_opt, "icon": get_champion_icon(flex_opt.get("pick"))},
         "team_needs": comp["needs"],
         "team_summary": comp["summary"],
         "cold_warning": cold_warning,
@@ -1189,14 +1201,34 @@ def get_champ_select_advice(
             )
             _request_gemini_async(cache_key, prompt)
 
+    rune_icons = {
+        "primaria": get_rune_icon(runes.get("primaria")),
+        "clave": get_rune_icon(runes.get("clave")),
+        "menores_primarias": [
+            {"name": rn, "icon": get_rune_icon(rn)} for rn in (runes.get("menores_primarias") or [])
+        ],
+        "secundaria": get_rune_icon(runes.get("secundaria")),
+        "menores_secundarias": [
+            {"name": rn, "icon": get_rune_icon(rn)} for rn in (runes.get("menores_secundarias") or [])
+        ],
+        "fragmentos": [
+            {"name": sh, "icon": get_shard_icon(sh)} for sh in (runes.get("fragmentos") or [])
+        ],
+    }
+
     return {
         "champ": champ,
+        "champ_icon": get_champion_icon(champ),
         "role": role,
         "direct_opponent": opp,
+        "direct_opponent_icon": get_champion_icon(opp) if opp else None,
         "role_quest": get_role_quest_2026(role, "CLASSIC"),
         "skill_order": skill_order,
         "runes": runes,
+        "rune_icons": rune_icons,
         "summoner": summoner,
+        "summoner_icons": get_summoner_icons(summoner.get("hechizo")),
+        "enemy_icons": [{"name": en, "icon": get_champion_icon(en)} for en in clean_enemies],
         "plan_lvl_1_3": plan,
         "enemy_tags": {
             "cc_fuerte": cc_enemies,
@@ -1762,6 +1794,7 @@ def get_live_build_advice(
                     resolved_es.append(str(raw_it))
         e["items_es_mx"] = resolved_es
         e["item_icons"] = item_icons[:6]
+        e["champion_icon"] = get_champion_icon(cname)
         if most_fed_champ and cname == most_fed_champ:
             most_fed_items_es = resolved_es
         items_str = ", ".join(resolved_es) if resolved_es else "sin ítems"

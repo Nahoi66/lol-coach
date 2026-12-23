@@ -283,3 +283,94 @@ tr:last-child td { border-bottom: none; }
 }
 .input-field:focus { outline: none; border-color: var(--cyan); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Íconos visuales oficiales Data Dragon (Fase 1 & Fase 2) */
+.champ-icon-sm {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(200, 170, 110, 0.55);
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.champ-icon-xs {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.spell-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.spell-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid rgba(200, 170, 110, 0.65);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.rune-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.rune-tree-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+.rune-keystone-icon {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.35));
+}
+.rune-minor-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: contain;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  padding: 2px;
+}
+.shard-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  padding: 2px;
+}
+.enemy-chips-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  vertical-align: middle;
+  margin-left: 6px;
+}
+.enemy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+  padding: 2px 8px 2px 3px;
+  font-size: 0.8rem;
+  color: #e2e8f0;
+}
+.champ-badge-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
