@@ -958,6 +958,37 @@ function getRankCrestStyle(rankLabel) {
   return { img: `${base}iron.png`, color: '#9e9eb1', label: 'SIN RANGO' };
 }
 
+function renderRadarHexSvg(gpi) {
+  if (!Array.isArray(gpi) || gpi.length !== 6) return '';
+  const cx = 105, cy = 95, R = 64;
+  const ptAt = (i, frac) => {
+    const ang = -Math.PI / 2 + (i * Math.PI) / 3;
+    return [cx + R * frac * Math.cos(ang), cy + R * frac * Math.sin(ang)];
+  };
+  const rings = [0.33, 0.66, 1.0].map(f => {
+    const pts = [0,1,2,3,4,5].map(i => ptAt(i, f).map(n => n.toFixed(1)).join(',')).join(' ');
+    return `<polygon points="${pts}" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="1" />`;
+  }).join('');
+  const axes = [0,1,2,3,4,5].map(i => {
+    const [x, y] = ptAt(i, 1.0);
+    return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,0.08)" stroke-width="1" />`;
+  }).join('');
+  const polyPts = gpi.map((p, i) => ptAt(i, Math.max(0.15, Math.min(1, (Number(p.val) || 0) / 100))).map(n => n.toFixed(1)).join(',')).join(' ');
+  const labels = gpi.map((p, i) => {
+    const [lx, ly] = ptAt(i, 1.24);
+    return `<text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" text-anchor="middle" fill="#9e9eb1" font-size="10" font-weight="700">${p.label}</text>`;
+  }).join('');
+  const dots = gpi.map((p, i) => {
+    const [dx, dy] = ptAt(i, Math.max(0.15, Math.min(1, (Number(p.val) || 0) / 100)));
+    return `<circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="3.5" fill="#fde68a"><title>${p.label}: ${p.val}/100</title></circle>`;
+  }).join('');
+  return `<svg class="gpi-svg" viewBox="0 0 210 190">
+    ${rings}${axes}
+    <polygon points="${polyPts}" fill="rgba(217,168,78,0.28)" stroke="#d9a84e" stroke-width="2" />
+    ${dots}${labels}
+  </svg>`;
+}
+
 function renderIdleDashboard(prof) {
   const grid = document.getElementById('idle-dashboard-grid');
   const emptyBox = document.getElementById('idle-empty-box');
@@ -975,6 +1006,47 @@ function renderIdleDashboard(prof) {
 
   const atEl = document.getElementById('dash-analyzed-at');
   if (atEl) atEl.textContent = prof.analyzed_at ? `Act. ${prof.analyzed_at}` : '';
+
+  const splashEl = document.getElementById('dash-splash-bg');
+  if (splashEl) {
+    splashEl.style.backgroundImage = prof.main_champ_splash ? `url('${prof.main_champ_splash}')` : 'none';
+  }
+
+  const flexEl = document.getElementById('dash-flex-row');
+  if (flexEl && prof.flex_rank_label) {
+    const fCrest = getRankCrestStyle(prof.flex_rank_label);
+    flexEl.classList.remove('hidden');
+    flexEl.innerHTML = `<span class="muted">Flexible:</span> <strong style="color:${fCrest.color};">${prof.flex_rank_label}</strong> <span class="muted">· ${prof.flex_record || ''}</span>`;
+  } else if (flexEl) {
+    flexEl.classList.add('hidden');
+  }
+
+  const gpiRow = document.getElementById('dash-gpi-row');
+  if (gpiRow && Array.isArray(prof.gpi) && prof.gpi.length === 6) {
+    const barsHtml = prof.gpi.map(p => {
+      const col = p.val >= 75 ? '#2ecc71' : (p.val >= 50 ? '#d9a84e' : '#e84057');
+      return `<div class="gpi-bar-line">
+        <span class="muted">${p.label}</span>
+        <div class="dbar-track"><div class="dbar-fill" style="width:${p.val}%;background:${col};"></div></div>
+        <strong style="text-align:right;color:${col};">${p.val}</strong>
+      </div>`;
+    }).join('');
+    gpiRow.innerHTML = `${renderRadarHexSvg(prof.gpi)}<div class="gpi-bars">${barsHtml}</div>`;
+  }
+
+  const kpiEl = document.getElementById('dash-kpi-strip');
+  if (kpiEl && prof.kpis) {
+    const k = prof.kpis;
+    const tiles = [
+      { v: k.dmg_share > 0 ? `${k.dmg_share}%` : '--', l: '% Daño Equipo' },
+      { v: k.gold_share > 0 ? `${k.gold_share}%` : '--', l: '% Oro Equipo' },
+      { v: k.dpm > 0 ? `${k.dpm}` : '--', l: 'Daño / min' },
+      { v: k.gpm > 0 ? `${k.gpm}` : '--', l: 'Oro / min' },
+      { v: k.vision > 0 ? `${k.vision}` : `${prof.avg_pinks} Pinks`, l: 'Visión' },
+      { v: `${k.kda}`, l: 'KDA' },
+    ];
+    kpiEl.innerHTML = tiles.map(t => `<div class="kpi-tile"><div class="kpi-val">${t.v}</div><div class="kpi-lbl">${t.l}</div></div>`).join('');
+  }
 
   const crest = getRankCrestStyle(prof.rank_label);
   const visTxt = Number(prof.avg_vision_score) > 0

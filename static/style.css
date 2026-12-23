@@ -748,3 +748,66 @@ tr:last-child td { border-bottom: none; }
 .scout-rank.master, .scout-rank.grandmaster, .scout-rank.challenger { color: #d8b4fe; background: rgba(168, 85, 247, 0.2); }
 .scout-tag-bad { color: #f87171; font-weight: 700; }
 .scout-tag-good { color: #6ee7b7; font-weight: 700; }
+
+/* Mobalytics-grade Splash Banner, Hexagonal GPI Radar & Impact KPIs */
+.dash-splash-card { position: relative; overflow: hidden; }
+.dash-splash-bg {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 210px;
+  background-size: cover;
+  background-position: center 22%;
+  opacity: 0.16;
+  mask-image: linear-gradient(to bottom, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 100%);
+  pointer-events: none;
+}
+.dash-splash-inner { position: relative; z-index: 1; }
+.dash-flex-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: rgba(28, 28, 31, 0.72);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.84rem;
+}
+.dash-gpi-row {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 14px;
+  align-items: center;
+  background: rgba(28, 28, 31, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.gpi-svg { width: 210px; height: 190px; display: block; margin: 0 auto; overflow: visible; }
+.gpi-bars { display: flex; flex-direction: column; gap: 6px; }
+.gpi-bar-line { display: grid; grid-template-columns: 74px 1fr 34px; align-items: center; gap: 8px; font-size: 0.78rem; }
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+}
+.kpi-tile {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 10px;
+  text-align: center;
+}
+.kpi-val {
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.kpi-lbl {
+  font-size: 0.7rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}

@@ -97,32 +97,38 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
     puuid = acc_data["puuid"]
     canonical_id = f"{acc_data.get('gameName', game_name)}#{acc_data.get('tagLine', tag_line)}"
 
-    # 2) League-V4: Rango y LP oficiales
+    # 2) League-V4: Rango y LP oficiales (Solo/Dúo + Flexible)
     rank_label = "Sin clasificar"
     ranked_record = "Sin partidas Solo/Dúo"
+    flex_rank_label = None
+    flex_record = None
     st_lg, entries = _riot_get(f"https://{plat_host}/lol/league/v4/entries/by-puuid/{puuid}", key)
     if st_lg != 200 or not isinstance(entries, list):
-        # Respaldo clásico via Summoner-V4 si el endpoint by-puuid no respondió
         st_sum, sum_data = _riot_get(f"https://{plat_host}/lol/summoner/v4/summoners/by-puuid/{puuid}", key)
         if st_sum == 200 and isinstance(sum_data, dict) and sum_data.get("id"):
             st_lg, entries = _riot_get(
                 f"https://{plat_host}/lol/league/v4/entries/by-summoner/{sum_data['id']}", key
             )
 
+    def _fmt_entry(ent: dict) -> tuple[str, str]:
+        tier_es = TIER_ES.get(str(ent.get("tier", "")).upper(), str(ent.get("tier", "")))
+        div = str(ent.get("rank", "")).strip()
+        lp = int(ent.get("leaguePoints", 0) or 0)
+        rw = int(ent.get("wins", 0) or 0)
+        rl = int(ent.get("losses", 0) or 0)
+        rt = rw + rl
+        rwr = round((rw / rt) * 100.0, 1) if rt > 0 else 0.0
+        return f"{tier_es} {div} ({lp} LP)".strip(), f"{rw}V {rl}D ({rwr}%)"
+
     if isinstance(entries, list):
         solo_e = next((e for e in entries if e.get("queueType") == "RANKED_SOLO_5x5"), None)
-        if not solo_e and entries:
-            solo_e = entries[0]
+        flex_e = next((e for e in entries if e.get("queueType") == "RANKED_FLEX_SR"), None)
         if solo_e:
-            tier_es = TIER_ES.get(str(solo_e.get("tier", "")).upper(), str(solo_e.get("tier", "")))
-            div = str(solo_e.get("rank", "")).strip()
-            lp = int(solo_e.get("leaguePoints", 0) or 0)
-            rw = int(solo_e.get("wins", 0) or 0)
-            rl = int(solo_e.get("losses", 0) or 0)
-            rt = rw + rl
-            rwr = round((rw / rt) * 100.0, 1) if rt > 0 else 0.0
-            rank_label = f"{tier_es} {div} ({lp} LP)".strip()
-            ranked_record = f"{rw}V {rl}D ({rwr}%)"
+            rank_label, ranked_record = _fmt_entry(solo_e)
+        elif entries:
+            rank_label, ranked_record = _fmt_entry(entries[0])
+        if flex_e:
+            flex_rank_label, flex_record = _fmt_entry(flex_e)
 
     # 3) Match-V5: IDs de las últimas 20 Solo/Dúo (queue=420)
     queue_label = "Clasificatoria Solo/Dúo"
@@ -152,6 +158,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
     total_g = 0
     wins = 0
     k_sum = d_sum = a_sum = pinks_sum = cs_min_sum = vis_sum = 0.0
+    dmg_share_sum = gold_share_sum = dpm_sum = gpm_sum = kp_sum = 0.0
     role_counts: dict[str, int] = {}
     champ_map: dict[str, dict] = {}
 
@@ -170,6 +177,12 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
         if not cname or cname == "Sin elegir":
             continue
 
+        my_team_id = me.get("teamId")
+        teammates = [p for p in parts if p.get("teamId") == my_team_id]
+        team_kills = max(1, sum(int(p.get("kills", 0) or 0) for p in teammates))
+        team_dmg = max(1, sum(int(p.get("totalDamageDealtToChampions", 0) or 0) for p in teammates))
+        team_gold = max(1, sum(int(p.get("goldEarned", 0) or 0) for p in teammates))
+
         win = bool(me.get("win", False))
         k = int(me.get("kills", 0) or 0)
         d = int(me.get("deaths", 0) or 0)
@@ -177,6 +190,8 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
         cs = int(me.get("totalMinionsKilled", 0) or 0) + int(me.get("neutralMinionsKilled", 0) or 0)
         pinks = int(me.get("visionWardsBoughtInGame", 0) or 0)
         vis_score = float(me.get("visionScore", 0.0) or 0.0)
+        my_dmg = float(me.get("totalDamageDealtToChampions", 0) or 0)
+        my_gold = float(me.get("goldEarned", 0) or 0)
         cs_m = cs / dur_min
 
         pos_raw = str(me.get("teamPosition", "") or me.get("individualPosition", "")).upper()
@@ -191,6 +206,11 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
         pinks_sum += pinks
         vis_sum += vis_score
         cs_min_sum += cs_m
+        dmg_share_sum += (my_dmg / team_dmg) * 100.0
+        gold_share_sum += (my_gold / team_gold) * 100.0
+        dpm_sum += my_dmg / dur_min
+        gpm_sum += my_gold / dur_min
+        kp_sum += ((k + a) / team_kills) * 100.0
         role_counts[role_lbl] = role_counts.get(role_lbl, 0) + 1
 
         cm = champ_map.setdefault(
@@ -249,6 +269,8 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
         "riot_id": canonical_id,
         "rank_label": rank_label,
         "ranked_record": ranked_record,
+        "flex_rank_label": flex_rank_label,
+        "flex_record": flex_record,
         "queue_analyzed": queue_label,
         "games_analyzed": total_g,
         "recent_wr": round((wins / total_g) * 100.0, 1),
@@ -259,6 +281,11 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
         "avg_cs_min": round(cs_min_sum / total_g, 1),
         "avg_pinks": round(pinks_sum / total_g, 1),
         "avg_vision_score": round(vis_sum / total_g, 1),
+        "avg_dmg_share": round(dmg_share_sum / total_g, 1),
+        "avg_gold_share": round(gold_share_sum / total_g, 1),
+        "avg_dpm": int(round(dpm_sum / total_g)),
+        "avg_gpm": int(round(gpm_sum / total_g)),
+        "avg_kp": round(kp_sum / total_g, 1),
         "hot_champs": hot_champs,
         "cold_champs": cold_champs,
         "champions": champions[:8],

@@ -570,17 +570,46 @@ def api_state():
     )
     saved_prof = get_saved_profile_analysis()
     if saved_prof and isinstance(saved_prof, dict):
-        from visual_icons import get_champion_icon
+        from visual_icons import get_champion_icon, get_champion_splash
         champs_out = []
         for c_row in (saved_prof.get("champions") or [])[:6]:
             cc = dict(c_row)
             if not cc.get("icon"):
                 cc["icon"] = get_champion_icon(cc.get("champ"))
             champs_out.append(cc)
+        top_champ = champs_out[0]["champ"] if champs_out else None
+        ak = float(saved_prof.get("avg_kills", 0) or 0)
+        ad = float(saved_prof.get("avg_deaths", 0) or 0)
+        aa = float(saved_prof.get("avg_assists", 0) or 0)
+        kda_val = round((ak + aa) / max(1.0, ad), 2)
+        cs_v = float(saved_prof.get("avg_cs_min", 0) or 0)
+        vis_v = float(saved_prof.get("avg_vision_score", 0) or 0)
+        wr_v = float(saved_prof.get("recent_wr", 50) or 50)
+        dmg_sh = float(saved_prof.get("avg_dmg_share", 0) or 0)
+        gold_sh = float(saved_prof.get("avg_gold_share", 0) or 0)
+        kp_v = float(saved_prof.get("avg_kp", 0) or 0)
+        is_sup = str(saved_prof.get("main_role", "")).lower() in ("support", "sup")
+
+        def _clamp(v: float) -> int:
+            return int(max(15, min(100, round(v))))
+
+        gpi = [
+            {"label": "Combate", "val": _clamp((kda_val / 3.8) * 100)},
+            {"label": "Farmeo", "val": _clamp((vis_v / 45.0) * 100) if is_sup else _clamp((cs_v / 8.0) * 100)},
+            {"label": "Superv.", "val": _clamp(100 - max(0.0, ad - 2.0) * 11.5)},
+            {"label": "Visión", "val": _clamp((vis_v / (55.0 if is_sup else 32.0)) * 100) if vis_v > 0 else _clamp(float(saved_prof.get("avg_pinks", 0) or 0) * 35)},
+            {"label": "Impacto", "val": _clamp((dmg_sh / (16.0 if is_sup else 27.0)) * 100) if dmg_sh > 0 else _clamp((kp_v / 65.0) * 100 if kp_v > 0 else wr_v)},
+            {"label": "Winrate", "val": _clamp(((wr_v - 30.0) / 35.0) * 100)},
+        ]
+
         snapshot["profile_dashboard"] = {
             "riot_id": saved_prof.get("riot_id", config.ACCOUNT_NAME),
             "rank_label": saved_prof.get("rank_label", "Sin clasificar"),
             "ranked_record": saved_prof.get("ranked_record", ""),
+            "flex_rank_label": saved_prof.get("flex_rank_label"),
+            "flex_record": saved_prof.get("flex_record"),
+            "main_champ": top_champ,
+            "main_champ_splash": get_champion_splash(top_champ) if top_champ else None,
             "queue_analyzed": saved_prof.get("queue_analyzed", "Clasificatoria Solo/Dúo"),
             "games_analyzed": saved_prof.get("games_analyzed", 0),
             "recent_wr": saved_prof.get("recent_wr", 0),
@@ -591,6 +620,16 @@ def api_state():
             "avg_cs_min": saved_prof.get("avg_cs_min", 0),
             "avg_pinks": saved_prof.get("avg_pinks", 0),
             "avg_vision_score": saved_prof.get("avg_vision_score", 0),
+            "kpis": {
+                "dmg_share": dmg_sh,
+                "gold_share": gold_sh,
+                "dpm": int(saved_prof.get("avg_dpm", 0) or 0),
+                "gpm": int(saved_prof.get("avg_gpm", 0) or 0),
+                "kp": kp_v,
+                "vision": vis_v,
+                "kda": kda_val,
+            },
+            "gpi": gpi,
             "analyzed_at": saved_prof.get("analyzed_at", ""),
             "player_style": (saved_prof.get("diagnosis") or {}).get("player_style"),
             "goals": (saved_prof.get("diagnosis") or {}).get("goals") or [],

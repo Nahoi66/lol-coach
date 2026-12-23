@@ -200,6 +200,24 @@ def get_champion_icon(champ_name: str | None) -> str | None:
     return f"https://ddragon.leagueoflegends.com/cdn/{_version}/img/champion/{dd_id}.png"
 
 
+def get_champion_splash(champ_name: str | None) -> str | None:
+    if not champ_name or champ_name == "Sin elegir":
+        return None
+    if not _loaded:
+        load_visual_icons()
+    nk = _norm(champ_name)
+    dd_id = _champ_norm_to_dd_id.get(nk)
+    if not dd_id:
+        compact = nk.replace(" ", "")
+        for k, v in _champ_norm_to_dd_id.items():
+            if k.replace(" ", "") == compact:
+                dd_id = v
+                break
+    if not dd_id:
+        return None
+    return f"https://ddragon.leagueoflegends.com/cdn/img/champion/splash/{dd_id}_0.jpg"
+
+
 def get_summoner_icons(hechizo_str: str | None) -> list[dict]:
     if not hechizo_str:
         return []
