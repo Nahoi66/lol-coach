@@ -604,7 +604,7 @@ function renderBlock(block) {
     if (rollBar && a.rolling_9 && a.rolling_9.count > 0) {
       const r9 = a.rolling_9;
       const cs9 = r9.avg_cs_adc !== null ? `${r9.avg_cs_adc} CS/m` : 'N/A';
-      rollBar.textContent = `Promedio móvil últimas ${r9.count} rankeds: ${r9.avg_deaths} muertes · ${cs9} · ${r9.avg_kp}% KP (Meta ${a.name}: ≤${a.max_deaths} D · ≥${a.min_cs} CS/m · ≥${a.min_kp}% KP)`;
+      rollBar.textContent = `Promedio últimas ${r9.count} rankeds: ${r9.avg_deaths} muertes · ${cs9} · ${r9.avg_kp}% KP (Meta ${a.name}: ≤${a.max_deaths} D · ≥${a.min_cs} CS/m · ≥${a.min_kp}% KP)`;
       rollBar.classList.remove('hidden');
     } else if (rollBar) {
       rollBar.classList.add('hidden');
