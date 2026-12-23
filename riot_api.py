@@ -595,7 +595,7 @@ def scout_enemies_async(enemies: list[dict], region: str, api_key: str, match_si
                         tag_lbl = "🔥 Peligro"
                         tag_type = "bad"
                     elif tot >= 15 and wr <= 46:
-                        tag_lbl = "🎯 Explotar"
+                        tag_lbl = "🎯 Punto débil"
                         tag_type = "good"
                     result_map[riot_id] = {
                         "rank": f"{tier_es} {div}".strip(),
