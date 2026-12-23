@@ -596,7 +596,14 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
         "adherence_label": adherence_label,
         "last_3": enriched_last_3,
         "checklist": {
-            "pool": {"ok": pool_ok, "value": f"{in_hot_count}/{n} en forma"},
+            "pool": {
+                "ok": pool_ok,
+                "value": (
+                    f"{in_hot_count}/{n} mains · 0 fríos"
+                    if pool_ok
+                    else f"{n - good_pick_count} pick frío (evitar)"
+                ),
+            },
             "deaths": {"ok": deaths_ok, "value": f"{avg_deaths} (≤ {max_d})"},
             "cs_adc": {
                 "ok": cs_ok,

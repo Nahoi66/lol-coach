@@ -554,13 +554,13 @@ function renderBlock(block) {
   if (block.checklist) {
     const c = block.checklist;
     const items = [
-      { label: 'Pool permitido', ...c.pool },
-      { label: 'Muertes', ...c.deaths },
-      { label: 'Farm ADC', ...c.cs_adc },
-      { label: 'KP%', ...c.kp },
+      { label: 'Campeones', tip: 'Mains = campeones de tu Pool Activo. Fríos = campeones con ≤40% WR que queman LP.', ...c.pool },
+      { label: 'Muertes', tip: 'Promedio de muertes del bloque vs tu meta.', ...c.deaths },
+      { label: 'Farm ADC', tip: 'Promedio de CS/min en partidas de ADC.', ...c.cs_adc },
+      { label: 'KP%', tip: 'Participación promedio en asesinatos del equipo.', ...c.kp },
     ];
     chkEl.innerHTML = items.map(it => `
-      <div class="check-item ${it.ok ? 'ok' : 'bad'}">
+      <div class="check-item ${it.ok ? 'ok' : 'bad'}" title="${it.tip || ''}">
         <span>${it.ok ? '✅' : '❌'} ${it.label}</span>
         <span class="check-val">${it.value}</span>
       </div>
