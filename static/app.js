@@ -961,12 +961,13 @@ function renderProfileAnalysis(a) {
   if (!a || !a.diagnosis) return;
   const d = a.diagnosis;
   document.getElementById('pa-content').classList.remove('hidden');
+  const cleanQueue = String(a.queue_analyzed || 'Clasificatoria Solo/Dúo').replace(/OP\.GG.*$/i, 'Clasificatoria Solo/Dúo');
   document.getElementById('pa-header-summary').innerHTML = `
     <div class="pa-hero">
       ${renderDonutSvg(a.recent_wr, `${a.games_analyzed || 0}p`)}
       <div style="flex:1;min-width:220px;">
         <div style="font-size:1.05rem;font-weight:700;color:#e5c07b;">${a.riot_id} · ${a.rank_label}</div>
-        <div class="muted" style="margin-top:3px;">${a.ranked_record} · ${a.queue_analyzed}</div>
+        <div class="muted" style="margin-top:3px;">${a.ranked_record} · ${cleanQueue}</div>
         <div style="margin-top:4px;font-size:0.86rem;">
           Prom: <span class="k-num">${a.avg_kills}</span> / <span class="d-num">${a.avg_deaths}</span> / <span class="a-num">${a.avg_assists}</span>
           · <strong>${a.avg_cs_min}</strong> CS/m · <strong>${a.avg_pinks}</strong> Pinks/p
