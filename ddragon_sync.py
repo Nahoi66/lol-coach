@@ -128,6 +128,11 @@ def read_json_cache(path: Path) -> dict | list:
 
 
 def format_patch_short(version: str | None = None) -> str:
+    """Convierte la versión interna de Data Dragon (ej. 16.24.1) al formato público del cliente (26.24)."""
     v = version or _synced_version or get_cached_version() or "16.24.1"
     parts = v.split(".")
-    return f"{parts[0]}.{parts[1]}" if len(parts) >= 2 else v
+    if len(parts) >= 2 and parts[0].isdigit():
+        major = int(parts[0])
+        display_major = major + 10 if major >= 15 else major
+        return f"{display_major}.{parts[1]}"
+    return v

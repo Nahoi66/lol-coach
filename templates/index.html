@@ -20,17 +20,10 @@
       <span id="phase-pill" class="pill pill-idle">Esperando cliente...</span>
       <span id="mode-pill" class="pill pill-warn hidden">Modo Prueba/ARAM</span>
       <span id="patch-pill" class="pill pill-subtle">Parche -- · LAS</span>
-      <button id="btn-mute" class="btn btn-secondary" onclick="toggleMute()">🔊 Voz: ON</button>
-      <select id="voice-select" class="voice-select" onchange="onVoiceChange()">
-        <option value="es-CL-LorenzoNeural" selected>Lorenzo (Chile)</option>
-        <option value="es-CL-CatalinaNeural">Catalina (Chile)</option>
-        <option value="es-MX-JorgeNeural">Jorge (México)</option>
-        <option value="es-MX-DaliaNeural">Dalia (México)</option>
-      </select>
-      <button id="btn-test-voice" class="btn btn-secondary" onclick="testVoice()">🎙️ Probar voz</button>
+      <button id="btn-mute" class="btn btn-secondary" onclick="toggleMute()" title="Activar o silenciar voz del coach">🔊 Voz: ON</button>
       <button class="btn btn-primary" onclick="openProfileAnalysisModal()">🔍 Analizar perfil</button>
       <button class="btn btn-secondary" onclick="openFeedbackModal()">💬 Feedback</button>
-      <button class="btn btn-ghost" onclick="openSettingsModal()">⚙️ Perfil</button>
+      <button class="btn btn-ghost" onclick="openSettingsModal()">⚙️ Configuración</button>
       <button class="btn btn-ghost" onclick="shutdownCoach()">⏻ Apagar</button>
     </div>
   </header>
@@ -408,7 +401,7 @@
   <div id="modal-settings" class="modal-backdrop hidden" onclick="closeModalBackdrop(event, 'modal-settings')">
     <div class="modal-card" style="max-height: 88vh; overflow-y: auto;">
       <div class="card-header">
-        <h2>⚙️ Perfil y Preferencias</h2>
+        <h2>⚙️ Configuración y Perfil</h2>
         <button class="btn-chip" onclick="closeModal('modal-settings')">✕</button>
       </div>
       <div class="form-group">
@@ -428,6 +421,18 @@
       <div class="form-group mt-12">
         <label class="label">Mis campeones principales (opcional)</label>
         <input id="set-pool" class="input-field" type="text" placeholder="Ej: Jhin, Caitlyn, Thresh (o déjalo vacío)" />
+      </div>
+      <div class="plan-box mt-12" style="padding:10px 12px;">
+        <div class="label" style="margin-bottom:8px;">🎙️ Voz del Coach</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select id="voice-select" class="input-field" style="flex:1;min-width:170px;" onchange="onVoiceChange()">
+            <option value="es-CL-LorenzoNeural" selected>Lorenzo (Chile)</option>
+            <option value="es-CL-CatalinaNeural">Catalina (Chile)</option>
+            <option value="es-MX-JorgeNeural">Jorge (México)</option>
+            <option value="es-MX-DaliaNeural">Dalia (México)</option>
+          </select>
+          <button id="btn-test-voice" class="btn btn-secondary" type="button" onclick="testVoice()">🎙️ Probar voz</button>
+        </div>
       </div>
       <div class="plan-box mt-12" style="padding:10px 12px;">
         <div class="label" style="margin-bottom:8px;">🎛️ Módulos y Alertas Opcionales (ON / OFF)</div>
