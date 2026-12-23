@@ -574,14 +574,16 @@ function renderChampSelect(data) {
     gBox.classList.add('hidden');
   }
 
-  // Panel Visual de Counters (Débil contra / Fuerte contra)
+  // Panel Visual de Counters Dinámico (Pre-Pick vs Rival/Draft o Post-Pick de tu Campeón)
   const ctCard = document.getElementById('cs-counters-card');
   const ctTitle = document.getElementById('cs-counters-title');
+  const ctSub = document.getElementById('cs-counters-sub');
   const ctBody = document.getElementById('cs-counters-body');
   const ct = adv.counters;
-  if (ctCard && ctBody && ct && (Array.isArray(ct.weak) || Array.isArray(ct.strong))) {
+  if (ctCard && ctBody && ct && (Array.isArray(ct.left) || Array.isArray(ct.weak))) {
     ctCard.classList.remove('hidden');
-    if (ctTitle) ctTitle.textContent = `${ct.champ || adv.champ || 'Campeón'} · Counters y Matchups`;
+    if (ctTitle) ctTitle.textContent = ct.title || `${ct.champ || adv.champ || 'Campeón'} · Counters y Matchups`;
+    if (ctSub && ct.subtitle) ctSub.textContent = ct.subtitle;
     const renderCol = (list, type, label) => {
       const itemsHtml = (list || []).map(c => {
         const hitCls = c.in_draft ? (type === 'weak' ? 'hit-weak' : 'hit-strong') : '';
@@ -600,7 +602,13 @@ function renderChampSelect(data) {
         <div class="counter-row">${itemsHtml}</div>
       </div>`;
     };
-    ctBody.innerHTML = `${renderCol(ct.weak, 'weak', '🔻 Débil contra (cuidado en línea)')}${renderCol(ct.strong, 'strong', '🔺 Fuerte contra (ventaja de matchup)')}`;
+    const leftList = ct.left || ct.weak || [];
+    const rightList = ct.right || ct.strong || [];
+    const leftType = ct.left_type || 'weak';
+    const rightType = ct.right_type || 'strong';
+    const leftLbl = ct.left_label || '🔻 Débil contra (cuidado en línea)';
+    const rightLbl = ct.right_label || '🔺 Fuerte contra (ventaja de matchup)';
+    ctBody.innerHTML = `${renderCol(leftList, leftType, leftLbl)}${renderCol(rightList, rightType, rightLbl)}`;
   } else if (ctCard) {
     ctCard.classList.add('hidden');
   }

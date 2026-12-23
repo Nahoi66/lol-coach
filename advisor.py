@@ -1290,7 +1290,7 @@ def get_champ_select_advice(
         "runes": runes,
         "rune_icons": rune_icons,
         "rune_matrix": build_visual_rune_matrix(runes),
-        "counters": get_champion_counters(champ, role, clean_enemies),
+        "counters": get_champion_counters(champ, role, clean_enemies, direct_opponent=opp),
         "summoner": summoner,
         "summoner_icons": get_summoner_icons(summoner.get("hechizo")),
         "enemy_icons": [{"name": en, "icon": get_champion_icon(en)} for en in clean_enemies],
@@ -1367,34 +1367,135 @@ _ROLE_FALLBACK_COUNTERS: dict[str, dict[str, list[str]]] = {
 }
 
 
-def get_champion_counters(champ: str | None, role: str, enemies: list[str]) -> dict:
-    """Devuelve 5 campeones contra los que es débil y 5 contra los que es fuerte, resaltando coincidencias del draft enemigo."""
-    cn = normalize_champ_name(champ) if champ else None
-    entry = _CHAMPION_COUNTERS.get(cn) if cn else None
-    if not entry:
-        entry = _ROLE_FALLBACK_COUNTERS.get(role, _ROLE_FALLBACK_COUNTERS["ADC"])
-    enemy_set = {normalize_champ_name(e).lower() for e in (enemies or []) if e and e != "Sin elegir"}
+_ARCHETYPE_COUNTERS: dict[str, dict[str, list[str]]] = {
+    "Tirador": {"weak": ["Draven", "Caitlyn", "Tristana", "Samira", "Lucian"], "strong": ["Ezreal", "Jhin", "Sivir", "Kog'Maw", "Vayne"]},
+    "Mago AP": {"weak": ["Fizz", "Zed", "Katarina", "Yasuo", "Syndra"], "strong": ["Veigar", "Lux", "Orianna", "Malzahar", "Hwei"]},
+    "Asesino AD": {"weak": ["Vex", "Lissandra", "Malzahar", "Pantheon", "Renekton"], "strong": ["Lux", "Veigar", "Orianna", "Syndra", "Hwei"]},
+    "Luchador": {"weak": ["Quinn", "Vayne", "Jax", "Fiora", "Malphite"], "strong": ["Sion", "Dr. Mundo", "Ornn", "Nasus", "Cho'Gath"]},
+    "Tanque": {"weak": ["Vayne", "Fiora", "Gwen", "Mordekaiser", "Trundle"], "strong": ["Malphite", "Yasuo", "Zed", "Qiyana", "Riven"]},
+    "Support Engage": {"weak": ["Morgana", "Braum", "Janna", "Taric", "Alistar"], "strong": ["Sona", "Soraka", "Senna", "Lux", "Yuumi"]},
+    "Support Enchanter": {"weak": ["Blitzcrank", "Nautilus", "Pyke", "Leona", "Thresh"], "strong": ["Braum", "Tahm Kench", "Taric", "Alistar", "Rell"]},
+    "Support Mago": {"weak": ["Blitzcrank", "Nautilus", "Pyke", "Leona", "Xerath"], "strong": ["Braum", "Lulu", "Janna", "Morgana", "Karma"]},
+}
 
-    def _build_list(names: list[str]) -> list[dict]:
+
+def _lookup_champ_matchups(cn: str, role: str) -> dict[str, list[str]]:
+    if cn in _CHAMPION_COUNTERS:
+        return _CHAMPION_COUNTERS[cn]
+    arch = get_champion_archetype(cn, role)
+    if arch in _ARCHETYPE_COUNTERS:
+        return _ARCHETYPE_COUNTERS[arch]
+    return _ROLE_FALLBACK_COUNTERS.get(role, _ROLE_FALLBACK_COUNTERS["ADC"])
+
+
+def get_champion_counters(
+    champ: str | None,
+    role: str,
+    enemies: list[str],
+    direct_opponent: str | None = None,
+) -> dict:
+    """
+    Motor 100% dinámico de Counters para cualquier jugador y los 170+ campeones:
+    - Si aún no elegiste campeón y hay rival directo -> muestra los 5 mejores counters contra ese rival.
+    - Si aún no elegiste campeón y solo hay draft enemigo -> adapta recomendaciones al draft (tanques/dive/AP/curas).
+    - Si ya marcaste/elegiste un campeón -> muestra Débil contra / Fuerte contra resaltando enemigos en el draft.
+    """
+    cn = normalize_champ_name(champ) if (champ and champ != "Sin elegir") else None
+    opp = normalize_champ_name(direct_opponent) if (direct_opponent and direct_opponent != "Sin elegir") else None
+    clean_en = [normalize_champ_name(e) for e in (enemies or []) if e and e != "Sin elegir"]
+    enemy_set = {e.lower() for e in clean_en}
+
+    def _build_list(names: list[str], exclude: str | None = None, mark_draft: bool = True) -> list[dict]:
         out = []
+        seen = set()
         for n in names:
-            if cn and n.lower() == cn.lower():
+            nl = n.lower()
+            if nl in seen or (exclude and nl == exclude.lower()):
                 continue
+            seen.add(nl)
             out.append(
                 {
                     "name": n,
                     "icon": get_champion_icon(n),
-                    "in_draft": normalize_champ_name(n).lower() in enemy_set,
+                    "in_draft": (nl in enemy_set) if mark_draft else False,
                 }
             )
             if len(out) >= 5:
                 break
         return out
 
+    # Modo 1: Aún no elegiste campeón y tu rival directo ya está revelado -> Counters contra el rival
+    if not cn and opp:
+        opp_entry = _lookup_champ_matchups(opp, role)
+        return {
+            "mode": "vs_opponent",
+            "title": f"Counters para ganarle a {opp}",
+            "subtitle": f"Tu rival directo ({opp}) ya está revelado · elige uno de sus counters",
+            "left_type": "strong",
+            "left_label": f"🎯 Mejores picks contra {opp}",
+            "left": _build_list(opp_entry["weak"], exclude=opp, mark_draft=False),
+            "right_type": "weak",
+            "right_label": f"🔻 Evita pickear contra {opp}",
+            "right": _build_list(opp_entry["strong"], exclude=opp, mark_draft=False),
+            "champ": opp,
+            "weak": _build_list(opp_entry["strong"], exclude=opp, mark_draft=False),
+            "strong": _build_list(opp_entry["weak"], exclude=opp, mark_draft=False),
+        }
+
+    # Modo 2: Aún no elegiste campeón y no hay rival directo -> Counters dinámicos al draft enemigo
+    if not cn:
+        tanks = _count_matches(clean_en, TANK_CHAMPS)
+        divers = _count_matches(clean_en, AD_ASSASSIN_DIVE_CHAMPS)
+        ap_en = _count_matches(clean_en, AP_THREAT_CHAMPS)
+        if role == "ADC":
+            best = ["Vayne", "Kog'Maw", "Varus", "Kai'Sa", "Jinx"] if len(tanks) >= 2 else (
+                ["Xayah", "Ezreal", "Tristana", "Kai'Sa", "Caitlyn"] if len(divers) >= 2 else ["Jinx", "Ashe", "Caitlyn", "Kai'Sa", "Jhin"]
+            )
+            avoid = ["Jhin", "Ezreal", "Lucian", "Samira", "Miss Fortune"] if len(tanks) >= 2 else ["Kog'Maw", "Jinx", "Varus", "Ashe", "Twitch"]
+        elif role == "Support":
+            best = ["Braum", "Lulu", "Janna", "Alistar", "Taric"] if len(divers) >= 2 else ["Nautilus", "Leona", "Thresh", "Rakan", "Morgana"]
+            avoid = ["Sona", "Soraka", "Senna", "Lux", "Xerath"] if len(divers) >= 2 else ["Yuumi", "Sona", "Vel'Koz", "Brand", "Senna"]
+        elif role == "Mid":
+            best = ["Vex", "Lissandra", "Malzahar", "Ahri", "Syndra"] if len(divers) >= 2 else ["Orianna", "Syndra", "Ahri", "Viktor", "Hwei"]
+            avoid = ["Veigar", "Lux", "Xerath", "Vel'Koz", "Aurelion Sol"]
+        elif role == "Top":
+            best = ["Malphite", "Ornn", "Shen", "Garen", "Poppy"] if len(ap_en) < 2 else ["Dr. Mundo", "Mordekaiser", "Garen", "Ornn", "Aatrox"]
+            avoid = ["Teemo", "Quinn", "Kayle", "Vayne", "Gangplank"]
+        else:
+            best = ["Poppy", "Amumu", "Sejuani", "Vi", "Jarvan IV"] if len(divers) >= 2 else ["Vi", "Jarvan IV", "Viego", "Nocturne", "Amumu"]
+            avoid = ["Karthus", "Evelynn", "Nidalee", "Kindred", "Master Yi"]
+        return {
+            "mode": "vs_draft",
+            "title": f"Mejores picks para {role} según el Draft Enemigo",
+            "subtitle": "Se actualiza automáticamente al marcar tu campeón o revelarse tu rival",
+            "left_type": "strong",
+            "left_label": "🎯 Recomendados contra este Draft",
+            "left": _build_list(best, mark_draft=False),
+            "right_type": "weak",
+            "right_label": "🔻 Picks arriesgados contra este Draft",
+            "right": _build_list(avoid, mark_draft=False),
+            "champ": role,
+            "weak": _build_list(avoid, mark_draft=False),
+            "strong": _build_list(best, mark_draft=False),
+        }
+
+    # Modo 3: Ya elegiste o marcaste tu campeón -> Débil contra / Fuerte contra cruzado con draft enemigo
+    entry = _lookup_champ_matchups(cn, role)
+    weak_list = _build_list(entry["weak"], exclude=cn, mark_draft=True)
+    strong_list = _build_list(entry["strong"], exclude=cn, mark_draft=True)
     return {
-        "champ": cn or "Campeón",
-        "weak": _build_list(entry["weak"]),
-        "strong": _build_list(entry["strong"]),
+        "mode": "my_champ",
+        "title": f"{cn} · Counters y Matchups",
+        "subtitle": "Enemigos en tu draft actual se resaltan automáticamente",
+        "left_type": "weak",
+        "left_label": "🔻 Débil contra (cuidado en línea)",
+        "left": weak_list,
+        "right_type": "strong",
+        "right_label": "🔺 Fuerte contra (ventaja de matchup)",
+        "right": strong_list,
+        "champ": cn,
+        "weak": weak_list,
+        "strong": strong_list,
     }
 
 
