@@ -364,7 +364,7 @@ def fetch_lcu_profile_analysis() -> dict:
 
     total_g = 0
     wins = 0
-    k_sum = d_sum = a_sum = pinks_sum = cs_min_sum = 0.0
+    k_sum = d_sum = a_sum = pinks_sum = cs_min_sum = vis_sum = 0.0
     role_counts: dict[str, int] = {}
     champ_map: dict[str, dict] = {}
 
@@ -389,6 +389,7 @@ def fetch_lcu_profile_analysis() -> dict:
         a = int(st.get("assists", 0) or 0)
         cs = int(st.get("totalMinionsKilled", 0) or 0) + int(st.get("neutralMinionsKilled", 0) or 0)
         pinks = int(st.get("visionWardsBoughtInGame", 0) or 0)
+        vis_score = float(st.get("visionScore", 0.0) or 0.0)
         cs_m = cs / dur_min
 
         lane_raw = str(tl.get("lane", "") or "").upper()
@@ -411,6 +412,7 @@ def fetch_lcu_profile_analysis() -> dict:
         d_sum += d
         a_sum += a
         pinks_sum += pinks
+        vis_sum += vis_score
         cs_min_sum += cs_m
         role_counts[role_lbl] = role_counts.get(role_lbl, 0) + 1
 
@@ -479,6 +481,7 @@ def fetch_lcu_profile_analysis() -> dict:
         "avg_assists": round(a_sum / total_g, 1),
         "avg_cs_min": round(cs_min_sum / total_g, 1),
         "avg_pinks": round(pinks_sum / total_g, 1),
+        "avg_vision_score": round(vis_sum / total_g, 1),
         "hot_champs": hot_champs,
         "cold_champs": cold_champs,
         "champions": champions[:8],

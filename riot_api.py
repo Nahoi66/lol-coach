@@ -149,7 +149,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
 
     total_g = 0
     wins = 0
-    k_sum = d_sum = a_sum = pinks_sum = cs_min_sum = 0.0
+    k_sum = d_sum = a_sum = pinks_sum = cs_min_sum = vis_sum = 0.0
     role_counts: dict[str, int] = {}
     champ_map: dict[str, dict] = {}
 
@@ -174,6 +174,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
         a = int(me.get("assists", 0) or 0)
         cs = int(me.get("totalMinionsKilled", 0) or 0) + int(me.get("neutralMinionsKilled", 0) or 0)
         pinks = int(me.get("visionWardsBoughtInGame", 0) or 0)
+        vis_score = float(me.get("visionScore", 0.0) or 0.0)
         cs_m = cs / dur_min
 
         pos_raw = str(me.get("teamPosition", "") or me.get("individualPosition", "")).upper()
@@ -186,6 +187,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
         d_sum += d
         a_sum += a
         pinks_sum += pinks
+        vis_sum += vis_score
         cs_min_sum += cs_m
         role_counts[role_lbl] = role_counts.get(role_lbl, 0) + 1
 
@@ -254,6 +256,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
         "avg_assists": round(a_sum / total_g, 1),
         "avg_cs_min": round(cs_min_sum / total_g, 1),
         "avg_pinks": round(pinks_sum / total_g, 1),
+        "avg_vision_score": round(vis_sum / total_g, 1),
         "hot_champs": hot_champs,
         "cold_champs": cold_champs,
         "champions": champions[:8],

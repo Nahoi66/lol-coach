@@ -601,8 +601,14 @@ function renderLiveGame(data) {
   }
 }
 
+let _lastBlockSig = '';
+let _lastIdleDashSig = '';
+
 function renderBlock(block) {
   if (!block) return;
+  const sig = JSON.stringify(block);
+  if (sig === _lastBlockSig) return;
+  _lastBlockSig = sig;
   const activeQ = block.queue || selectedQueue || 'Solo/Dúo';
   document.getElementById('block-badge').textContent = `${activeQ} · Bloque #${block.block_number} · ${block.block_label}`;
   document.getElementById('total-games-label').textContent = `${block.total_games} partidas (${activeQ})`;
@@ -846,6 +852,9 @@ function renderIdleDashboard(prof) {
   const grid = document.getElementById('idle-dashboard-grid');
   const emptyBox = document.getElementById('idle-empty-box');
   if (!grid || !emptyBox) return;
+  const sig = JSON.stringify(prof || null);
+  if (sig === _lastIdleDashSig) return;
+  _lastIdleDashSig = sig;
   if (!prof) {
     grid.classList.add('hidden');
     emptyBox.classList.remove('hidden');
@@ -858,6 +867,9 @@ function renderIdleDashboard(prof) {
   if (atEl) atEl.textContent = prof.analyzed_at ? `Act. ${prof.analyzed_at}` : '';
 
   const crest = getRankCrestStyle(prof.rank_label);
+  const visTxt = Number(prof.avg_vision_score) > 0
+    ? `${prof.avg_vision_score} vis · ${prof.avg_pinks} Pinks/p`
+    : `${prof.avg_pinks} Pinks/p`;
   document.getElementById('dash-rank-hero').innerHTML = `
     <div class="rank-crest-img-wrap">
       <img class="rank-crest-img" src="${crest.img}" alt="${crest.label}" loading="lazy" />
@@ -867,7 +879,7 @@ function renderIdleDashboard(prof) {
       <div class="muted" style="font-size:0.9rem;margin-top:2px;">${prof.ranked_record || prof.queue_analyzed}</div>
       <div style="margin-top:8px;font-size:0.95rem;">
         <span class="k-num">${prof.avg_kills}</span> / <span class="d-num">${prof.avg_deaths}</span> / <span class="a-num">${prof.avg_assists}</span>
-        <span class="muted"> · ${prof.avg_cs_min} CS/m · ${prof.avg_pinks} Pinks/p</span>
+        <span class="muted"> · ${prof.avg_cs_min} CS/m · ${visTxt}</span>
       </div>
     </div>
     ${renderDonutSvg(prof.recent_wr, `WR · ${prof.games_analyzed || 0}p`, `
@@ -877,7 +889,8 @@ function renderIdleDashboard(prof) {
       <div class="htip-sep"></div>
       <div class="htip-title">Promedios</div>
       <div class="htip-line">K/D/A: <strong>${prof.avg_kills} / ${prof.avg_deaths} / ${prof.avg_assists}</strong></div>
-      <div class="htip-line">Farmeo: <strong>${prof.avg_cs_min} CS/m</strong> · Visión: <strong>${prof.avg_pinks} Pinks/p</strong></div>
+      <div class="htip-line">Farmeo: <strong>${prof.avg_cs_min} CS/m</strong></div>
+      <div class="htip-line">Visión: <strong>${visTxt}</strong></div>
     `)}
   `;
 
