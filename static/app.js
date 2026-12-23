@@ -870,7 +870,7 @@ function renderIdleDashboard(prof) {
   const rolePill = document.getElementById('dash-role-pill');
   if (rolePill) rolePill.textContent = `MAIN ${formatRoleLabel(prof.main_role)}`;
 
-  // Etiquetas visuales estilo Porofessor
+  // Etiquetas visuales del jugador
   const tags = [];
   const champs = prof.champions || [];
   champs.filter(c => c.tier === 'hot').slice(0, 3).forEach(c => {
@@ -1158,10 +1158,6 @@ async function saveSettings() {
     if (data.ok) {
       document.getElementById('brand-account').textContent = data.account_name;
       document.getElementById('brand-region').textContent = data.account_region;
-      const lpEl = document.getElementById('link-porofessor');
-      if (lpEl) lpEl.href = data.porofessor_url;
-      const loEl = document.getElementById('link-opgg');
-      if (loEl) loEl.href = data.opgg_url;
       statusEl.textContent = '✅ Perfil guardado correctamente.';
       setTimeout(() => closeModal('modal-settings'), 1200);
     }

@@ -22,7 +22,7 @@ ADAPTIVE_LEVELS = [
 
 
 def _starting_level_index_from_profile() -> int:
-    """Ajusta el nivel base de metas al rango real detectado en el análisis de perfil (LCU/OP.GG)."""
+    """Ajusta el nivel base de metas al rango real detectado en el análisis de perfil (LCU / Riot API)."""
     if not PROFILE_ANALYSIS_PATH.exists():
         return 0
     try:
@@ -103,9 +103,9 @@ def _save_match_detail(match_key: str, live_snapshot: dict):
         "allies": _pack_team(live_snapshot.get("allies", [])),
         "enemies": _pack_team(live_snapshot.get("enemies", [])),
     }
-    # Conservar las últimas 40 partidas detalladas para no inflar el archivo
-    if len(details) > 40:
-        for old_k in list(details.keys())[:-40]:
+    # Conservar las últimas 200 partidas detalladas 5v5 para no inflar el archivo
+    if len(details) > 200:
+        for old_k in list(details.keys())[:-200]:
             details.pop(old_k, None)
     try:
         MATCH_DETAILS_PATH.parent.mkdir(parents=True, exist_ok=True)

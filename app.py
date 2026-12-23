@@ -29,9 +29,6 @@ from config import (
     GEMINI_API_KEY,
     LCU_POLL_SECONDS,
     LIVE_POLL_SECONDS,
-    OPGG_URL,
-    POROFESSOR_URL,
-    build_profile_urls,
     update_env_values,
 )
 from feedback import save_and_send_feedback
@@ -58,7 +55,6 @@ from lcu_client import (
     poll_champ_select,
 )
 from live_client import poll_live_game
-from opgg_fallback import fetch_opgg_profile_analysis
 from riot_api import fetch_riot_api_profile_analysis
 from voice import VoiceCoach
 
@@ -521,13 +517,10 @@ def _background_poller():
 
 @app.route("/")
 def index():
-    poro_url, opgg_url = build_profile_urls(config.ACCOUNT_NAME, config.ACCOUNT_REGION)
     return render_template(
         "index.html",
         account_name=config.ACCOUNT_NAME,
         account_region=config.ACCOUNT_REGION,
-        porofessor_url=poro_url,
-        opgg_url=opgg_url,
     )
 
 
@@ -593,15 +586,12 @@ def api_state():
         }
     else:
         snapshot["profile_dashboard"] = None
-    poro_url, opgg_url = build_profile_urls(config.ACCOUNT_NAME, config.ACCOUNT_REGION)
     snapshot["gemini_enabled"] = bool(config.GEMINI_API_KEY)
     snapshot["discord_enabled"] = bool(config.DISCORD_WEBHOOK_URL)
     snapshot["github_repo"] = config.GITHUB_REPO
     snapshot["account"] = {
         "name": config.ACCOUNT_NAME,
         "region": config.ACCOUNT_REGION,
-        "porofessor_url": poro_url,
-        "opgg_url": opgg_url,
     }
     return jsonify(snapshot)
 
@@ -666,7 +656,6 @@ def api_settings():
     if isinstance(body.get("preferences"), dict):
         prefs = save_preferences(body["preferences"])
 
-    poro_url, opgg_url = build_profile_urls(config.ACCOUNT_NAME, config.ACCOUNT_REGION)
     return jsonify(
         {
             "ok": True,
@@ -678,8 +667,6 @@ def api_settings():
             "riot_api_configured": bool(config.RIOT_API_KEY),
             "discord_configured": bool(config.DISCORD_WEBHOOK_URL),
             "preferences": prefs,
-            "porofessor_url": poro_url,
-            "opgg_url": opgg_url,
         }
     )
 
@@ -722,20 +709,16 @@ def api_analyze_profile():
                 analysis = riot_analysis
                 lcu_ok = True
                 lcu_games = riot_games
-
-    # Capa 3: Respaldo silencioso solo si aún faltan datos (< 15 partidas)
-    if (not lcu_ok) or lcu_games < 15:
-        opgg_analysis = fetch_opgg_profile_analysis(target_id, config.ACCOUNT_REGION)
-        if opgg_analysis.get("ok"):
-            opgg_games = int(opgg_analysis.get("games_analyzed", 0) or 0)
-            if (not lcu_ok) or (opgg_games > lcu_games):
-                if lcu_ok and analysis.get("rank_label") and "Sin clasificar" not in str(analysis.get("rank_label")):
-                    opgg_analysis["rank_label"] = analysis["rank_label"]
-                    if analysis.get("ranked_record"):
-                        opgg_analysis["ranked_record"] = analysis["ranked_record"]
-                analysis = opgg_analysis
         elif not lcu_ok:
-            return jsonify(opgg_analysis), 400
+            return jsonify(riot_analysis), 400
+
+    if not lcu_ok:
+        return jsonify(
+            {
+                "ok": False,
+                "error": "Abre League of Legends para leer tu perfil local, o configura tu Clave Riot Games API (gratis) en ⚙️ Perfil → Configuración avanzada.",
+            }
+        ), 400
 
     # Enriquecer tabla de campeones del análisis con retratos oficiales Data Dragon
     from visual_icons import get_champion_icon
