@@ -645,15 +645,39 @@ function renderBlock(block) {
   if (block.checklist) {
     const c = block.checklist;
     const items = [
-      { label: 'Campeones', tip: 'Mains = campeones de tu Pool Activo. Fríos = campeones con ≤40% WR que queman LP.', ...c.pool },
-      { label: 'Muertes', tip: 'Promedio de muertes del bloque vs tu meta.', ...c.deaths },
-      { label: 'Farm ADC', tip: 'Promedio de CS/min en partidas de ADC.', ...c.cs_adc },
-      { label: 'KP%', tip: 'Participación promedio en asesinatos del equipo.', ...c.kp },
+      {
+        label: 'Campeones',
+        htTitle: 'Selección de Campeones',
+        htBody: '<strong>Mains:</strong> campeones de tu Pool Activo.<br><strong>Fríos:</strong> campeones con ≤40% WR que te quitan LP.',
+        ...c.pool,
+      },
+      {
+        label: 'Muertes',
+        htTitle: 'Control de Muertes',
+        htBody: 'Promedio de muertes en este bloque comparado con la meta de tu nivel actual.',
+        ...c.deaths,
+      },
+      {
+        label: 'Farmeo (CS/m)',
+        htTitle: 'Farmeo por Minuto',
+        htBody: 'Promedio de súbditos/monstruos por minuto en todos los roles (excepto Soporte).',
+        ...c.cs_adc,
+      },
+      {
+        label: 'KP%',
+        htTitle: 'Participación en Asesinatos',
+        htBody: 'Porcentaje de kills de tu equipo en las que participaste (Kills + Asistencias).',
+        ...c.kp,
+      },
     ];
     chkEl.innerHTML = items.map(it => `
-      <div class="check-item ${it.ok ? 'ok' : 'bad'}" title="${it.tip || ''}">
+      <div class="check-item htip-wrap ${it.ok ? 'ok' : 'bad'}">
         <span>${it.ok ? '✅' : '❌'} ${it.label}</span>
         <span class="check-val">${it.value}</span>
+        <div class="htip-card">
+          <div class="htip-title">${it.htTitle}</div>
+          <div class="htip-line">${it.htBody}</div>
+        </div>
       </div>
     `).join('');
   } else {
@@ -846,7 +870,15 @@ function renderIdleDashboard(prof) {
         <span class="muted"> · ${prof.avg_cs_min} CS/m · ${prof.avg_pinks} Pinks/p</span>
       </div>
     </div>
-    ${renderDonutSvg(prof.recent_wr, `${prof.games_analyzed || 0}p`)}
+    ${renderDonutSvg(prof.recent_wr, `WR · ${prof.games_analyzed || 0}p`, `
+      <div class="htip-title">Winrate (${prof.recent_wr}%)</div>
+      <div class="htip-line">Partidas analizadas: <strong>${prof.games_analyzed || 0}</strong></div>
+      <div class="htip-line">Récord: <strong>${prof.ranked_record || '--'}</strong></div>
+      <div class="htip-sep"></div>
+      <div class="htip-title">Promedios</div>
+      <div class="htip-line">K/D/A: <strong>${prof.avg_kills} / ${prof.avg_deaths} / ${prof.avg_assists}</strong></div>
+      <div class="htip-line">Farmeo: <strong>${prof.avg_cs_min} CS/m</strong> · Visión: <strong>${prof.avg_pinks} Pinks/p</strong></div>
+    `)}
   `;
 
   const styleEl = document.getElementById('dash-style-line');
@@ -870,46 +902,72 @@ function renderIdleDashboard(prof) {
   const rolePill = document.getElementById('dash-role-pill');
   if (rolePill) rolePill.textContent = `MAIN ${formatRoleLabel(prof.main_role)}`;
 
-  // Etiquetas visuales del jugador
+  // Etiquetas visuales del jugador con tooltip explicativo al pasar el mouse
   const tags = [];
   const champs = prof.champions || [];
   champs.filter(c => c.tier === 'hot').slice(0, 3).forEach(c => {
-    tags.push({ cls: 'ptag ptag-good', txt: `Loco por ${c.champ}` });
+    tags.push({
+      cls: 'ptag ptag-good',
+      txt: `Loco por ${c.champ}`,
+      tip: `<strong>${c.champ}:</strong> ${c.wr_pct}% WR en ${c.games} partidas (${c.kda} KDA). Uno de tus mejores picks para subir.`,
+    });
   });
-  if (Number(prof.avg_cs_min) >= 7.0) tags.push({ cls: 'ptag ptag-good', txt: `Buen farmeo (${prof.avg_cs_min} CS/m)` });
-  else if (formatRoleLabel(prof.main_role) === 'ADC' && Number(prof.avg_cs_min) < 6.5) tags.push({ cls: 'ptag ptag-warn', txt: 'Farmeo mejorable' });
+  if (Number(prof.avg_cs_min) >= 7.0) {
+    tags.push({ cls: 'ptag ptag-good', txt: `Buen farmeo (${prof.avg_cs_min} CS/m)`, tip: 'Superas los 7.0 CS/min promedio, generando ventaja constante de oro.' });
+  } else if (formatRoleLabel(prof.main_role) !== 'SUP' && Number(prof.avg_cs_min) < 6.5) {
+    tags.push({ cls: 'ptag ptag-warn', txt: 'Farmeo mejorable', tip: `Tu promedio es ${prof.avg_cs_min} CS/m. Prioriza oleadas seguras en mid game.` });
+  }
 
-  if (Number(prof.avg_deaths) <= 4.5) tags.push({ cls: 'ptag ptag-good', txt: 'Buena supervivencia' });
-  else if (Number(prof.avg_deaths) >= 6.0) tags.push({ cls: 'ptag ptag-bad', txt: `Muertes altas (${prof.avg_deaths}/p)` });
+  if (Number(prof.avg_deaths) <= 4.5) {
+    tags.push({ cls: 'ptag ptag-good', txt: 'Buena supervivencia', tip: `Promedias solo ${prof.avg_deaths} muertes por partida. Muy buen posicionamiento.` });
+  } else if (Number(prof.avg_deaths) >= 6.0) {
+    tags.push({ cls: 'ptag ptag-bad', txt: `Muertes altas (${prof.avg_deaths}/p)`, tip: 'Mueres demasiado por partida y regalas ventaja de oro. Juega más seguro detrás de tu frontline.' });
+  }
 
-  if (Number(prof.avg_pinks) >= 1.5) tags.push({ cls: 'ptag ptag-good', txt: 'Buen control de visión' });
-  else if (Number(prof.avg_pinks) < 1.0) tags.push({ cls: 'ptag ptag-warn', txt: 'Pocos Pinks' });
+  if (Number(prof.avg_pinks) >= 1.5) {
+    tags.push({ cls: 'ptag ptag-good', txt: 'Buen control de visión', tip: `Compras ${prof.avg_pinks} Centinelas de Control por partida.` });
+  } else if (Number(prof.avg_pinks) < 1.0) {
+    tags.push({ cls: 'ptag ptag-warn', txt: 'Pocos Pinks', tip: `Promedias ${prof.avg_pinks} Pinks/p. Compra al menos 1 antes de cada Dragón.` });
+  }
 
   champs.filter(c => c.tier === 'cold').slice(0, 2).forEach(c => {
-    tags.push({ cls: 'ptag ptag-bad', txt: `Evitar ${c.champ}` });
+    tags.push({
+      cls: 'ptag ptag-bad',
+      txt: `Evitar ${c.champ}`,
+      tip: `<strong>${c.champ}:</strong> solo ${c.wr_pct}% WR en ${c.games} partidas. Te está haciendo perder LP.`,
+    });
   });
-  if (Number(prof.loss_streak) >= 2) tags.push({ cls: 'ptag ptag-bad', txt: `Mala racha (${prof.loss_streak}D)` });
+  if (Number(prof.loss_streak) >= 2) {
+    tags.push({ cls: 'ptag ptag-bad', txt: `Mala racha (${prof.loss_streak}D)`, tip: 'Llevas derrotas seguidas recientes. Considera una pausa de 10 minutos.' });
+  }
 
   document.getElementById('dash-player-tags').innerHTML = tags
-    .map(t => `<span class="${t.cls}">${t.txt}</span>`)
+    .map(t => `<span class="htip-wrap ${t.cls}">${t.txt}<div class="htip-card"><div class="htip-title">${t.txt}</div><div class="htip-line">${t.tip}</div></div></span>`)
     .join('');
 
-  // Barras visuales de Top Campeones
+  // Barras visuales de Top Campeones con tarjeta detallada al pasar el mouse
   document.getElementById('dash-champ-bars').innerHTML = champs.slice(0, 5).map(c => {
     const img = c.icon ? `<img class="champ-icon-sm" src="${c.icon}" alt="${c.champ}" />` : '';
     const wr = Math.max(0, Math.min(100, Number(c.wr_pct) || 0));
     const barColor = wr >= 55 ? '#2ecc71' : (wr >= 48 ? '#5383e8' : '#e84057');
     const txtColor = wr >= 55 ? 'k-num' : (wr <= 45 ? 'd-num' : '');
-    return `<div class="champ-bar-row">
+    return `<div class="champ-bar-row htip-wrap htip-block">
       <div class="champ-bar-left">
         ${img}
         <div style="overflow:hidden;">
           <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.champ}</div>
-          <div class="muted" style="font-size:0.72rem;">${c.games}p · ${c.kda} KDA</div>
+          <div class="muted" style="font-size:0.76rem;">${c.games}p · ${c.kda} KDA</div>
         </div>
       </div>
       <div class="wr-bar-track"><div class="wr-bar-fill" style="width:${wr}%;background:${barColor};"></div></div>
       <div class="champ-bar-right ${txtColor}">${wr}%</div>
+      <div class="htip-card">
+        <div class="htip-title">${c.champ} · ${wr}% WR</div>
+        <div class="htip-line">Récord: <strong>${c.wins}V - ${c.losses}D</strong> (${c.games} partidas)</div>
+        <div class="htip-sep"></div>
+        <div class="htip-line">KDA promedio: <strong>${c.kda}</strong></div>
+        <div class="htip-line">Muertes/p: <strong>${c.avg_deaths}</strong> · Farmeo: <strong>${c.avg_cs} CS/m</strong></div>
+      </div>
     </div>`;
   }).join('');
 }
@@ -937,14 +995,15 @@ function renderSkillGrid(maxStr, lvl13) {
   grid.innerHTML = html;
 }
 
-function renderDonutSvg(pct, subLabel) {
+function renderDonutSvg(pct, subLabel, tooltipHtml) {
   const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
   const r = 34;
   const circ = 2 * Math.PI * r;
   const fill = (clamped / 100) * circ;
   const strokeColor = clamped >= 52 ? '#5383e8' : (clamped >= 48 ? '#d9a84e' : '#e84057');
+  const tipBlock = tooltipHtml ? `<div class="htip-card">${tooltipHtml}</div>` : '';
   return `
-    <div class="donut-wrap">
+    <div class="donut-wrap htip-wrap">
       <svg viewBox="0 0 82 82">
         <circle cx="41" cy="41" r="${r}" fill="none" stroke="rgba(232,64,87,0.32)" stroke-width="8" />
         <circle cx="41" cy="41" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="8"
@@ -954,6 +1013,7 @@ function renderDonutSvg(pct, subLabel) {
         <span>${Math.round(clamped)}%</span>
         <span class="donut-sub">${subLabel || 'WR'}</span>
       </div>
+      ${tipBlock}
     </div>`;
 }
 

@@ -193,8 +193,8 @@ def _block_meets_level(games: list[dict], lvl: dict) -> bool:
     n = len(games)
     avg_d = sum(g["D"] for g in games) / n
     avg_kp = sum(g["KP"] for g in games) / n
-    adc_games = [g for g in games if g.get("Rol") == "ADC"]
-    avg_cs = (sum(g["CS_min"] for g in adc_games) / len(adc_games)) if adc_games else None
+    farm_games = [g for g in games if g.get("Rol") not in ("Support", "SUP")]
+    avg_cs = (sum(g["CS_min"] for g in farm_games) / len(farm_games)) if farm_games else None
 
     if avg_d > lvl["max_deaths"]:
         return False
@@ -226,8 +226,8 @@ def compute_adaptive_level(all_rows: list[dict]) -> dict:
         n9 = len(last_9)
         avg_d9 = round(sum(g["D"] for g in last_9) / n9, 2)
         avg_kp9 = round(sum(g["KP"] for g in last_9) / n9, 1)
-        adc9 = [g for g in last_9 if g.get("Rol") == "ADC"]
-        avg_cs9 = round(sum(g["CS_min"] for g in adc9) / len(adc9), 2) if adc9 else None
+        farm9 = [g for g in last_9 if g.get("Rol") not in ("Support", "SUP")]
+        avg_cs9 = round(sum(g["CS_min"] for g in farm9) / len(farm9), 2) if farm9 else None
     else:
         n9, avg_d9, avg_kp9, avg_cs9 = 0, None, None, None
 
@@ -588,10 +588,10 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
     avg_deaths = round(sum(g["D"] for g in last_3) / n, 2)
     avg_kp = round(sum(g["KP"] for g in last_3) / n, 1)
 
-    adc_games = [g for g in last_3 if g.get("Rol") == "ADC"]
+    farm_games = [g for g in last_3 if g.get("Rol") not in ("Support", "SUP")]
     avg_cs_adc = (
-        round(sum(g["CS_min"] for g in adc_games) / len(adc_games), 2)
-        if adc_games
+        round(sum(g["CS_min"] for g in farm_games) / len(farm_games), 2)
+        if farm_games
         else None
     )
 
@@ -615,8 +615,8 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
         error_1 = f"Baja participación en peleas ({avg_kp}% KP vs meta ≥ {int(min_kp)}%)."
         next_rule = "Rota a Mid al minuto 14 con 1 Pink y llega 20 segundos antes a cada dragón."
     elif not cs_ok and avg_cs_adc is not None:
-        error_1 = f"Farmeo de ADC bajo ({avg_cs_adc} CS/m vs meta ≥ {min_cs})."
-        next_rule = "Prioriza oleadas seguras en Mid y no regales waves por peleas sin objetivo."
+        error_1 = f"Farmeo bajo ({avg_cs_adc} CS/m vs meta ≥ {min_cs})."
+        next_rule = "Prioriza oleadas/campamentos seguros y no regales CS por peleas sin objetivo."
     else:
         error_1 = f"Sin errores críticos: cumpliste todas las metas de {adaptive['name']}."
         next_rule = "Mantén este nivel en 2 bloques seguidos para subir al siguiente rango de metas."
@@ -627,7 +627,7 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
         c = normalize_champ_name(g["Champ"])
         g_pool = c not in cold_set
         g_deaths = g["D"] <= max_d
-        g_cs = (g["CS_min"] >= min_cs) if g.get("Rol") == "ADC" else True
+        g_cs = (g["CS_min"] >= min_cs) if g.get("Rol") not in ("Support", "SUP") else True
         g_kp = g["KP"] >= min_kp
         passed = sum([g_pool, g_deaths, g_cs, g_kp])
         mkey = f"{g.get('Fecha', '')}|{c}"
@@ -675,7 +675,7 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
             "deaths": {"ok": deaths_ok, "value": f"{avg_deaths} (≤ {max_d})"},
             "cs_adc": {
                 "ok": cs_ok,
-                "value": f"{avg_cs_adc} (≥ {min_cs})" if avg_cs_adc is not None else "N/A (Sin ADC)",
+                "value": f"{avg_cs_adc} (≥ {min_cs})" if avg_cs_adc is not None else "N/A (Soporte)",
             },
             "kp": {"ok": kp_ok, "value": f"{avg_kp}% (≥ {int(min_kp)}%)"},
         },

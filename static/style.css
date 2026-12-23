@@ -615,3 +615,53 @@ tr:last-child td { border-bottom: none; }
 .dbar-top { display: flex; justify-content: space-between; margin-bottom: 3px; font-variant-numeric: tabular-nums; }
 .dbar-track { height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 999px; overflow: hidden; }
 .dbar-fill { height: 100%; border-radius: 999px; background: var(--cyan); }
+
+/* Tooltips flotantes ricos al pasar el mouse (estilo tarjeta oscura) */
+.htip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.htip-wrap.htip-block { display: flex; width: 100%; }
+.htip-card {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  min-width: 220px;
+  max-width: 280px;
+  background: #18181d;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 12px 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  text-align: left;
+  font-weight: 400;
+}
+.htip-wrap:hover > .htip-card {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+.htip-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #ffffff;
+  margin-bottom: 4px;
+}
+.htip-line {
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.htip-line strong { color: var(--text); }
+.htip-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 7px 0;
+}
