@@ -1148,10 +1148,14 @@ body.compact-mode .mm-metrics {
   grid-template-columns: repeat(2, 1fr);
 }
 .mm-box {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   background: rgba(15, 16, 22, 0.55);
   border: 1px solid rgba(255, 255, 255, 0.05);
   border-radius: 8px;
-  padding: 8px 9px;
+  padding: 10px 9px;
   text-align: center;
 }
 .mm-val {
@@ -1283,3 +1287,54 @@ body.compact-mode .counters-split {
 }
 .counter-hit-tag.weak { background: #e84057; color: #fff; }
 .counter-hit-tag.strong { background: #10b981; color: #09130f; }
+
+/* ===== OPTIMIZACIÓN MÓVIL (CELULAR / SEGUNDA PANTALLA) ===== */
+@media (max-width: 720px) {
+  html, body {
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+  .topbar {
+    position: relative;
+    top: auto;
+    width: 100%;
+    padding: 10px 12px;
+  }
+  .container {
+    width: 100%;
+    max-width: 100%;
+    padding: 0 10px;
+    margin: 10px auto;
+  }
+  .grid-2 {
+    grid-template-columns: 1fr !important;
+  }
+  .card {
+    padding: 14px 12px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .dash-gpi-row {
+    grid-template-columns: 1fr !important;
+    padding: 12px;
+    gap: 12px;
+  }
+  .gpi-svg {
+    width: 215px;
+    height: 190px;
+  }
+  .kpi-strip {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .rune-board {
+    grid-template-columns: 1fr;
+  }
+  .counter-row {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .table-wrap, .mini-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
