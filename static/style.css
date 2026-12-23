@@ -13,7 +13,7 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
-html { font-size: 16px; }
+html { font-size: 17.5px; }
 
 body {
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -134,8 +134,8 @@ body {
 }
 .metric-val { font-size: 1.2rem; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
 
-.label { font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; }
-.muted { color: var(--muted); font-size: 0.84rem; }
+.label { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; }
+.muted { color: var(--muted); font-size: 0.88rem; }
 .highlight-lg { font-size: 1.12rem; font-weight: 700; color: var(--text); margin: 6px 0; }
 .mt-12 { margin-top: 12px; }
 .mt-16 { margin-top: 16px; }
@@ -164,7 +164,7 @@ body {
 .rune-keystone { font-size: 0.98rem; font-weight: 700; color: #e5c07b; margin: 6px 0 8px; }
 .draft-teams { margin-top: 12px; font-size: 0.84rem; }
 
-.clean-list { list-style: none; margin-top: 6px; display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; color: #d5d7de; }
+.clean-list { list-style: none; margin-top: 6px; display: flex; flex-direction: column; gap: 7px; font-size: 0.9rem; color: #d5d7de; }
 .clean-list li::before { content: "• "; color: var(--cyan); font-weight: 700; }
 .clean-list li.rune-row::before { content: none; }
 
@@ -220,9 +220,9 @@ body {
 .item-tag { font-weight: 500; font-size: 0.78rem; color: var(--muted); }
 
 .table-wrap, .mini-table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
-th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
-th { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
 tr:last-child td { border-bottom: none; }
 
 .checklist-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
