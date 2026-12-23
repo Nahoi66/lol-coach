@@ -1087,3 +1087,90 @@ body.compact-mode .rb-col + .rb-col {
   color: var(--muted);
   font-size: 0.88rem;
 }
+
+/* ===== DIAGNÓSTICO MICRO (0-14m) VS MACRO (14m+) ===== */
+.mm-full-card {
+  grid-column: 1 / -1;
+}
+.mm-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 900px) {
+  .mm-split { grid-template-columns: 1fr; }
+}
+body.compact-mode .mm-split {
+  grid-template-columns: 1fr;
+}
+.mm-panel {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.mm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.mm-title {
+  font-weight: 700;
+  font-size: 0.96rem;
+  color: #f3f4f8;
+}
+.mm-score {
+  font-weight: 800;
+  font-size: 1.15rem;
+}
+.mm-bar-bg {
+  height: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.mm-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+.mm-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+@media (max-width: 650px) {
+  .mm-metrics { grid-template-columns: repeat(2, 1fr); }
+}
+body.compact-mode .mm-metrics {
+  grid-template-columns: repeat(2, 1fr);
+}
+.mm-box {
+  background: rgba(15, 16, 22, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+  padding: 8px 9px;
+  text-align: center;
+}
+.mm-val {
+  font-weight: 800;
+  font-size: 1.02rem;
+  line-height: 1.2;
+}
+.mm-lbl {
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.mm-verdict {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: rgba(83, 131, 232, 0.1);
+  border: 1px solid rgba(83, 131, 232, 0.28);
+  font-size: 0.9rem;
+  color: #e4e7f2;
+  line-height: 1.4;
+}

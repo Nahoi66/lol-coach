@@ -639,6 +639,7 @@ def api_state():
             "lp_progress": saved_prof.get("lp_progress") or [],
             "roles_breakdown": saved_prof.get("roles_breakdown") or [],
             "played_with": saved_prof.get("played_with") or [],
+            "micro_macro": saved_prof.get("micro_macro"),
             "main_champ": top_champ,
             "main_champ_splash": get_champion_splash(top_champ) if top_champ else None,
             "queue_analyzed": saved_prof.get("queue_analyzed", "Clasificatoria Solo/Dúo"),

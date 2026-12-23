@@ -171,6 +171,9 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
     wins = 0
     k_sum = d_sum = a_sum = pinks_sum = cs_min_sum = vis_sum = 0.0
     dmg_share_sum = gold_share_sum = dpm_sum = gpm_sum = kp_sum = 0.0
+    cs10_sum = plates_sum = turret_dmg_sum = solo_kills_sum = 0.0
+    cs10_cnt = 0
+    tl_targets: list[tuple[str, int, int | None]] = []
     role_counts: dict[str, int] = {}
     role_stats: dict[str, dict] = {
         r: {"role": r, "games": 0, "wins": 0, "losses": 0}
@@ -211,6 +214,29 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         my_dmg = float(me.get("totalDamageDealtToChampions", 0) or 0)
         my_gold = float(me.get("goldEarned", 0) or 0)
         cs_m = cs / dur_min
+
+        ch = me.get("challenges") or {}
+        c10 = ch.get("laneMinionsFirst10Minutes")
+        j10 = ch.get("jungleCsBefore10Minutes")
+        if c10 is not None or j10 is not None:
+            cs10_sum += float(c10 or 0) + float(j10 or 0)
+            cs10_cnt += 1
+        plates_sum += float(ch.get("turretPlatesTaken", 0) or 0)
+        solo_kills_sum += float(ch.get("soloKills", 0) or 0)
+        turret_dmg_sum += float(me.get("damageDealtToTurrets", 0) or 0)
+
+        mid_str = (m.get("metadata") or {}).get("matchId")
+        me_pid = me.get("participantId")
+        if mid_str and me_pid is not None and len(tl_targets) < 8:
+            me_pos = str(me.get("teamPosition") or "").upper()
+            opp = next(
+                (
+                    p for p in parts
+                    if p.get("teamId") != my_team_id and me_pos and str(p.get("teamPosition") or "").upper() == me_pos
+                ),
+                None,
+            )
+            tl_targets.append((str(mid_str), int(me_pid), int(opp["participantId"]) if opp and opp.get("participantId") else None))
 
         pos_raw = str(me.get("teamPosition", "") or me.get("individualPosition", "")).upper()
         role_lbl = POS_TO_ROLE.get(pos_raw) or infer_role_from_champ(cname, "")
@@ -348,6 +374,122 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
             played_with.append({**tm, "wr_pct": wr})
     played_with.sort(key=lambda x: (-x["games"], -x["wr_pct"]))
 
+    # 4) Match-V5 Timeline (últimas 8 partidas): GD@15 exacto + Muertes Early (0-14m) vs Mid/Late (14m+) + Solo Deaths
+    def _fetch_tl(target: tuple[str, int, int | None]) -> dict | None:
+        mid_s, m_pid, o_pid = target
+        code, tdata = _riot_get(f"https://{reg_host}/lol/match/v5/matches/{mid_s}/timeline", key, timeout=7.0)
+        if code != 200 or not isinstance(tdata, dict):
+            return None
+        frames = (tdata.get("info") or {}).get("frames") or []
+        gd15 = None
+        if len(frames) > 15 and o_pid is not None:
+            pfs = frames[15].get("participantFrames") or {}
+            my_f = pfs.get(str(m_pid)) or {}
+            op_f = pfs.get(str(o_pid)) or {}
+            if "totalGold" in my_f and "totalGold" in op_f:
+                gd15 = int(my_f["totalGold"]) - int(op_f["totalGold"])
+        e_d = l_d = s_d = 0
+        for fr in frames:
+            for ev in fr.get("events") or []:
+                if ev.get("type") == "CHAMPION_KILL" and ev.get("victimId") == m_pid:
+                    ts = int(ev.get("timestamp", 0) or 0)
+                    if ts < 840000:
+                        e_d += 1
+                    else:
+                        l_d += 1
+                    assists = ev.get("assistingParticipantIds") or []
+                    if len(assists) == 0:
+                        s_d += 1
+        return {"gd15": gd15, "early_deaths": e_d, "late_deaths": l_d, "solo_deaths": s_d}
+
+    tl_results = []
+    if tl_targets:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            tl_results = [r for r in pool.map(_fetch_tl, tl_targets) if r]
+
+    tl_n = len(tl_results)
+    gd15_vals = [r["gd15"] for r in tl_results if r.get("gd15") is not None]
+    avg_gd15 = int(round(sum(gd15_vals) / len(gd15_vals))) if gd15_vals else 0
+    avg_early_d = round(sum(r["early_deaths"] for r in tl_results) / tl_n, 1) if tl_n > 0 else round((d_sum / total_g) * 0.42, 1)
+    avg_late_d = round(sum(r["late_deaths"] for r in tl_results) / tl_n, 1) if tl_n > 0 else round((d_sum / total_g) * 0.58, 1)
+    avg_solo_d = round(sum(r["solo_deaths"] for r in tl_results) / tl_n, 1) if tl_n > 0 else 0.0
+    avg_cs10 = round(cs10_sum / cs10_cnt, 1) if cs10_cnt > 0 else round((cs_min_sum / total_g) * 9.2, 1)
+    avg_plates = round(plates_sum / total_g, 1)
+    avg_turret_dmg = int(round(turret_dmg_sum / total_g))
+    avg_dmg_sh = dmg_share_sum / total_g
+    avg_gold_sh = max(1.0, gold_share_sum / total_g)
+    dmg_gold_ratio = round(avg_dmg_sh / avg_gold_sh, 2)
+    avg_vis_v = vis_sum / total_g
+    avg_kp_v = kp_sum / total_g
+
+    def _cl100(v: float) -> int:
+        return max(12, min(99, int(round(v))))
+
+    is_sup_main = main_role == "Support"
+    # Micro Score (0-100): Fase de Líneas 0-14 min
+    gd_pts = 50.0 + (avg_gd15 / 35.0)
+    ed_pts = 95.0 - max(0.0, avg_early_d - 0.8) * 22.0
+    sd_pts = 92.0 - avg_solo_d * 22.0
+    if is_sup_main:
+        micro_score = _cl100(gd_pts * 0.30 + ed_pts * 0.45 + sd_pts * 0.25)
+    else:
+        cs10_pts = (avg_cs10 / 78.0) * 100.0
+        micro_score = _cl100(cs10_pts * 0.38 + gd_pts * 0.27 + ed_pts * 0.23 + sd_pts * 0.12)
+
+    # Macro Score (0-100): Mid/Late Game 14+ min
+    ld_pts = 95.0 - max(0.0, avg_late_d - 1.5) * 16.0
+    vis_pts = (avg_vis_v / (55.0 if is_sup_main else 30.0)) * 100.0
+    if is_sup_main:
+        kp_pts = (avg_kp_v / 68.0) * 100.0
+        macro_score = _cl100(ld_pts * 0.38 + vis_pts * 0.32 + kp_pts * 0.30)
+    else:
+        conv_pts = min(100.0, dmg_gold_ratio * 82.0)
+        tur_pts = min(100.0, (avg_turret_dmg / 4200.0) * 100.0)
+        macro_score = _cl100(ld_pts * 0.38 + conv_pts * 0.30 + tur_pts * 0.17 + vis_pts * 0.15)
+
+    if micro_score + 7 < macro_score:
+        focus_tag = "Prioridad: Micro / Fase de Líneas (0–14m)"
+        verdict = (
+            f"Tu punto más débil está en el Early Game ({micro_score}/100 vs {macro_score}/100 en Macro). "
+            f"Promedio de {avg_early_d} muertes antes del min 14 y GD@15 de {'+' if avg_gd15 >= 0 else ''}{avg_gd15}g"
+            + (f" ({avg_cs10} CS@10). Enfócate en las primeras 10 oleadas sin morir en línea." if not is_sup_main else ". Evita trades forzados en línea antes de nivel 6.")
+        )
+    elif macro_score + 7 < micro_score:
+        focus_tag = "Prioridad: Macro / Mid-Late Game (14m+)"
+        verdict = (
+            f"Sales mejor de línea ({micro_score}/100) pero pierdes ventaja en Mid/Late ({macro_score}/100). "
+            f"Promedio de {avg_late_d} muertes después del min 14; cuida tu posicionamiento 45 s antes de Dragón/Barón y convierte ventaja en torres."
+        )
+    elif micro_score < 60 and macro_score < 60:
+        focus_tag = "Prioridad: Supervivencia en Ambas Fases"
+        verdict = (
+            f"Ambas fases están por debajo de 60 ({micro_score} Micro · {macro_score} Macro). "
+            f"Bajar tus muertes ({avg_early_d} en Early · {avg_late_d} en Mid/Late) te dará el salto más rápido de PL."
+        )
+    else:
+        focus_tag = "Perfil Equilibrado · Micro & Macro Sólidos"
+        verdict = (
+            f"Buen balance entre Fase de Líneas ({micro_score}/100) y Macrogame ({macro_score}/100). "
+            f"Sigue empujando tu GD@15 ({'+' if avg_gd15 >= 0 else ''}{avg_gd15}g) y convierte más peleas ganadas en objetivos."
+        )
+
+    micro_macro = {
+        "micro_score": micro_score,
+        "macro_score": macro_score,
+        "cs10": avg_cs10,
+        "gd15": avg_gd15,
+        "early_deaths": avg_early_d,
+        "late_deaths": avg_late_d,
+        "solo_deaths": avg_solo_d,
+        "plates": avg_plates,
+        "turret_dmg": avg_turret_dmg,
+        "dmg_gold_ratio": dmg_gold_ratio,
+        "focus_tag": focus_tag,
+        "verdict": verdict,
+        "tl_games": tl_n,
+        "is_sup": is_sup_main,
+    }
+
     return {
         "ok": True,
         "source": "riot_api",
@@ -361,6 +503,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         "lp_progress": lp_progress,
         "roles_breakdown": roles_breakdown,
         "played_with": played_with[:5],
+        "micro_macro": micro_macro,
         "queue_analyzed": queue_label,
         "games_analyzed": total_g,
         "recent_wr": round((wins / total_g) * 100.0, 1),

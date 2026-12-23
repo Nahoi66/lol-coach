@@ -1397,6 +1397,95 @@ function renderIdleDashboard(prof) {
       }).join('');
     }
   }
+
+  // Tarjeta 5: Diagnóstico Micro (0–14m) vs. Macro (14m+)
+  const mmCard = document.getElementById('dash-micro-macro-card');
+  const mmBody = document.getElementById('dash-mm-body');
+  const mmBadge = document.getElementById('dash-mm-badge');
+  const mm = prof.micro_macro;
+  if (mmCard && mmBody && mm) {
+    mmCard.classList.remove('hidden');
+    const scColor = s => (s >= 72 ? '#10b981' : (s >= 55 ? '#5383e8' : '#e84057'));
+    const miCol = scColor(mm.micro_score || 0);
+    const maCol = scColor(mm.macro_score || 0);
+    if (mmBadge) {
+      mmBadge.textContent = mm.focus_tag || 'Diagnóstico activo';
+      mmBadge.className = 'pill ' + ((mm.micro_score < 58 || mm.macro_score < 58) ? 'pill-gold' : 'pill-cyan');
+    }
+    const gdSign = (mm.gd15 || 0) >= 0 ? `+${mm.gd15}` : `${mm.gd15}`;
+    const gdCol = (mm.gd15 || 0) >= 150 ? '#10b981' : ((mm.gd15 || 0) <= -200 ? '#e84057' : '#f3f4f8');
+    const edCol = (mm.early_deaths || 0) <= 1.8 ? '#10b981' : ((mm.early_deaths || 0) >= 2.8 ? '#e84057' : '#e5c07b');
+    const ldCol = (mm.late_deaths || 0) <= 2.8 ? '#10b981' : ((mm.late_deaths || 0) >= 4.2 ? '#e84057' : '#e5c07b');
+    const sdCol = (mm.solo_deaths || 0) <= 0.8 ? '#10b981' : ((mm.solo_deaths || 0) >= 1.6 ? '#e84057' : '#e5c07b');
+    const convCol = (mm.dmg_gold_ratio || 0) >= 1.0 ? '#10b981' : ((mm.dmg_gold_ratio || 0) < 0.82 ? '#e84057' : '#f3f4f8');
+
+    const microBox1 = mm.is_sup
+      ? `<div class="mm-box htip-wrap"><div class="mm-val">${mm.plates}</div><div class="mm-lbl">Placas/p</div><div class="htip-card"><div class="htip-title">Presión en línea</div><div class="htip-line">Placas de torre tomadas en fase de líneas (0–14m).</div></div></div>`
+      : `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${(mm.cs10 || 0) >= 68 ? '#10b981' : ((mm.cs10 || 0) < 55 ? '#e84057' : '#f3f4f8')};">${mm.cs10}</div><div class="mm-lbl">CS@10</div><div class="htip-card"><div class="htip-title">Farmeo al min 10</div><div class="htip-line">Meta para subir: <strong>68+ CS</strong> al minuto 10.</div></div></div>`;
+
+    const macroBox2 = mm.is_sup
+      ? `<div class="mm-box htip-wrap"><div class="mm-val">${prof.kpis ? prof.kpis.kp : 0}%</div><div class="mm-lbl">KP%</div><div class="htip-card"><div class="htip-title">Participación en Kills</div><div class="htip-line">Meta Support: <strong>60%+ KP</strong> en peleas y rotaciones.</div></div></div>`
+      : `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${convCol};">${mm.dmg_gold_ratio}x</div><div class="mm-lbl">Daño / Oro</div><div class="htip-card"><div class="htip-title">Conversión de Oro en Daño</div><div class="htip-line">% Daño dividido por % Oro. <strong>1.0x+</strong> significa alto impacto real.</div></div></div>`;
+
+    mmBody.innerHTML = `
+      <div class="mm-split">
+        <div class="mm-panel">
+          <div class="mm-head">
+            <span class="mm-title">⚔️ Early Game · Microplay (0–14m)</span>
+            <span class="mm-score" style="color:${miCol};">${mm.micro_score}<span class="muted" style="font-size:0.78rem;">/100</span></span>
+          </div>
+          <div class="mm-bar-bg"><div class="mm-bar-fill" style="width:${mm.micro_score}%;background:${miCol};"></div></div>
+          <div class="mm-metrics">
+            ${microBox1}
+            <div class="mm-box htip-wrap">
+              <div class="mm-val" style="color:${gdCol};">${gdSign}g</div>
+              <div class="mm-lbl">GD@15</div>
+              <div class="htip-card"><div class="htip-title">Diferencia de Oro al min 15</div><div class="htip-line">Tu oro menos el de tu rival directo de línea (últimas ${mm.tl_games || 8}p).</div></div>
+            </div>
+            <div class="mm-box htip-wrap">
+              <div class="mm-val" style="color:${edCol};">${mm.early_deaths}</div>
+              <div class="mm-lbl">Muertes 0–14m</div>
+              <div class="htip-card"><div class="htip-title">Muertes en Fase de Líneas</div><div class="htip-line">Meta para subir: <strong>≤ 1.8 muertes</strong> antes del min 14.</div></div>
+            </div>
+            <div class="mm-box htip-wrap">
+              <div class="mm-val" style="color:${sdCol};">${mm.solo_deaths}</div>
+              <div class="mm-lbl">Muertes 1v1</div>
+              <div class="htip-card"><div class="htip-title">Muertes en Solitario</div><div class="htip-line">Veces que mueres sin asistencias enemigas (1v1 o atrapado solo). Meta: <strong>≤ 0.8</strong>.</div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mm-panel">
+          <div class="mm-head">
+            <span class="mm-title">🗺️ Mid & Late Game · Macrogame (14m+)</span>
+            <span class="mm-score" style="color:${maCol};">${mm.macro_score}<span class="muted" style="font-size:0.78rem;">/100</span></span>
+          </div>
+          <div class="mm-bar-bg"><div class="mm-bar-fill" style="width:${mm.macro_score}%;background:${maCol};"></div></div>
+          <div class="mm-metrics">
+            <div class="mm-box htip-wrap">
+              <div class="mm-val" style="color:${ldCol};">${mm.late_deaths}</div>
+              <div class="mm-lbl">Muertes 14m+</div>
+              <div class="htip-card"><div class="htip-title">Muertes en Mid/Late Game</div><div class="htip-line">Cada muerte tras el min 14 regala objetivos. Meta: <strong>≤ 2.8</strong>.</div></div>
+            </div>
+            ${macroBox2}
+            <div class="mm-box htip-wrap">
+              <div class="mm-val">${(mm.turret_dmg || 0).toLocaleString()}</div>
+              <div class="mm-lbl">Daño Torres</div>
+              <div class="htip-card"><div class="htip-title">Conversión a Objetivos</div><div class="htip-line">Daño promedio a torretas por partida.</div></div>
+            </div>
+            <div class="mm-box htip-wrap">
+              <div class="mm-val">${prof.avg_vision_score || 0}</div>
+              <div class="mm-lbl">Visión/p</div>
+              <div class="htip-card"><div class="htip-title">Control de Visión</div><div class="htip-line">Puntuación de visión promedio (${prof.avg_pinks || 0} Pinks/p).</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="mm-verdict">🎯 <strong>Veredicto del Coach:</strong> ${mm.verdict || ''}</div>
+    `;
+  } else if (mmCard) {
+    mmCard.classList.add('hidden');
+  }
 }
 
 function showLpHover(idx) {
