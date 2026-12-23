@@ -604,10 +604,13 @@ def api_state():
 
         snapshot["profile_dashboard"] = {
             "riot_id": saved_prof.get("riot_id", config.ACCOUNT_NAME),
+            "profile_icon": saved_prof.get("profile_icon"),
+            "summoner_level": saved_prof.get("summoner_level"),
             "rank_label": saved_prof.get("rank_label", "Sin clasificar"),
             "ranked_record": saved_prof.get("ranked_record", ""),
             "flex_rank_label": saved_prof.get("flex_rank_label"),
             "flex_record": saved_prof.get("flex_record"),
+            "lp_progress": saved_prof.get("lp_progress") or [],
             "main_champ": top_champ,
             "main_champ_splash": get_champion_splash(top_champ) if top_champ else None,
             "queue_analyzed": saved_prof.get("queue_analyzed", "Clasificatoria Solo/Dúo"),

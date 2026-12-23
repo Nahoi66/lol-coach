@@ -11,6 +11,7 @@ import time
 from urllib.parse import quote
 import requests
 from champion_data import infer_role_from_champ, normalize_champ_name
+from item_data import get_ddragon_version
 from visual_icons import get_champion_icon
 
 PLATFORM_HOSTS = {
@@ -97,18 +98,27 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
     puuid = acc_data["puuid"]
     canonical_id = f"{acc_data.get('gameName', game_name)}#{acc_data.get('tagLine', tag_line)}"
 
-    # 2) League-V4: Rango y LP oficiales (Solo/Dúo + Flexible)
+    # 2) Summoner-V4 (Foto de invocador + Nivel) + League-V4 (Solo/Dúo + Flexible)
+    profile_icon_url = None
+    summoner_level = None
+    st_sum, sum_data = _riot_get(f"https://{plat_host}/lol/summoner/v4/summoners/by-puuid/{puuid}", key)
+    if st_sum == 200 and isinstance(sum_data, dict):
+        icon_id = sum_data.get("profileIconId")
+        if icon_id is not None:
+            ver = get_ddragon_version()
+            profile_icon_url = f"https://ddragon.leagueoflegends.com/cdn/{ver}/img/profileicon/{icon_id}.png"
+        if sum_data.get("summonerLevel") is not None:
+            summoner_level = int(sum_data["summonerLevel"])
+
     rank_label = "Sin clasificar"
     ranked_record = "Sin partidas Solo/Dúo"
     flex_rank_label = None
     flex_record = None
     st_lg, entries = _riot_get(f"https://{plat_host}/lol/league/v4/entries/by-puuid/{puuid}", key)
-    if st_lg != 200 or not isinstance(entries, list):
-        st_sum, sum_data = _riot_get(f"https://{plat_host}/lol/summoner/v4/summoners/by-puuid/{puuid}", key)
-        if st_sum == 200 and isinstance(sum_data, dict) and sum_data.get("id"):
-            st_lg, entries = _riot_get(
-                f"https://{plat_host}/lol/league/v4/entries/by-summoner/{sum_data['id']}", key
-            )
+    if (st_lg != 200 or not isinstance(entries, list)) and isinstance(sum_data, dict) and sum_data.get("id"):
+        st_lg, entries = _riot_get(
+            f"https://{plat_host}/lol/league/v4/entries/by-summoner/{sum_data['id']}", key
+        )
 
     def _fmt_entry(ent: dict) -> tuple[str, str]:
         tier_es = TIER_ES.get(str(ent.get("tier", "")).upper(), str(ent.get("tier", "")))
@@ -161,6 +171,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
     dmg_share_sum = gold_share_sum = dpm_sum = gpm_sum = kp_sum = 0.0
     role_counts: dict[str, int] = {}
     champ_map: dict[str, dict] = {}
+    match_chron: list[dict] = []
 
     for m in matches:
         info = m.get("info", {}) or {}
@@ -225,6 +236,14 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
         cm["d"] += d
         cm["a"] += a
         cm["cs_m_sum"] += cs_m
+        match_chron.append(
+            {
+                "champ": cname,
+                "win": win,
+                "delta": 20 if win else -19,
+                "kda": f"{k}/{d}/{a}",
+            }
+        )
 
     if total_g == 0:
         return {"ok": False, "error": "No se pudieron procesar partidas válidas desde Riot API."}
@@ -253,12 +272,20 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
                 "wins": cm["wins"],
                 "losses": cm["losses"],
                 "wr_pct": wr,
+                "est_lp": (cm["wins"] - cm["losses"]) * 20,
                 "kda": kda,
                 "avg_deaths": avg_d,
                 "avg_cs": avg_cs,
                 "tier": tier,
             }
         )
+
+    # Curva cronológica de progreso de PL (de la partida más vieja a la más reciente)
+    lp_progress = []
+    cum = 0
+    for mc in reversed(match_chron):
+        cum += mc["delta"]
+        lp_progress.append({**mc, "cum_lp": cum})
 
     champions.sort(key=lambda x: (-x["games"], -x["wr_pct"]))
     main_role = max(role_counts.items(), key=lambda x: x[1])[0] if role_counts else "ADC"
@@ -267,10 +294,13 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str) -> 
         "ok": True,
         "source": "riot_api",
         "riot_id": canonical_id,
+        "profile_icon": profile_icon_url,
+        "summoner_level": summoner_level,
         "rank_label": rank_label,
         "ranked_record": ranked_record,
         "flex_rank_label": flex_rank_label,
         "flex_record": flex_record,
+        "lp_progress": lp_progress,
         "queue_analyzed": queue_label,
         "games_analyzed": total_g,
         "recent_wr": round((wins / total_g) * 100.0, 1),

@@ -1049,6 +1049,12 @@ function renderIdleDashboard(prof) {
   }
 
   const crest = getRankCrestStyle(prof.rank_label);
+  const avatarHtml = prof.profile_icon
+    ? `<div class="summoner-avatar-wrap">
+         <img class="summoner-avatar" src="${prof.profile_icon}" alt="${prof.riot_id}" />
+         ${prof.summoner_level ? `<span class="summoner-lvl-badge">${prof.summoner_level}</span>` : ''}
+       </div>`
+    : '';
   const visTxt = Number(prof.avg_vision_score) > 0
     ? `${prof.avg_vision_score} vis · ${prof.avg_pinks} Pinks/p`
     : `${prof.avg_pinks} Pinks/p`;
@@ -1057,8 +1063,13 @@ function renderIdleDashboard(prof) {
       <img class="rank-crest-img" src="${crest.img}" alt="${crest.label}" loading="lazy" />
     </div>
     <div style="flex:1;min-width:190px;">
-      <div style="font-size:1.45rem;font-weight:800;color:${crest.color};letter-spacing:-0.01em;">${prof.rank_label}</div>
-      <div class="muted" style="font-size:0.9rem;margin-top:2px;">${prof.ranked_record || prof.queue_analyzed}</div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        ${avatarHtml}
+        <div>
+          <div style="font-size:1.45rem;font-weight:800;color:${crest.color};letter-spacing:-0.01em;">${prof.rank_label}</div>
+          <div class="muted" style="font-size:0.9rem;margin-top:2px;">${prof.ranked_record || prof.queue_analyzed}</div>
+        </div>
+      </div>
       <div style="margin-top:8px;font-size:0.95rem;">
         <span class="k-num">${prof.avg_kills}</span> / <span class="d-num">${prof.avg_deaths}</span> / <span class="a-num">${prof.avg_assists}</span>
         <span class="muted"> · ${prof.avg_cs_min} CS/m · ${visTxt}</span>
@@ -1146,6 +1157,9 @@ function renderIdleDashboard(prof) {
     const wr = Math.max(0, Math.min(100, Number(c.wr_pct) || 0));
     const barColor = wr >= 55 ? '#2ecc71' : (wr >= 48 ? '#5383e8' : '#e84057');
     const txtColor = wr >= 55 ? 'k-num' : (wr <= 45 ? 'd-num' : '');
+    const estLp = c.est_lp !== undefined ? Number(c.est_lp) : ((Number(c.wins) || 0) - (Number(c.losses) || 0)) * 20;
+    const lpSign = estLp > 0 ? `+${estLp}` : `${estLp}`;
+    const lpCls = estLp > 0 ? 'lp-plus' : (estLp < 0 ? 'lp-minus' : 'muted');
     return `<div class="champ-bar-row htip-wrap htip-block">
       <div class="champ-bar-left">
         ${img}
@@ -1155,9 +1169,12 @@ function renderIdleDashboard(prof) {
         </div>
       </div>
       <div class="wr-bar-track"><div class="wr-bar-fill" style="width:${wr}%;background:${barColor};"></div></div>
-      <div class="champ-bar-right ${txtColor}">${wr}%</div>
+      <div class="champ-bar-right" style="min-width:115px;">
+        <span class="${txtColor}">${wr}%</span>
+        <span class="champ-lp-tag ${lpCls}">${lpSign} PL</span>
+      </div>
       <div class="htip-card">
-        <div class="htip-title">${c.champ} · ${wr}% WR</div>
+        <div class="htip-title">${c.champ} · ${wr}% WR (${lpSign} PL est.)</div>
         <div class="htip-line">Récord: <strong>${c.wins}V - ${c.losses}D</strong> (${c.games} partidas)</div>
         <div class="htip-sep"></div>
         <div class="htip-line">KDA promedio: <strong>${c.kda}</strong></div>
@@ -1165,6 +1182,42 @@ function renderIdleDashboard(prof) {
       </div>
     </div>`;
   }).join('');
+
+  // Gráfico de Progreso de PL (últimas partidas Solo/Dúo)
+  const lpChartEl = document.getElementById('dash-lp-chart');
+  const lpPts = prof.lp_progress || [];
+  if (lpChartEl && lpPts.length >= 2) {
+    lpChartEl.classList.remove('hidden');
+    const vals = lpPts.map(p => Number(p.cum_lp) || 0);
+    const minV = Math.min(...vals, 0) - 10;
+    const maxV = Math.max(...vals, 0) + 10;
+    const span = Math.max(20, maxV - minV);
+    const w = 420, h = 68, pad = 8;
+    const step = (w - pad * 2) / (vals.length - 1);
+    const coords = vals.map((v, i) => [pad + i * step, h - pad - ((v - minV) / span) * (h - pad * 2), lpPts[i]]);
+    const poly = coords.map(c => `${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(' ');
+    const zeroY = h - pad - ((0 - minV) / span) * (h - pad * 2);
+    const lastNet = vals[vals.length - 1];
+    const lineCol = lastNet >= 0 ? '#2ecc71' : '#e84057';
+    const dots = coords.map(c => {
+      const p = c[2];
+      const dCol = p.win ? '#2ecc71' : '#e84057';
+      const dTxt = p.delta > 0 ? `+${p.delta} PL` : `${p.delta} PL`;
+      return `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="3.8" fill="${dCol}"><title>${p.champ} (${p.kda}): ${dTxt} (Balance: ${p.cum_lp >= 0 ? '+' : ''}${p.cum_lp} PL)</title></circle>`;
+    }).join('');
+    lpChartEl.innerHTML = `
+      <div class="trend-header">
+        <span>📈 Progreso de PL (últimas ${lpPts.length} rankeds)</span>
+        <strong style="color:${lineCol};">Balance: ${lastNet >= 0 ? '+' : ''}${lastNet} PL</strong>
+      </div>
+      <svg class="trend-svg" viewBox="0 0 ${w} ${h}">
+        <line x1="${pad}" y1="${zeroY.toFixed(1)}" x2="${w - pad}" y2="${zeroY.toFixed(1)}" stroke="rgba(255,255,255,0.2)" stroke-dasharray="4 3" stroke-width="1" />
+        <polyline fill="none" stroke="${lineCol}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" points="${poly}" />
+        ${dots}
+      </svg>`;
+  } else if (lpChartEl) {
+    lpChartEl.classList.add('hidden');
+  }
 }
 
 function renderSkillGrid(maxStr, lvl13) {
