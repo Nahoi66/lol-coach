@@ -1337,4 +1337,10 @@ body.compact-mode .counters-split {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
+  .lp-hover-card {
+    left: 50% !important;
+    transform: translateX(-50%);
+    max-width: 92%;
+    white-space: normal;
+  }
 }
