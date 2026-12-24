@@ -755,7 +755,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         "avg_kills": round(k_sum / total_g, 1),
         "avg_deaths": round(d_sum / total_g, 1),
         "avg_assists": round(a_sum / total_g, 1),
-        "avg_cs_min": round(role_metrics[main_role]["cs_m"] / max(1, role_metrics[main_role]["g"]), 1) if (main_role in ("ADC", "Mid", "Top") and main_role in role_metrics and role_metrics[main_role]["g"] > 0) else round(cs_min_sum / total_g, 1),
+        "avg_cs_min": round(role_metrics[main_role]["cs_min_sum"] / max(1, role_metrics[main_role]["games"]), 1) if (main_role in ("ADC", "Mid", "Top") and main_role in role_metrics and role_metrics[main_role]["games"] > 0) else round(cs_min_sum / total_g, 1),
         "avg_pinks": round(pinks_sum / total_g, 1),
         "avg_vision_score": round(vis_sum / total_g, 1),
         "avg_dmg_share": round(dmg_share_sum / total_g, 1),
