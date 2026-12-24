@@ -245,16 +245,23 @@ async function getCachedTimelineSummary(env, regHost, matchId, ttlSec) {
     for (const ev of fr.events || []) {
       if (ev.type === "CHAMPION_KILL" && ev.victimId) {
         const key = String(ev.victimId);
-        if (!deathsByPid[key]) deathsByPid[key] = { early: 0, late: 0, solo: 0 };
-        if (Number(ev.timestamp || 0) < 840000) deathsByPid[key].early += 1;
-        else deathsByPid[key].late += 1;
+        if (!deathsByPid[key]) deathsByPid[key] = { early: 0, mid: 0, late25: 0, late: 0, solo: 0 };
+        const ts = Number(ev.timestamp || 0);
+        if (ts < 840000) {
+          deathsByPid[key].early += 1;
+        } else {
+          deathsByPid[key].late += 1;
+          if (ts < 1500000) deathsByPid[key].mid += 1;
+          else deathsByPid[key].late25 += 1;
+        }
         if (!ev.assistingParticipantIds || ev.assistingParticipantIds.length === 0) {
           deathsByPid[key].solo += 1;
         }
       }
     }
   }
-  const summary = { gold15, deathsByPid };
+  const durationMin = Math.max(0, frames.length - 1);
+  const summary = { gold15, deathsByPid, durationMin };
   await env.DB.prepare(
     "INSERT INTO timeline_cache (match_id, summary_json, cached_at) VALUES (?, ?, ?) ON CONFLICT(match_id) DO UPDATE SET summary_json = excluded.summary_json, cached_at = excluded.cached_at"
   )

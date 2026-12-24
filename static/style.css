@@ -2842,3 +2842,114 @@ body.modal-open {
   .modal-card.settings-modal { padding: 16px; }
   .set-row-2 { grid-template-columns: 1fr; }
 }
+
+/* 🎯 Plan de Mejora por Etapa (Early / Mid / Late en 🏠 Perfil) */
+.stage-plan-wrap {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+.stage-plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.stage-plan-title {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #f8fafc;
+  letter-spacing: 0.01em;
+}
+.stage-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.stage-card {
+  background: var(--surface-inner);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.stage-card.is-top-focus {
+  border-color: rgba(248, 113, 113, 0.58);
+  background: linear-gradient(180deg, rgba(239, 68, 68, 0.09) 0%, var(--surface-inner) 100%);
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.22), 0 8px 20px rgba(2, 6, 23, 0.42);
+}
+.stage-card.stage-improve.is-top-focus {
+  border-color: rgba(226, 177, 91, 0.62);
+  background: linear-gradient(180deg, rgba(226, 177, 91, 0.10) 0%, var(--surface-inner) 100%);
+  box-shadow: 0 0 0 1px rgba(226, 177, 91, 0.24), 0 8px 20px rgba(2, 6, 23, 0.42);
+}
+.stage-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.stage-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.stage-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.st-badge-prio {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+}
+.st-badge-imp {
+  background: rgba(226, 177, 91, 0.18);
+  color: #fde047;
+  border: 1px solid rgba(226, 177, 91, 0.45);
+}
+.st-badge-ok {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.42);
+}
+.stage-card-title {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: #f8fafc;
+  line-height: 1.25;
+}
+.stage-metric {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #93c5fd;
+  font-variant-numeric: tabular-nums;
+}
+.stage-note {
+  font-size: 0.71rem;
+  color: var(--muted);
+  margin-top: -2px;
+}
+.stage-actions-list {
+  margin: 2px 0 0 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.8rem;
+  color: #cbd5e1;
+  line-height: 1.35;
+}
+@media (max-width: 768px) {
+  .stage-plan-grid { grid-template-columns: 1fr; }
+}

@@ -176,6 +176,282 @@ def _build_rank_benchmarks(rank_label: str | None, main_role: str) -> dict:
     }
 
 
+def build_stage_improvement_plan(
+    main_role: str,
+    bm: dict,
+    cs10: float,
+    gd15: int,
+    early_deaths: float,
+    solo_deaths: float,
+    mid_deaths: float | None,
+    late25_deaths: float | None,
+    late_deaths: float,
+    role_assists: float,
+    turret_dmg: int,
+    dmg_gold_ratio: float,
+    role_vision: float,
+    role_kp: float,
+    avg_pinks: float,
+    late25_games: int = 0,
+) -> list[dict]:
+    """
+    Genera 3 tarjetas accionables de mejora por etapa (Early 0–14m, Mid 14–25m, Late 25m+)
+    100% calibradas al rol principal (Top, Jungla, Mid, ADC, Support) y al rango actual/siguiente.
+    """
+    cur = bm.get("cur") or {}
+    nxt = bm.get("nxt") or {}
+    nxt_lbl = bm.get("nxt_label") or "Meta"
+    role = main_role or "ADC"
+    is_sup = role == "Support"
+    is_jg = role == "Jungla"
+
+    def _status(gap: float) -> tuple[str, str]:
+        if gap >= 0.16:
+            return "priority", "🔴 Prioridad"
+        if gap >= 0.04:
+            return "improve", "🟡 Mejorable"
+        return "solid", "🟢 Sólido"
+
+    # ── 1) EARLY GAME (0–14 min) ────────────────────────────────────────────────
+    ed_target = float(nxt.get("early_deaths", 1.9))
+    ed_gap = max(0.0, (early_deaths - ed_target) / max(1.0, ed_target))
+    sd_target = float(nxt.get("solo_deaths", 0.9))
+    sd_gap = max(0.0, (solo_deaths - sd_target) / max(0.8, sd_target))
+    gd_target = float(nxt.get("gd15", 150))
+    gd_gap = max(0.0, (gd_target - gd15) / 650.0)
+
+    if is_sup:
+        as_target = float(nxt.get("assists", 12.5))
+        as_gap = max(0.0, (as_target - role_assists) / max(8.0, as_target))
+        if ed_gap >= max(as_gap, gd_gap) and ed_gap >= 0.05:
+            e_gap = ed_gap
+            e_title = "Reducir muertes en línea"
+            e_metric = f"{early_deaths} muertes 0–14m · Meta {nxt_lbl}: ≤ {ed_target}"
+            e_actions = [
+                "No fuerces engages sin visión del jungla rival ni oleada favorable.",
+                "Guarda tu habilidad de peel/CC para responder al engage enemigo.",
+            ]
+        elif as_gap >= 0.06:
+            e_gap = as_gap
+            e_title = "Más agresividad y presencia temprana"
+            e_metric = f"{role_assists} asist./p · Meta {nxt_lbl}: ≥ {as_target}"
+            e_actions = [
+                "Pelea el nivel 2 en bot (3 primeros melees de la 2ª oleada) para castigar.",
+                "Acompaña los timings de cangrejo y roams cortos a Mid tras backear.",
+            ]
+        else:
+            e_gap = max(ed_gap, gd_gap) * 0.5
+            e_title = "Early Game sólido en Soporte"
+            e_metric = f"{early_deaths} muertes 0–14m · {role_assists} asist./p"
+            e_actions = [
+                "Mantén el control de arbustos y castiga cada último golpe del ADC rival.",
+                "Convierte tu ventaja de línea en visión profunda antes del min 10.",
+            ]
+    else:
+        cs_target = float(nxt.get("cs10", 61 if is_jg else 66))
+        cs_gap = max(0.0, (cs_target - cs10) / max(40.0, cs_target))
+        if ed_gap >= max(cs_gap, gd_gap) and ed_gap >= 0.08:
+            e_gap = ed_gap
+            e_title = "Reducir muertes en fase de líneas" if not is_jg else "Evitar muertes en escaramuzas tempranas"
+            e_metric = f"{early_deaths} muertes 0–14m · Meta {nxt_lbl}: ≤ {ed_target}"
+            e_actions = (
+                [
+                    "Trackea el inicio del jungla enemigo y no sobreextiendas sin ward en min 3:15.",
+                    "Respeta picos de nivel 2, 3 y 6 antes de forzar intercambios largos.",
+                ]
+                if not is_jg
+                else [
+                    "No contestes cangrejo ni invasiones sin prioridad de tus carriles cercanos.",
+                    "Prioriza completar tu primer full clear antes de forzar ganks de bajo porcentaje.",
+                ]
+            )
+        elif cs_gap >= max(gd_gap, sd_gap) and cs_gap >= 0.05:
+            e_gap = cs_gap
+            e_title = "Mejorar farm en fase de líneas" if not is_jg else "Optimizar ruta y farm en Jungla"
+            e_metric = f"{cs10} CS@10 · Meta {nxt_lbl}: {int(cs_target)}"
+            e_actions = (
+                [
+                    "Asegura los súbditos de cañón y vuelve a base tras estampar oleada en torre.",
+                    "Evita perder oleadas por trades innecesarios o roams sin empuje previo.",
+                ]
+                if not is_jg
+                else [
+                    "Secuencia tus campamentos en línea recta para limpiarlos apenas reaparezcan.",
+                    "Evita esperar en arbustos más de 8–10 segundos si el gank no es claro.",
+                ]
+            )
+        elif gd_gap >= 0.08:
+            e_gap = gd_gap
+            e_title = "Más agresividad en intercambios"
+            e_metric = f"GD@15 {'+' if gd15 >= 0 else ''}{gd15}g · Meta {nxt_lbl}: {'+' if gd_target >= 0 else ''}{int(gd_target)}g"
+            e_actions = [
+                "Castiga al rival cada vez que gaste su habilidad clave en la oleada.",
+                "Convierte cada back enemigo en placas de torre o ventaja de oleada.",
+            ]
+        else:
+            e_gap = max(ed_gap, cs_gap, gd_gap) * 0.5
+            e_title = "Early Game sólido"
+            e_metric = f"{cs10} CS@10 · {early_deaths} muertes 0–14m · GD@15 {'+' if gd15 >= 0 else ''}{gd15}g"
+            e_actions = [
+                "Sigue asegurando el nivel 2 y trasladando tu ventaja al primer objetivo.",
+                "Busca castigar errores de posicionamiento del rival sin arriesgar tu ventaja.",
+            ]
+
+    e_st, e_badge = _status(e_gap)
+
+    # ── 2) MID GAME (14–25 min) ─────────────────────────────────────────────────
+    vis_target = float(nxt.get("vision", 52 if is_sup else (30 if is_jg else 23)))
+    vis_gap = max(0.0, (vis_target - role_vision) / max(15.0, vis_target))
+    kp_target = float(nxt.get("kp", 61))
+    kp_gap = max(0.0, (kp_target - role_kp) / max(45.0, kp_target))
+    tur_target = float(nxt.get("turret_dmg", 1400 if is_sup else (2550 if is_jg else 3400)))
+    tur_gap = 0.0 if is_sup else max(0.0, (tur_target - turret_dmg) / max(1800.0, tur_target))
+    mid_d_target = round(float(nxt.get("late_deaths", 3.0)) * 0.55, 1)
+    mid_d_gap = max(0.0, (mid_deaths - mid_d_target) / max(1.0, mid_d_target)) if mid_deaths is not None else 0.0
+
+    if vis_gap >= max(kp_gap, tur_gap, mid_d_gap) and vis_gap >= 0.06:
+        m_gap = vis_gap
+        m_title = "Wardear más en Mid Game"
+        pink_hint = f" · {avg_pinks} Pinks/p" if avg_pinks >= 0 else ""
+        m_metric = f"{role_vision} vis/p{pink_hint} · Meta {nxt_lbl}: {int(vis_target)}+"
+        m_actions = [
+            "Coloca visión y 1 Pink 45 s antes de Dragón o Heraldo/Atakhan.",
+            "Limpia visión enemiga en río junto a tu jungla o soporte antes de rotar.",
+        ]
+    elif kp_gap >= max(tur_gap, mid_d_gap) and kp_gap >= 0.06:
+        m_gap = kp_gap
+        m_title = "Mejorar rotaciones y presencia (KP%)"
+        m_metric = f"{role_kp}% KP · Meta {nxt_lbl}: ≥ {int(kp_target)}%"
+        m_actions = [
+            "Empuja la línea lateral/mid antes de que falten 30 s para el objetivo y rota primero.",
+            "Evita quedarte farmeando lejos cuando tu equipo prepara pelea de objetivo.",
+        ]
+    elif not is_sup and tur_gap >= max(mid_d_gap, 0.08):
+        m_gap = tur_gap
+        m_title = "Convertir peleas en torres"
+        m_metric = f"{turret_dmg:,} daño a torres · Meta {nxt_lbl}: {int(tur_target):,}"
+        m_actions = [
+            "Tras ganar una escaramuza en Mid Game, golpea la torre más cercana antes de backear.",
+            "Usa la presión de oleada en Mid para abrir torre tier 1 y ganar mapa.",
+        ]
+    elif mid_deaths is not None and mid_d_gap >= 0.10:
+        m_gap = mid_d_gap
+        m_title = "Controlar muertes en Mid Game"
+        m_metric = f"{mid_deaths} muertes 14–25m · Meta {nxt_lbl}: ≤ {mid_d_target}"
+        m_actions = [
+            "No avances más allá del río sin visión de los asesinos o iniciadores rivales.",
+            "Juega cerca de tu equipo alrededor de oleadas centrales y objetivos.",
+        ]
+    else:
+        m_gap = max(vis_gap, kp_gap, tur_gap) * 0.5
+        m_title = "Mid Game sólido"
+        m_metric = f"{role_kp}% KP · {role_vision} vis/p" + (f" · {turret_dmg:,} torres" if not is_sup else "")
+        m_actions = [
+            "Sigue conectando empuje de oleadas con visión previa en objetivos.",
+            "Acelera el ritmo cerrando torres exteriores mientras tengas ventaja.",
+        ]
+
+    m_st, m_badge = _status(m_gap)
+
+    # ── 3) LATE GAME (25m+) ─────────────────────────────────────────────────────
+    use_late25 = late25_deaths is not None and late25_games >= 2
+    if use_late25:
+        ld_val = float(late25_deaths)
+        ld_target = round(float(nxt.get("late_deaths", 3.0)) * 0.45, 1)
+        ld_label = f"{ld_val} muertes 25m+ · Meta {nxt_lbl}: ≤ {ld_target}"
+        late_note = f"Basado en {late25_games} partidas de 25m+"
+    else:
+        ld_val = float(late_deaths)
+        ld_target = float(nxt.get("late_deaths", 3.0))
+        ld_label = f"{ld_val} muertes 14m+ · Meta {nxt_lbl}: ≤ {ld_target}"
+        late_note = "Basado en fase media/tardía (14m+)"
+
+    ld_gap = max(0.0, (ld_val - ld_target) / max(1.0, ld_target))
+    dg_target = float(nxt.get("dmg_gold_ratio", 1.02))
+    dg_gap = 0.0 if is_sup else max(0.0, (dg_target - dmg_gold_ratio) / max(0.8, dg_target))
+
+    if ld_gap >= max(dg_gap, 0.08):
+        l_gap = ld_gap
+        l_title = "Supervivencia en peleas tardías"
+        l_metric = ld_label
+        l_actions = (
+            [
+                "No entres solo a wardear jungla oscura tras el min 25; muévete con un aliado.",
+                "Guarda tus habilidades defensivas/peel para proteger al carry en la pelea decisiva.",
+            ]
+            if is_sup
+            else [
+                "Espera a ver los CC/ultimates clave enemigos antes de comprometerte en la pelea.",
+                "Evita ser atrapado en línea lateral antes de Barón o Dragón Anciano.",
+            ]
+        )
+    elif not is_sup and dg_gap >= 0.06:
+        l_gap = dg_gap
+        l_title = "Mayor impacto de daño en Late Game"
+        l_metric = f"{dmg_gold_ratio}x Daño/Oro · Meta {nxt_lbl}: ≥ {dg_target}x"
+        l_actions = [
+            "Mantén DPS constante sobre el objetivo seguro más cercano sin exponerte al burst.",
+            "Completa penetración o defensa a tiempo para seguir pegando en teamfights largas.",
+        ]
+    else:
+        l_gap = max(ld_gap, dg_gap) * 0.5
+        l_title = "Cierre de partidas sólido"
+        l_metric = ld_label if is_sup else f"{dmg_gold_ratio}x Daño/Oro · {ld_label.split('·')[0].strip()}"
+        l_actions = [
+            "Mantén disciplina de posicionamiento alrededor de Barón y Alma de Dragón.",
+            "Acompaña el cierre de inhibidores sin regalar bounties innecesarios.",
+        ]
+
+    l_st, l_badge = _status(l_gap)
+
+    cards = [
+        {
+            "key": "early",
+            "stage": "🌅 Early Game (0–14 min)",
+            "status": e_st,
+            "badge": e_badge,
+            "title": e_title,
+            "metric_line": e_metric,
+            "note": None,
+            "actions": e_actions,
+            "_gap": e_gap,
+            "is_top_focus": False,
+        },
+        {
+            "key": "mid",
+            "stage": "☀️ Mid Game (14–25 min)",
+            "status": m_st,
+            "badge": m_badge,
+            "title": m_title,
+            "metric_line": m_metric,
+            "note": None,
+            "actions": m_actions,
+            "_gap": m_gap,
+            "is_top_focus": False,
+        },
+        {
+            "key": "late",
+            "stage": "🌙 Late Game (25m+)",
+            "status": l_st,
+            "badge": l_badge,
+            "title": l_title,
+            "metric_line": l_metric,
+            "note": late_note,
+            "actions": l_actions,
+            "_gap": l_gap,
+            "is_top_focus": False,
+        },
+    ]
+
+    # Resaltar sutilmente la tarjeta con mayor prioridad/brecha (solo si es Prioridad o Mejorable)
+    worst = max(cards, key=lambda c: c["_gap"])
+    if worst["status"] in ("priority", "improve"):
+        worst["is_top_focus"] = True
+    for c in cards:
+        c.pop("_gap", None)
+    return cards
+
+
 def _worker_headers() -> dict[str, str]:
     import config
     h = {"Accept": "application/json"}
@@ -707,7 +983,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
             op_f = pfs.get(str(o_pid)) or {}
             if "totalGold" in my_f and "totalGold" in op_f:
                 gd15 = int(my_f["totalGold"]) - int(op_f["totalGold"])
-        e_d = l_d = s_d = 0
+        e_d = m_d = l25_d = l_d = s_d = 0
         for fr in frames:
             for ev in fr.get("events") or []:
                 if ev.get("type") == "CHAMPION_KILL" and ev.get("victimId") == m_pid:
@@ -716,10 +992,25 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
                         e_d += 1
                     else:
                         l_d += 1
+                        if ts < 1500000:
+                            m_d += 1
+                        else:
+                            l25_d += 1
                     assists = ev.get("assistingParticipantIds") or []
                     if len(assists) == 0:
                         s_d += 1
-        return {"gd15": gd15, "early_deaths": e_d, "late_deaths": l_d, "solo_deaths": s_d, "role": r_lbl}
+        dur_min = max(0, len(frames) - 1)
+        return {
+            "gd15": gd15,
+            "early_deaths": e_d,
+            "mid_deaths": m_d,
+            "late25_deaths": l25_d,
+            "late_deaths": l_d,
+            "solo_deaths": s_d,
+            "has_split": True,
+            "reached_25": dur_min >= 25,
+            "role": r_lbl,
+        }
 
     # Seleccionar hasta 8 timelines priorizando el rol principal
     main_tl_targets = [t for t in tl_targets if t[3] == main_role]
@@ -737,11 +1028,17 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
             if o_pid is not None and str(m_pid) in g15 and str(o_pid) in g15:
                 gd15 = int(g15[str(m_pid)]) - int(g15[str(o_pid)])
             d_info = (tsum.get("deathsByPid") or {}).get(str(m_pid)) or {}
+            has_split = "mid" in d_info or "late25" in d_info or "durationMin" in tsum
+            dur_min = int(tsum.get("durationMin", 0) or 0)
             tl_results.append({
                 "gd15": gd15,
                 "early_deaths": int(d_info.get("early", 0) or 0),
+                "mid_deaths": int(d_info.get("mid", 0) or 0),
+                "late25_deaths": int(d_info.get("late25", 0) or 0),
                 "late_deaths": int(d_info.get("late", 0) or 0),
                 "solo_deaths": int(d_info.get("solo", 0) or 0),
+                "has_split": bool(has_split),
+                "reached_25": dur_min >= 25 if has_split else False,
                 "role": r_lbl,
             })
     elif chosen_tl_targets:
@@ -783,6 +1080,10 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
     avg_early_d = round(sum(r["early_deaths"] for r in tl_use) / tl_n, 1) if tl_n > 0 else round(d_fallback * 0.42, 1)
     avg_late_d = round(sum(r["late_deaths"] for r in tl_use) / tl_n, 1) if tl_n > 0 else round(d_fallback * 0.58, 1)
     avg_solo_d = round(sum(r["solo_deaths"] for r in tl_use) / tl_n, 1) if tl_n > 0 else 0.0
+    tl_split = [r for r in tl_use if r.get("has_split")]
+    tl_25 = [r for r in tl_split if r.get("reached_25")]
+    avg_mid_d = round(sum(r.get("mid_deaths", 0) for r in tl_split) / len(tl_split), 1) if len(tl_split) >= 2 else None
+    avg_late25_d = round(sum(r.get("late25_deaths", 0) for r in tl_25) / len(tl_25), 1) if len(tl_25) >= 2 else None
     dmg_gold_ratio = round(avg_dmg_sh / avg_gold_sh, 2)
 
     # 5) Benchmarks por rango actual vs siguiente rango (calibrado por rol: Carrilero / Jungla / Support)
@@ -842,12 +1143,33 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
             f"Para consolidar en {bm['nxt_label']}, empuja tu GD@15 ({'+' if avg_gd15 >= 0 else ''}{avg_gd15}g) y convierte peleas en torres."
         )
 
+    stage_plan = build_stage_improvement_plan(
+        main_role=main_role,
+        bm=bm,
+        cs10=avg_cs10,
+        gd15=avg_gd15,
+        early_deaths=avg_early_d,
+        solo_deaths=avg_solo_d,
+        mid_deaths=avg_mid_d,
+        late25_deaths=avg_late25_d,
+        late_deaths=avg_late_d,
+        role_assists=avg_assists_role,
+        turret_dmg=avg_turret_dmg,
+        dmg_gold_ratio=dmg_gold_ratio,
+        role_vision=round(avg_vis_v, 1),
+        role_kp=round(avg_kp_v, 1),
+        avg_pinks=round(pinks_sum / total_g, 1),
+        late25_games=len(tl_25),
+    )
+
     micro_macro = {
         "micro_score": micro_score,
         "macro_score": macro_score,
         "cs10": avg_cs10,
         "gd15": avg_gd15,
         "early_deaths": avg_early_d,
+        "mid_deaths": avg_mid_d,
+        "late25_deaths": avg_late25_d,
         "late_deaths": avg_late_d,
         "solo_deaths": avg_solo_d,
         "plates": avg_plates,
@@ -861,7 +1183,9 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         "benchmarks": bm,
         "focus_tag": focus_tag,
         "verdict": verdict,
+        "stage_plan": stage_plan,
         "tl_games": tl_n,
+        "late25_games": len(tl_25),
         "is_sup": is_sup_main,
     }
 

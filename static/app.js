@@ -2437,6 +2437,32 @@ function renderIdleDashboard(prof) {
         </div>
       </div>
       <div class="mm-verdict">🎯 <strong>Veredicto del Coach:</strong> ${mm.verdict || ''}</div>
+      ${Array.isArray(mm.stage_plan) && mm.stage_plan.length ? `
+        <div class="stage-plan-wrap">
+          <div class="stage-plan-head">
+            <span class="stage-plan-title">🎯 Plan de Mejora por Etapa</span>
+            <span class="muted" style="font-size:0.76rem;">Calibrado a ${mm.main_role || 'tu rol'} · ${bm ? bm.tier_summary : ''}</span>
+          </div>
+          <div class="stage-plan-grid">
+            ${mm.stage_plan.map(st => {
+              const cls = `stage-card stage-${st.status || 'solid'}${st.is_top_focus ? ' is-top-focus' : ''}`;
+              const bCls = st.status === 'priority' ? 'st-badge-prio' : (st.status === 'improve' ? 'st-badge-imp' : 'st-badge-ok');
+              const acts = (st.actions || []).slice(0, 2).map(a => `<li>${a}</li>`).join('');
+              const noteHtml = st.note ? `<div class="stage-note">${st.note}</div>` : '';
+              return `<div class="${cls}">
+                <div class="stage-card-top">
+                  <span class="stage-label">${st.stage || ''}</span>
+                  <span class="stage-badge ${bCls}">${st.badge || ''}</span>
+                </div>
+                <div class="stage-card-title">${st.title || ''}</div>
+                <div class="stage-metric">${st.metric_line || ''}</div>
+                ${noteHtml}
+                <ul class="stage-actions-list">${acts}</ul>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+      ` : ''}
     `;
   } else if (mmCard) {
     mmCard.classList.add('hidden');
@@ -2686,7 +2712,7 @@ let _fbImageBlob = null;
 let _fbImageMime = 'image/webp';
 let _fbImageName = 'feedback.webp';
 let _fbPreviewUrl = null;
-let _cachedAppVersion = '1.0.6';
+let _cachedAppVersion = '1.0.7';
 
 function clearFeedbackImage() {
   _fbImageBlob = null;
