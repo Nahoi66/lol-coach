@@ -56,6 +56,7 @@ from lcu_client import (
     fetch_lcu_profile_analysis,
     get_current_queue_label,
     get_current_ranked_lp,
+    get_current_ranked_state,
     poll_champ_select,
 )
 from visual_icons import resolve_rune_page_ids
@@ -95,7 +96,7 @@ _locked_core_slots: list[dict] | None = None
 _game_pink_bought = False
 _game_start_announced = False
 _game_start_ts = 0.0
-_game_start_lp: int | None = None
+_game_start_lp: dict | None = None
 _last_cs_role: str | None = None
 _last_cs_direct_opponent: str | None = None
 _last_cs_enemies_sig: str = ""
@@ -354,7 +355,7 @@ def _background_poller():
                     else:
                         live_data["queue_label"] = "Normal"
                 _game_start_lp = (
-                    get_current_ranked_lp(live_data["queue_label"])
+                    get_current_ranked_state(live_data["queue_label"])
                     if live_data["queue_label"] in ("Solo/Dúo", "Flexible")
                     else None
                 )
@@ -465,11 +466,20 @@ def _background_poller():
                         if eog_res:
                             _active_game_snapshot["game_result"] = eog_res
                     lp_delta_str = ""
-                    if q_lbl in ("Solo/Dúo", "Flexible") and _game_start_lp is not None:
-                        end_lp = get_current_ranked_lp(q_lbl)
-                        if end_lp is not None:
-                            diff_lp = end_lp - _game_start_lp
-                            if -45 <= diff_lp <= 45 and diff_lp != 0:
+                    if q_lbl in ("Solo/Dúo", "Flexible") and isinstance(_game_start_lp, dict):
+                        start_abs = int(_game_start_lp.get("abs_lp", 0))
+                        end_state = None
+                        for attempt in range(3):
+                            cand = get_current_ranked_state(q_lbl)
+                            if cand is not None:
+                                end_state = cand
+                                if int(cand.get("abs_lp", 0)) != start_abs:
+                                    break
+                            if attempt < 2:
+                                time.sleep(2.5)
+                        if end_state is not None:
+                            diff_lp = int(end_state.get("abs_lp", 0)) - start_abs
+                            if -60 <= diff_lp <= 60 and diff_lp != 0:
                                 lp_delta_str = f"+{diff_lp}" if diff_lp > 0 else str(diff_lp)
                     saved = save_game_snapshot(_active_game_snapshot, queue_label=q_lbl, lp_delta=lp_delta_str)
                     with state_lock:

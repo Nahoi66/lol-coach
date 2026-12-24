@@ -307,8 +307,9 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
     ensure_history_file()
     existing = read_history()
     existing_ids = {r.get("Match_ID", "") for r in existing if r.get("Match_ID")}
-    existing_sigs = {
-        (
+    existing_by_sig: dict[tuple, dict] = {}
+    for r in existing:
+        s_key = (
             r.get("Cola", ""),
             r.get("Champ", ""),
             int(r.get("K", 0)),
@@ -316,12 +317,12 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
             int(r.get("A", 0)),
             int(round(float(r.get("Duracion_min", 0.0)))),
         )
-        for r in existing
-    }
+        existing_by_sig[s_key] = r
 
     cola_norm = _normalize_queue_name(queue_label)
     existing_details = _load_match_details()
     added = 0
+    updated_ids = False
     for ent in entries:
         mid = str(ent.get("Match_ID", "") or "").strip()
         champ = normalize_champ_name(ent.get("Champ", ""))
@@ -338,7 +339,14 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
         if isinstance(ent.get("detail_snapshot"), dict) and detail_key not in existing_details:
             _save_match_detail(detail_key, ent["detail_snapshot"])
             existing_details[detail_key] = True
-        if (mid and mid in existing_ids) or sig in existing_sigs:
+        if mid and mid in existing_ids:
+            continue
+        if sig in existing_by_sig:
+            # Conservar el LP_delta exacto capturado en vivo, pero enlazar Match_ID para el detalle 5v5
+            if mid and not existing_by_sig[sig].get("Match_ID"):
+                existing_by_sig[sig]["Match_ID"] = mid
+                existing_ids.add(mid)
+                updated_ids = True
             continue
 
         row = {
@@ -359,10 +367,10 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
         existing.append(row)
         if mid:
             existing_ids.add(mid)
-        existing_sigs.add(sig)
+        existing_by_sig[sig] = row
         added += 1
 
-    if added > 0:
+    if added > 0 or updated_ids:
         existing.sort(key=lambda r: str(r.get("Fecha", "")))
         with open(HISTORY_CSV_PATH, "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=CSV_HEADERS)

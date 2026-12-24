@@ -1608,9 +1608,21 @@ function renderBlock(block) {
     const cIcon = g.champion_icon ? `<img class="champ-icon-xs" src="${g.champion_icon}" alt="${g.Champ}" />` : '';
     const matchId = `${g.Fecha}_${g.Champ}_${idx}`.replace(/[^a-zA-Z0-9_-]/g, '');
     const isOpen = expandedMatches.has(matchId);
-    const resTxt = g.Resultado === 'V' ? '<span class="lp-plus">Victoria</span>' : (g.Resultado === 'D' ? '<span class="lp-minus">Derrota</span>' : '<span class="muted">--</span>');
     const lpRaw = String(g.LP_delta || '').trim();
-    const lpHtml = lpRaw ? ` <span class="${lpRaw.startsWith('-') ? 'lp-minus' : 'lp-plus'}">(${lpRaw} PL)</span>` : '';
+    const noLpTip = 'El PL exacto se registra automáticamente en cada ranked jugada con EloForge abierto';
+    let resCellHtml = '<span class="muted">--</span>';
+    if (g.Resultado === 'V') {
+      resCellHtml = lpRaw
+        ? `<span class="res-lp-badge res-win">Victoria ${lpRaw} PL</span>`
+        : `<span class="lp-plus" title="${noLpTip}">Victoria</span>`;
+    } else if (g.Resultado === 'D') {
+      resCellHtml = lpRaw
+        ? `<span class="res-lp-badge res-loss">Derrota ${lpRaw} PL</span>`
+        : `<span class="lp-minus" title="${noLpTip}">Derrota</span>`;
+    } else if (lpRaw) {
+      const cls = lpRaw.startsWith('-') ? 'res-loss' : 'res-win';
+      resCellHtml = `<span class="res-lp-badge ${cls}">${lpRaw} PL</span>`;
+    }
     const gr = g.grade || 'B';
     const grCls = gr.startsWith('S') ? 'mgrade-s' : (gr === 'A' ? 'mgrade-a' : (gr === 'C' ? 'mgrade-c' : 'mgrade-b'));
     const hasNote = Boolean(g.note && (g.note.text || (Array.isArray(g.note.tags) && g.note.tags.length)));
@@ -1621,7 +1633,7 @@ function renderBlock(block) {
         <td>${cIcon}<strong>${g.Champ}</strong>${noteBadge}</td>
         <td><span class="role-tag">${formatRoleLabel(g.Rol)}</span></td>
         <td><span class="mgrade ${grCls}">${gr}</span></td>
-        <td>${resTxt}${lpHtml}</td>
+        <td>${resCellHtml}</td>
         <td><span class="k-num">${g.K}</span> / <span class="d-num">${g.D}</span> / <span class="a-num">${g.A}</span></td>
         <td>${g.CS_min}</td>
         <td>${g.KP}%</td>

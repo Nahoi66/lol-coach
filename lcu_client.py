@@ -515,8 +515,19 @@ def fetch_lcu_profile_analysis() -> dict:
     }
 
 
-def get_current_ranked_lp(queue_label: str = "Solo/Dúo") -> int | None:
-    """Lee los PL actuales en Solo/Dúo o Flexible desde LCU para calcular PL ganados/perdidos."""
+_TIER_ORDER = {
+    "IRON": 0, "BRONZE": 1, "SILVER": 2, "GOLD": 3,
+    "PLATINUM": 4, "EMERALD": 5, "DIAMOND": 6,
+    "MASTER": 7, "GRANDMASTER": 7, "CHALLENGER": 7,
+}
+_DIV_ORDER = {"IV": 0, "III": 1, "II": 2, "I": 3}
+
+
+def get_current_ranked_state(queue_label: str = "Solo/Dúo") -> dict | None:
+    """
+    Lee tier, división y LP exactos en Solo/Dúo o Flexible desde LCU.
+    Calcula `abs_lp` lineal para que el delta de PL sea exacto incluso al subir/bajar de división.
+    """
     creds = _find_lockfile_credentials()
     if not creds:
         return None
@@ -528,7 +539,24 @@ def get_current_ranked_lp(queue_label: str = "Solo/Dúo") -> int | None:
     q_key = "RANKED_FLEX_SR" if "flex" in (queue_label or "").lower() else "RANKED_SOLO_5x5"
     entry = qmap.get(q_key, {}) if isinstance(qmap, dict) else {}
     lp = entry.get("leaguePoints")
-    return int(lp) if lp is not None else None
+    if lp is None:
+        return None
+    tier = str(entry.get("tier", "") or "").upper()
+    div = str(entry.get("division", "") or "").upper()
+    lp_int = int(lp)
+    if tier in ("MASTER", "GRANDMASTER", "CHALLENGER"):
+        abs_lp = 7 * 400 + lp_int
+    elif tier in _TIER_ORDER:
+        abs_lp = _TIER_ORDER[tier] * 400 + _DIV_ORDER.get(div, 0) * 100 + lp_int
+    else:
+        abs_lp = lp_int
+    return {"lp": lp_int, "tier": tier, "division": div, "abs_lp": abs_lp}
+
+
+def get_current_ranked_lp(queue_label: str = "Solo/Dúo") -> int | None:
+    """Lee los PL actuales en Solo/Dúo o Flexible desde LCU para calcular PL ganados/perdidos."""
+    st = get_current_ranked_state(queue_label)
+    return st["lp"] if st else None
 
 
 def apply_rune_page_to_lcu(

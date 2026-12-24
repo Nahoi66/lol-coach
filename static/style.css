@@ -1252,6 +1252,26 @@ tr:last-child td { border-bottom: none; }
 #section-live-game.live-minimal #voice-alerts-list {
   display: none !important;
 }
+
+/* Badges de Resultado + PL exacto en columna RESULTADO / PL */
+.res-lp-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.res-lp-badge.res-win {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #34d399;
+}
+.res-lp-badge.res-loss {
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #f87171;
+}
 .htip-title {
   font-size: 0.9rem;
   font-weight: 700;
