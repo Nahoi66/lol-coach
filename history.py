@@ -682,11 +682,18 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
         out = []
         for g in reversed(row_list):
             c = normalize_champ_name(g["Champ"])
-            g_pool = c not in cold_set
+            g_pool = True if is_aram else (c not in cold_set)
             g_deaths = g["D"] <= max_d
-            g_cs = (g["CS_min"] >= min_cs) if g.get("Rol") not in ("Support", "SUP") else True
+            g_cs = True if is_aram else ((g["CS_min"] >= min_cs) if g.get("Rol") not in ("Support", "SUP") else True)
             g_kp = g["KP"] >= min_kp
-            passed = sum([g_pool, g_deaths, g_cs, g_kp])
+            if is_aram:
+                passed = sum([g_deaths, g_kp])
+                total_tk = 2
+                tk_icons = "".join("✅" if ok else "❌" for ok in (g_deaths, g_kp))
+            else:
+                passed = sum([g_pool, g_deaths, g_cs, g_kp])
+                total_tk = 4
+                tk_icons = "".join("✅" if ok else "❌" for ok in (g_pool, g_deaths, g_cs, g_kp))
             grade, verdict = _grade_match(g, g_deaths, g_cs, g_kp)
             mkey = f"{g.get('Fecha', '')}|{c}"
             out.append(
@@ -702,8 +709,8 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
                         "cs": g_cs,
                         "kp": g_kp,
                         "passed": passed,
-                        "total": 4,
-                        "icons": "".join("✅" if ok else "❌" for ok in (g_pool, g_deaths, g_cs, g_kp)),
+                        "total": total_tk,
+                        "icons": tk_icons,
                     },
                 }
             )
@@ -722,8 +729,12 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
         for g in all_rows[-12:]
     ]
 
-    block_passed = sum([pool_ok, deaths_ok, cs_ok, kp_ok])
-    adherence_label = f"Cumplimiento: {block_passed}/4 ✅"
+    if is_aram:
+        block_passed = sum([deaths_ok, kp_ok])
+        adherence_label = f"Cumplimiento: {block_passed}/2 ✅"
+    else:
+        block_passed = sum([pool_ok, deaths_ok, cs_ok, kp_ok])
+        adherence_label = f"Cumplimiento: {block_passed}/4 ✅"
 
     return {
         "queue": q_norm,

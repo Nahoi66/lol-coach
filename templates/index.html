@@ -75,6 +75,13 @@
         <div id="anti-tilt-text" class="cp-reason"></div>
       </div>
 
+      <!-- Sub-pestañas rápidas solo en móvil (<= 768px; en PC se muestra todo en 3 columnas) -->
+      <div id="mobile-home-tabs" class="mobile-tabs-bar mt-12">
+        <button id="mtab-perfil" class="mtab-btn active" onclick="setMobileHomeTab('perfil')">🏠 Perfil</button>
+        <button id="mtab-micromacro" class="mtab-btn" onclick="setMobileHomeTab('micromacro')">🎯 Micro/Macro</button>
+        <button id="mtab-historial" class="mtab-btn" onclick="setMobileHomeTab('historial')">📊 Historial</button>
+      </div>
+
       <div id="idle-dashboard-grid" class="grid-2 mt-12 hidden">
         <div id="dash-left-card" class="card dash-splash-card">
           <div id="dash-splash-bg" class="dash-splash-bg"></div>
@@ -278,7 +285,10 @@
 
     <!-- FASE 2: LIVE GAME -->
     <section id="section-live-game" class="hidden">
-      <div class="metrics-row">
+      <!-- Franja de Lectura en 2 segundos (Siguiente compra + Amenaza #1 + Misión activa) -->
+      <div id="live-glance-bar" class="glance-bar"></div>
+
+      <div class="metrics-row mt-12">
         <div class="metric-card">
           <div class="label">Campeón / Tiempo</div>
           <div id="live-champ-time" class="metric-val">--</div>

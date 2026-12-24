@@ -770,7 +770,54 @@ function renderLiveGame(data) {
   if (!live || !build) return;
 
   const me = live.me;
+  const myGoldNow = Number(me.gold) || 0;
   document.getElementById('live-champ-time').textContent = `${me.champion} (${formatRoleLabel(me.role)}) · ${live.game_time_str}`;
+
+  // Franja de Lectura en 2 segundos (Siguiente compra + Amenaza #1 + Misión activa)
+  const glanceEl = document.getElementById('live-glance-bar');
+  if (glanceEl) {
+    const allSlots = [
+      build.boots_item,
+      ...(build.core_items || []),
+      ...(build.situational_items || []),
+      build.quest_item_6,
+    ].filter(Boolean);
+    const nextSlot = allSlots.find(s => s.status === 'next') || allSlots.find(s => s.status !== 'bought');
+    let buyHtml = `<div class="glance-cell buy"><div class="glance-body"><div class="glance-lbl">🛒 Siguiente compra</div><div class="glance-main">Build completa</div></div></div>`;
+    if (nextSlot) {
+      const nIco = nextSlot.icon ? `<img class="glance-ico" src="${nextSlot.icon}" alt="${nextSlot.name}" />` : '';
+      const rec = nextSlot.recipe;
+      const nextComp = rec && Array.isArray(rec.components) ? rec.components.find(c => !c.owned) : null;
+      const readyFull = rec && rec.total_gold > 0 && myGoldNow >= rec.total_gold;
+      const readyComp = nextComp && nextComp.gold > 0 && myGoldNow >= nextComp.gold;
+      const goldPill = readyFull
+        ? '<span class="gold-ready-pill">💰 Oro listo (ítem)</span>'
+        : (readyComp ? '<span class="gold-ready-pill">💰 Oro listo</span>' : '');
+      const subCompTxt = nextComp
+        ? `1º: <strong>${nextComp.name}</strong> (${nextComp.gold}g)`
+        : (rec && rec.combine_gold > 0 ? `Combinar: +${rec.combine_gold}g` : '');
+      buyHtml = `<div class="glance-cell buy">${nIco}<div class="glance-body"><div class="glance-lbl">🛒 Siguiente compra</div><div class="glance-main">${nextSlot.name} ${goldPill}</div><div class="glance-sub">${subCompTxt}</div></div></div>`;
+    }
+
+    const sortedEn = [...(live.enemies || [])].sort((a, b) => (b.threat_score || 0) - (a.threat_score || 0));
+    const topEn = sortedEn[0];
+    let threatHtml = `<div class="glance-cell threat"><div class="glance-body"><div class="glance-lbl">🔥 Amenaza #1</div><div class="glance-main">Sin amenaza destacada</div></div></div>`;
+    if (topEn) {
+      const eIco = topEn.champion_icon ? `<img class="glance-ico round" src="${topEn.champion_icon}" alt="${topEn.champion}" />` : '';
+      const dmgT = topEn.damage_type || 'AD';
+      const dmgCls = dmgT === 'AP' ? 'dmg-ap' : 'dmg-ad';
+      const scRank = topEn.scout && topEn.scout.rank ? ` · ${topEn.scout.rank}` : '';
+      threatHtml = `<div class="glance-cell threat">${eIco}<div class="glance-body"><div class="glance-lbl">🔥 Amenaza #1 rival</div><div class="glance-main">${topEn.champion} <span class="dmg-tag ${dmgCls}">${dmgT}</span></div><div class="glance-sub"><strong>${topEn.kills}/${topEn.deaths}/${topEn.assists}</strong> · ${topEn.cs} CS${scRank}</div></div></div>`;
+    }
+
+    const mc = data.micro_challenge;
+    const mTitle = mc ? (mc.title || 'Misión activa') : 'Disciplina de partida';
+    const mDetail = mc ? (mc.detail || '') : `Llevas ${me.deaths} muertes · ${me.cs_per_min} CS/m`;
+    const mBadge = mc ? `<span class="pill ${mc.status === 'ok' ? 'pill-green' : (mc.status === 'bad' ? 'pill-danger' : 'pill-gold')}" style="font-size:0.7rem;padding:2px 7px;">${mc.badge || '--'}</span>` : '';
+    const missionHtml = `<div class="glance-cell mission"><div class="glance-body"><div class="glance-lbl">🎯 Misión activa</div><div class="glance-main">${mTitle} ${mBadge}</div><div class="glance-sub">${mDetail}</div></div></div>`;
+
+    glanceEl.innerHTML = `${buyHtml}${threatHtml}${missionHtml}`;
+  }
 
   const kdaEl = document.getElementById('live-kda');
   kdaEl.textContent = `${me.kills} / ${me.deaths} / ${me.assists}`;
@@ -1166,6 +1213,7 @@ async function fetchState() {
     secCs.classList.add('hidden');
     secLive.classList.add('hidden');
     modePill.classList.add('hidden');
+    document.body.classList.toggle('in-match-phase', data.phase === 'CHAMP_SELECT' || data.phase === 'IN_GAME');
 
     if (data.phase === 'CHAMP_SELECT') {
       pill.textContent = data.demo_mode ? 'DEMO · Champ Select' : 'Selección de Campeones';
@@ -2021,6 +2069,18 @@ async function shutdownCoach() {
 
 initVoiceSelector();
 initCompactMode();
+function setMobileHomeTab(tab) {
+  const valid = ['perfil', 'micromacro', 'historial'];
+  const t = valid.includes(tab) ? tab : 'perfil';
+  document.body.classList.remove('mob-tab-perfil', 'mob-tab-micromacro', 'mob-tab-historial');
+  document.body.classList.add(`mob-tab-${t}`);
+  valid.forEach(k => {
+    const b = document.getElementById(`mtab-${k}`);
+    if (b) b.classList.toggle('active', k === t);
+  });
+}
+
+setMobileHomeTab('perfil');
 fetchState();
 setInterval(fetchState, 2000);
 if (new URLSearchParams(window.location.search).get('qr') === '1') {

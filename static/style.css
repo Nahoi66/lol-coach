@@ -1490,6 +1490,120 @@ body.compact-mode .counters-split {
   gap: 8px;
   align-items: center;
 }
+
+/* ===== FASE 2: FRANJA LECTURA EN 2 SEGUNDOS ===== */
+.glance-bar {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1.15fr;
+  gap: 10px;
+  background: linear-gradient(135deg, rgba(35, 38, 52, 0.96), rgba(24, 26, 34, 0.98));
+  border: 1px solid rgba(83, 131, 232, 0.42);
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+}
+.glance-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(15, 16, 22, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  min-width: 0;
+}
+.glance-cell.threat { border-color: rgba(232, 64, 87, 0.35); }
+.glance-cell.buy { border-color: rgba(83, 131, 232, 0.4); }
+.glance-ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  flex-shrink: 0;
+}
+.glance-ico.round { border-radius: 50%; border-color: rgba(232, 64, 87, 0.65); }
+.glance-body { min-width: 0; flex: 1; }
+.glance-lbl {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.45px;
+  color: #8ab4f8;
+  margin-bottom: 2px;
+}
+.glance-cell.threat .glance-lbl { color: #f87171; }
+.glance-cell.mission .glance-lbl { color: #fde047; }
+.glance-main {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  line-height: 1.25;
+}
+.glance-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 960px) {
+  .glance-bar { grid-template-columns: 1fr; }
+}
+body.compact-mode .glance-bar { grid-template-columns: 1fr; }
+
+/* ===== SUB-PESTAÑAS RÁPIDAS SOLO EN MÓVIL (<= 768px) ===== */
+.mobile-tabs-bar {
+  display: none;
+}
+@media (max-width: 768px) {
+  .mobile-tabs-bar {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    padding: 5px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .mtab-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--muted);
+    font-weight: 700;
+    font-size: 0.82rem;
+    padding: 8px 6px;
+    border-radius: 7px;
+    cursor: pointer;
+    text-align: center;
+  }
+  .mtab-btn.active {
+    background: var(--accent);
+    color: #fff;
+  }
+  body.mob-tab-perfil #dash-micro-macro-card,
+  body.mob-tab-perfil #section-block {
+    display: none !important;
+  }
+  body.mob-tab-micromacro #idle-dashboard-grid > :not(#dash-micro-macro-card),
+  body.mob-tab-micromacro #section-block {
+    display: none !important;
+  }
+  body.mob-tab-historial #idle-dashboard-grid,
+  body.mob-tab-historial #idle-empty-box {
+    display: none !important;
+  }
+  /* En móvil durante Fase 1 o Fase 2, ocultar Fase 3 para mantener foco 100% en la partida */
+  body.in-match-phase #section-block {
+    display: none !important;
+  }
+}
 .sub-recipe-list {
   display: flex;
   flex-wrap: wrap;
