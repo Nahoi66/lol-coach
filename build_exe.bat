@@ -6,13 +6,12 @@ echo ============================================
 echo   Compilando EloForge (.exe --onedir)
 echo ============================================
 
-REM Opcional: inyectar WORKER_URL publica sin incluir .env ni secretos locales
-if not "%ELOFORGE_WORKER_URL%"=="" (
-  echo Generando build_config.json con WORKER_URL=%ELOFORGE_WORKER_URL%
-  python -c "import json, os; json.dump({'WORKER_URL': os.environ['ELOFORGE_WORKER_URL'], 'GITHUB_REPO': 'Nahoi66/lol-coach', 'GITHUB_BRANCH': 'main'}, open('build_config.json', 'w', encoding='utf-8'), indent=2)"
-) else (
-  python -c "import json; json.dump({'GITHUB_REPO': 'Nahoi66/lol-coach', 'GITHUB_BRANCH': 'main'}, open('build_config.json', 'w', encoding='utf-8'), indent=2)"
+REM Inyectar WORKER_URL publica de produccion por defecto (sin incluir .env ni secretos locales)
+if "%ELOFORGE_WORKER_URL%"=="" (
+  set "ELOFORGE_WORKER_URL=https://eloforge-api.lol-coach.workers.dev"
 )
+echo Generando build_config.json con WORKER_URL=%ELOFORGE_WORKER_URL%
+python -c "import json, os; json.dump({'WORKER_URL': os.environ['ELOFORGE_WORKER_URL'], 'GITHUB_REPO': 'Nahoi66/lol-coach', 'GITHUB_BRANCH': 'main'}, open('build_config.json', 'w', encoding='utf-8'), indent=2)"
 
 if exist "build" rmdir /s /q "build"
 if exist "dist\EloForge" rmdir /s /q "dist\EloForge"

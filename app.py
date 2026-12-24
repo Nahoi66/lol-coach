@@ -603,7 +603,7 @@ def api_state():
     )
     dash_queue = (request.args.get("dash_queue") or "solo").strip().lower()
     if dash_queue == "flex":
-        flex_path = config.BASE_DIR / "cache" / "profile_analysis_flex.json"
+        flex_path = config.USER_DATA_DIR / "cache" / "profile_analysis_flex.json"
         saved_prof = None
         if flex_path.exists():
             try:
@@ -799,7 +799,7 @@ def api_analyze_profile():
         req_q = str(request.args.get("queue", "solo") or "solo").strip().lower()
         saved = None
         if req_q == "flex":
-            flex_path = config.BASE_DIR / "cache" / "profile_analysis_flex.json"
+            flex_path = config.USER_DATA_DIR / "cache" / "profile_analysis_flex.json"
             if flex_path.exists():
                 try:
                     import json as _json
@@ -829,7 +829,7 @@ def api_analyze_profile():
             c_row["icon"] = get_champion_icon(c_row.get("champ"))
         diagnosis = generate_profile_diagnosis(analysis)
         full = {**analysis, "diagnosis": diagnosis, "analyzed_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
-        flex_path = config.BASE_DIR / "cache" / "profile_analysis_flex.json"
+        flex_path = config.USER_DATA_DIR / "cache" / "profile_analysis_flex.json"
         try:
             import json as _json
             flex_path.parent.mkdir(parents=True, exist_ok=True)

@@ -3,6 +3,44 @@ let lastSpokenEventId = null;
 let cachedSpanishVoice = null;
 let selectedQueue = localStorage.getItem('lol_coach_queue') || 'Solo/Dúo';
 let selectedDashQueue = 'solo';
+let _flexQueueNotice = '';
+let _autoAnalyzeTriggered = false;
+
+function maybeAutoAnalyzeProfile(prof) {
+  if (_autoAnalyzeTriggered) return;
+  const needsRefresh = !prof
+    || Number(prof.games_analyzed || 0) < 12
+    || !prof.micro_macro
+    || !Array.isArray(prof.roles_breakdown)
+    || prof.roles_breakdown.length === 0;
+  if (!needsRefresh) {
+    _autoAnalyzeTriggered = true;
+    return;
+  }
+  _autoAnalyzeTriggered = true;
+  const atEl = document.getElementById('dash-analyzed-at');
+  if (atEl && !atEl.textContent.includes('Cargando')) {
+    atEl.textContent = '⏳ Actualizando perfil desde servidor...';
+    atEl.style.color = '#93c5fd';
+  }
+  fetch('/api/analyze-profile', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ queue: 'solo' }),
+  })
+    .then(r => r.json().then(j => ({ ok: r.ok, data: j })).catch(() => ({ ok: false, data: {} })))
+    .then(({ ok, data: res }) => {
+      if (ok && res && res.ok) {
+        if (atEl) atEl.style.color = '';
+        _lastIdleDashSig = '';
+        fetchState();
+      } else if (atEl && res && res.error) {
+        atEl.textContent = `⚠️ ${res.error}`;
+        atEl.style.color = '#fca5a5';
+      }
+    })
+    .catch(() => {});
+}
 
 function toggleCompactMode() {
   const on = document.body.classList.toggle('compact-mode');
@@ -28,21 +66,44 @@ function initCompactMode() {
 
 async function selectDashQueue(q) {
   selectedDashQueue = q === 'flex' ? 'flex' : 'solo';
+  _flexQueueNotice = '';
   const sBtn = document.getElementById('dash-q-solo');
   const fBtn = document.getElementById('dash-q-flex');
   if (sBtn) sBtn.classList.toggle('active', selectedDashQueue === 'solo');
   if (fBtn) fBtn.classList.toggle('active', selectedDashQueue === 'flex');
   _lastIdleDashSig = '';
+  const atEl = document.getElementById('dash-analyzed-at');
   if (selectedDashQueue === 'flex') {
-    const atEl = document.getElementById('dash-analyzed-at');
-    if (atEl) atEl.textContent = 'Cargando Flexible...';
+    if (atEl) {
+      atEl.textContent = '⏳ Cargando datos de Flexible...';
+      atEl.style.color = '#93c5fd';
+    }
     try {
-      await fetch('/api/analyze-profile', {
+      const res = await fetch('/api/analyze-profile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ queue: 'flex' }),
       });
-    } catch (e) {}
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.ok) {
+        _flexQueueNotice = `⚠️ Flexible no disponible: ${j.error || `HTTP ${res.status}`}`;
+        if (atEl) {
+          atEl.textContent = _flexQueueNotice;
+          atEl.style.color = '#fca5a5';
+        }
+        return;
+      }
+      if (atEl) atEl.style.color = '';
+    } catch (e) {
+      _flexQueueNotice = '⚠️ No se pudo conectar para cargar Flexible.';
+      if (atEl) {
+        atEl.textContent = _flexQueueNotice;
+        atEl.style.color = '#fca5a5';
+      }
+      return;
+    }
+  } else if (atEl) {
+    atEl.style.color = '';
   }
   fetchState();
 }
@@ -1305,6 +1366,7 @@ async function fetchState() {
 
     // Siempre mantener el dashboard de Perfil y el Historial actualizados en memoria
     renderIdleDashboard(data.profile_dashboard);
+    maybeAutoAnalyzeProfile(data.profile_dashboard);
     renderBlock(data.block);
 
     // Mostrar únicamente la pestaña activa
@@ -1395,7 +1457,15 @@ function renderIdleDashboard(prof) {
   emptyBox.classList.add('hidden');
 
   const atEl = document.getElementById('dash-analyzed-at');
-  if (atEl) atEl.textContent = prof.analyzed_at ? `Act. ${prof.analyzed_at}` : '';
+  if (atEl) {
+    if (_flexQueueNotice) {
+      atEl.textContent = _flexQueueNotice;
+      atEl.style.color = '#fca5a5';
+    } else {
+      atEl.textContent = prof.analyzed_at ? `Act. ${prof.analyzed_at}` : '';
+      atEl.style.color = '';
+    }
+  }
 
   const splashEl = document.getElementById('dash-splash-bg');
   if (splashEl) {
@@ -2007,7 +2077,7 @@ function renderProfileAnalysis(a) {
 async function openProfileAnalysisModal() {
   document.getElementById('modal-profile-analysis').classList.remove('hidden');
   const statusEl = document.getElementById('pa-status');
-  const q = (typeof activeProfileQueue !== 'undefined' && activeProfileQueue === 'flex') ? 'flex' : 'solo';
+  const q = (selectedDashQueue === 'flex') ? 'flex' : 'solo';
   try {
     const res = await fetch(`/api/analyze-profile?queue=${encodeURIComponent(q)}`);
     const data = await res.json();
@@ -2023,7 +2093,7 @@ async function openProfileAnalysisModal() {
 async function runProfileAnalysis() {
   const statusEl = document.getElementById('pa-status');
   const btn = document.getElementById('btn-run-analysis');
-  const q = (typeof activeProfileQueue !== 'undefined' && activeProfileQueue === 'flex') ? 'flex' : 'solo';
+  const q = (selectedDashQueue === 'flex') ? 'flex' : 'solo';
   if (btn) btn.disabled = true;
   statusEl.textContent = `Analizando tus últimas 20 partidas (${q === 'flex' ? 'Flexible' : 'Solo/Dúo'}) y generando diagnóstico...`;
   try {
