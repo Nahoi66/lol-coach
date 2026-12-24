@@ -629,7 +629,7 @@ function renderMatchDetailHtml(g, matchId) {
             <div class="op-mini-col">${sp1}${sp2}</div>
             <div class="op-mini-col">${rk1}${rk2}</div>
             <div class="op-name-wrap">
-              <div class="op-pname">${p.name || p.champion} ${meTag}</div>
+              <div class="op-pname"><span class="op-pname-txt" title="${p.name || p.champion}">${p.name || p.champion}</span>${meTag}</div>
               <div class="op-cname">${p.champion}</div>
             </div>
           </div>
@@ -763,8 +763,14 @@ function renderMatchDetailHtml(g, matchId) {
   const allyWin = ts && ts.ally ? ts.ally.win : (g.Resultado === 'V' ? true : (g.Resultado === 'D' ? false : null));
   const enemyWin = allyWin === null ? null : !allyWin;
 
+  const isLiveSnapshotOnly = det.source === 'live_client' || (!ts && allP.every(p => Number(p.damage || 0) === 0));
+  const syncHintHtml = isLiveSnapshotOnly
+    ? `<div class="ef-sync-hint">⏳ Snapshot temporal de partida en vivo — sincronizando daño, oro y objetivos desde Riot API...</div>`
+    : '';
+
   return `<div class="match-detail-box op-detail-wrap">
     ${verdictBanner}
+    ${syncHintHtml}
     ${duelStripHtml}
     ${renderTeamBlock(det.allies, 'Tu Equipo', allyWin, true)}
     ${vsStripHtml}

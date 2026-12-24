@@ -484,6 +484,21 @@ def _background_poller():
                     saved = save_game_snapshot(_active_game_snapshot, queue_label=q_lbl, lp_delta=lp_delta_str)
                     with state_lock:
                         app_state["last_saved_game"] = saved
+                    # Enriquecer automáticamente el snapshot de Live Client Data con Match-V5 del Worker tras unos segundos
+                    if q_lbl in ("Solo/Dúo", "Flexible") and (config.RIOT_API_KEY or config.WORKER_URL):
+                        def _post_game_enrich_bg(q_name: str):
+                            time.sleep(10.0)
+                            try:
+                                qt = "flex" if q_name == "Flexible" else "solo"
+                                fetch_riot_api_profile_analysis(
+                                    config.ACCOUNT_NAME,
+                                    config.ACCOUNT_REGION,
+                                    config.RIOT_API_KEY,
+                                    queue_type=qt,
+                                )
+                            except Exception:
+                                pass
+                        threading.Thread(target=_post_game_enrich_bg, args=(q_lbl,), daemon=True).start()
                 _active_game_snapshot = None
                 _game_start_lp = None
                 _missed_live_polls = 0

@@ -105,16 +105,34 @@ def _load_match_details() -> dict:
         return {}
 
 
-def _save_match_detail(match_key: str, live_snapshot: dict):
-    """Guarda el desglose 5v5 enriquecido (hechizos, runas, daño, oro, pinks, 6 ítems+trinket, MVP/ACE y objetivos)."""
+def _save_match_detail(match_key: str, live_snapshot: dict, source: str = "live_client"):
+    """Guarda el desglose 5v5 enriquecido (hechizos, runas, daño, oro, pinks, 6 ítems+trinket, FORJA/PILAR y objetivos)."""
     from item_data import get_ddragon_version
-    from visual_icons import get_spell_icon_by_id, get_rune_icon_by_id
+    from visual_icons import get_spell_icon_by_id, get_rune_icon_by_id, get_summoner_icons, get_rune_icon
 
     ver = get_ddragon_version()
     details = _load_match_details()
     ts = live_snapshot.get("teams_summary") if isinstance(live_snapshot.get("teams_summary"), dict) else None
     max_dmg = max(1, int((ts or {}).get("max_damage", 1) or 1))
-    dur_min = max(1.0, float((ts or {}).get("duration_min", 25.0) or 25.0))
+    dur_min = max(1.0, float((ts or {}).get("duration_min", 0) or (float(live_snapshot.get("game_time_sec", 0) or 0) / 60.0) or 25.0))
+
+    def _resolve_spell_ico(sid, sname: str) -> str | None:
+        ico = get_spell_icon_by_id(sid)
+        if ico:
+            return ico
+        if sname:
+            arr = get_summoner_icons(sname)
+            if arr and arr[0].get("icon"):
+                return arr[0]["icon"]
+        return None
+
+    def _resolve_rune_ico(rid, rname: str) -> str | None:
+        ico = get_rune_icon_by_id(rid)
+        if ico:
+            return ico
+        if rname:
+            return get_rune_icon(rname)
+        return None
 
     def _pack_team(players: list[dict], team_win: bool | None) -> list[dict]:
         t_kills = max(1, sum(int(p.get("kills", 0) or 0) for p in (players or [])))
@@ -150,7 +168,9 @@ def _save_match_detail(match_key: str, live_snapshot: dict):
             kp = int(round(((k + a) / t_kills) * 100.0))
             kda_val = round((k + a) / max(1, d), 2)
             cs_m = round(float(p.get("cs_per_min", cs / dur_min) or 0.0), 1)
+            lvl_val = int(p.get("champ_level") or p.get("level") or 1)
             # Escala EloForge (0 a 100) + Nota (S+, S, A, B, C) para asignar ⚒️ FORJA (ganador) y 🛡️ PILAR (perdedor)
+            dmg_term = min(12, (dmg / max_dmg) * 13.0) if dmg > 0 else min(8, (k + a * 0.5) * 0.6)
             sc_100 = int(
                 round(
                     max(
@@ -160,7 +180,7 @@ def _save_match_detail(match_key: str, live_snapshot: dict):
                             42
                             + min(24, kda_val * 4.2)
                             + min(15, (kp / 100.0) * 19.0)
-                            + min(12, (dmg / max_dmg) * 13.0)
+                            + dmg_term
                             + min(7, vis / 6.0)
                             - min(16, max(0, d - 5) * 2.4),
                         ),
@@ -173,11 +193,11 @@ def _save_match_detail(match_key: str, live_snapshot: dict):
                     "name": str(p.get("name", "") or "")[:24],
                     "champion": cname,
                     "champion_icon": get_champion_icon(cname),
-                    "champ_level": int(p.get("champ_level", 1) or 1),
-                    "spell1_icon": get_spell_icon_by_id(p.get("spell1_id")),
-                    "spell2_icon": get_spell_icon_by_id(p.get("spell2_id")),
-                    "keystone_icon": get_rune_icon_by_id(p.get("keystone_id")),
-                    "sub_style_icon": get_rune_icon_by_id(p.get("sub_style_id")),
+                    "champ_level": lvl_val,
+                    "spell1_icon": _resolve_spell_ico(p.get("spell1_id"), str(p.get("spell1_name", "") or "")),
+                    "spell2_icon": _resolve_spell_ico(p.get("spell2_id"), str(p.get("spell2_name", "") or "")),
+                    "keystone_icon": _resolve_rune_ico(p.get("keystone_id"), str(p.get("keystone_name", "") or "")),
+                    "sub_style_icon": _resolve_rune_ico(p.get("sub_style_id"), str(p.get("sub_style_name", "") or "")),
                     "kills": k,
                     "deaths": d,
                     "assists": a,
@@ -203,9 +223,11 @@ def _save_match_detail(match_key: str, live_snapshot: dict):
             best["badge"] = "FORJA" if team_win else "PILAR"
         return out
 
-    ally_win = (ts or {}).get("ally", {}).get("win") if ts else None
-    enemy_win = (ts or {}).get("enemy", {}).get("win") if ts else None
+    res_flag = str(live_snapshot.get("game_result", "") or "").strip().upper()
+    ally_win = (ts or {}).get("ally", {}).get("win") if ts else (True if res_flag == "V" else (False if res_flag == "D" else None))
+    enemy_win = (ts or {}).get("enemy", {}).get("win") if ts else (None if ally_win is None else (not ally_win))
     details[match_key] = {
+        "source": source,
         "allies": _pack_team(live_snapshot.get("allies", []), ally_win),
         "enemies": _pack_team(live_snapshot.get("enemies", []), enemy_win),
         "teams_summary": ts,
@@ -336,15 +358,43 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
         fecha_str = str(ent.get("Fecha") or datetime.now().strftime("%Y-%m-%d %H:%M")).strip()
         sig = (cola, champ, k, d, a, int(round(dur)))
         detail_key = mid if mid else f"{fecha_str}|{champ}"
-        if isinstance(ent.get("detail_snapshot"), dict) and detail_key not in existing_details:
-            _save_match_detail(detail_key, ent["detail_snapshot"])
-            existing_details[detail_key] = True
+        # Siempre reemplazar un snapshot temporal de live_client por el detalle completo de Match-V5
+        if isinstance(ent.get("detail_snapshot"), dict):
+            prev_det = existing_details.get(detail_key)
+            needs_upgrade = (
+                not isinstance(prev_det, dict)
+                or prev_det.get("source") != "match_v5"
+                or not prev_det.get("teams_summary")
+            )
+            if needs_upgrade:
+                _save_match_detail(detail_key, ent["detail_snapshot"], source="match_v5")
+                existing_details[detail_key] = {"source": "match_v5", "teams_summary": True}
         if mid and mid in existing_ids:
             continue
-        if sig in existing_by_sig:
-            # Conservar el LP_delta exacto capturado en vivo, pero enlazar Match_ID para el detalle 5v5
-            if mid and not existing_by_sig[sig].get("Match_ID"):
-                existing_by_sig[sig]["Match_ID"] = mid
+        # Buscar coincidencia exacta o tolerante (±2 min) con una partida recién grabada en vivo sin Match_ID
+        matched_row = existing_by_sig.get(sig)
+        if matched_row is None:
+            for cand_r in existing:
+                if (
+                    not cand_r.get("Match_ID")
+                    and cand_r.get("Cola") == cola
+                    and cand_r.get("Champ") == champ
+                    and int(cand_r.get("K", 0)) == k
+                    and int(cand_r.get("D", 0)) == d
+                    and int(cand_r.get("A", 0)) == a
+                    and abs(float(cand_r.get("Duracion_min", 0.0)) - dur) <= 2.2
+                ):
+                    matched_row = cand_r
+                    break
+        if matched_row is not None:
+            # Conservar el LP_delta exacto capturado en vivo, pero enlazar Match_ID y actualizar CS/KP/Duración exactos de Match-V5
+            if mid and not matched_row.get("Match_ID"):
+                matched_row["Match_ID"] = mid
+                matched_row["CS_min"] = round(float(ent.get("CS_min", matched_row.get("CS_min", 0.0)) or 0.0), 2)
+                matched_row["KP"] = round(float(ent.get("KP", matched_row.get("KP", 0.0)) or 0.0), 1)
+                matched_row["Duracion_min"] = dur
+                if ent.get("Resultado"):
+                    matched_row["Resultado"] = str(ent.get("Resultado")).strip().upper()
                 existing_ids.add(mid)
                 updated_ids = True
             continue

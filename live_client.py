@@ -78,16 +78,42 @@ def poll_live_game() -> dict | None:
         ward_score = round(float(scores.get("wardScore", 0.0)), 1)
         raw_p_items = p.get("items", []) or []
         items = [it.get("displayName", "") for it in raw_p_items if it.get("displayName")]
-        item_ids = [
-            str(it.get("itemID", "")).strip()
-            for it in raw_p_items
-            if it.get("itemID") and it.get("slot") != 6
-        ]
+        slot_map: dict[int, str] = {}
+        trinket_id = ""
+        for it in raw_p_items:
+            iid = str(it.get("itemID", "") or "").strip()
+            sl = it.get("slot")
+            if not iid:
+                continue
+            if sl == 6:
+                trinket_id = iid
+            elif isinstance(sl, int) and 0 <= sl < 6:
+                slot_map[sl] = iid
+        item_ids = [slot_map.get(i, "0") for i in range(6)]
+        if all(x == "0" for x in item_ids):
+            item_ids = [
+                str(it.get("itemID", "")).strip()
+                for it in raw_p_items
+                if it.get("itemID") and it.get("slot") != 6
+            ][:6]
+
+        ss = p.get("summonerSpells") or {}
+        sp1 = (ss.get("summonerSpellOne") or {}).get("displayName") or (ss.get("summonerSpellOne") or {}).get("rawDisplayName") or ""
+        sp2 = (ss.get("summonerSpellTwo") or {}).get("displayName") or (ss.get("summonerSpellTwo") or {}).get("rawDisplayName") or ""
+        runes_obj = p.get("runes") or {}
+        ks_obj = runes_obj.get("keystone") or {}
+        sub_obj = runes_obj.get("secondaryRuneTree") or {}
+        ks_id = int(ks_obj.get("id", 0) or 0)
+        sub_id = int(sub_obj.get("id", 0) or 0)
+        ks_name = ks_obj.get("displayName") or ""
+        sub_name = sub_obj.get("displayName") or ""
+
         champ = normalize_champ_name(p.get("championName", ""))
         raw_name = str(p.get("riotId") or p.get("summonerName") or "").strip()
         is_bot = bool(p.get("isBot", False))
         # Modo Streamer / anónimo: jugador humano sin Riot ID con #TAG visible
         is_streamer_mode = (not is_bot) and ("#" not in raw_name)
+        lvl_val = int(p.get("level", 1) or 1)
         entry = {
             "name": raw_name,
             "champion": champ,
@@ -97,9 +123,17 @@ def poll_live_game() -> dict | None:
             "assists": assists,
             "cs": cs,
             "ward_score": ward_score,
-            "level": int(p.get("level", 1)),
+            "level": lvl_val,
+            "champ_level": lvl_val,
+            "spell1_name": str(sp1),
+            "spell2_name": str(sp2),
+            "keystone_id": ks_id,
+            "sub_style_id": sub_id,
+            "keystone_name": str(ks_name),
+            "sub_style_name": str(sub_name),
             "items": items,
             "item_ids": item_ids,
+            "trinket_id": trinket_id,
             "is_me": p is my_player,
             "is_bot": is_bot,
             "is_streamer_mode": is_streamer_mode,
