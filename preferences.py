@@ -4,9 +4,10 @@ from config import BASE_DIR
 PREFERENCES_PATH = BASE_DIR / "coach_preferences.json"
 
 DEFAULT_PREFERENCES: dict[str, bool | str] = {
-    "micro_challenge": True,      # Micro-Reto de 1 sola misión en Fase 2
-    "anti_tilt": True,            # Detector Anti-Tilt (muertes rápidas / racha derrotas)
-    "flash_key": "F",             # Tecla preferida para Destello al aplicar Hechizos ("D" o "F")
+    "micro_challenge": True,          # Micro-Reto de 1 sola misión en Fase 2
+    "anti_tilt": True,                # Detector Anti-Tilt (muertes rápidas / racha derrotas)
+    "auto_open_champ_select": True,   # Abrir navegador automáticamente al entrar a Champ Select (nunca en IN_GAME)
+    "flash_key": "F",                 # Tecla preferida para Destello al aplicar Hechizos ("D" o "F")
 }
 
 

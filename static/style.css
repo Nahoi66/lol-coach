@@ -1565,7 +1565,7 @@ body.compact-mode .glance-bar { grid-template-columns: 1fr; }
 @media (max-width: 768px) {
   .mobile-tabs-bar {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: 6px;
     padding: 5px;
     background: var(--surface);
@@ -1587,21 +1587,86 @@ body.compact-mode .glance-bar { grid-template-columns: 1fr; }
     background: var(--accent);
     color: #fff;
   }
-  body.mob-tab-perfil #dash-micro-macro-card,
-  body.mob-tab-perfil #section-block {
+  body.mob-tab-perfil #dash-micro-macro-card {
     display: none !important;
   }
-  body.mob-tab-micromacro #idle-dashboard-grid > :not(#dash-micro-macro-card),
-  body.mob-tab-micromacro #section-block {
+  body.mob-tab-micromacro #idle-dashboard-grid > :not(#dash-micro-macro-card) {
     display: none !important;
   }
-  body.mob-tab-historial #idle-dashboard-grid,
-  body.mob-tab-historial #idle-empty-box {
-    display: none !important;
+}
+
+/* ===== BARRA DE NAVEGACIÓN PRINCIPAL (4 PESTAÑAS ESTILO POROFESSOR) ===== */
+.main-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+.main-nav-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ntab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.88rem;
+  padding: 8px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.ntab-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.04);
+}
+.ntab-btn.active {
+  background: rgba(83, 131, 232, 0.2);
+  border-color: rgba(83, 131, 232, 0.55);
+  color: #fff;
+}
+.live-dot-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  padding: 1px 6px;
+  border-radius: 999px;
+  letter-spacing: 0.3px;
+}
+.main-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+@media (max-width: 768px) {
+  .main-nav-pills {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    width: 100%;
   }
-  /* En móvil durante Fase 1 o Fase 2, ocultar Fase 3 para mantener foco 100% en la partida */
-  body.in-match-phase #section-block {
-    display: none !important;
+  .ntab-btn {
+    justify-content: center;
+    padding: 8px 6px;
+    font-size: 0.82rem;
+  }
+  .main-nav-right {
+    width: 100%;
+    justify-content: space-between;
   }
 }
 

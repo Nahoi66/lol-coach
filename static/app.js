@@ -8,15 +8,20 @@ function toggleCompactMode() {
   const on = document.body.classList.toggle('compact-mode');
   try { localStorage.setItem('eloforge_compact', on ? '1' : '0'); } catch (e) {}
   const btn = document.getElementById('btn-compact');
-  if (btn) btn.classList.toggle('active', on);
+  if (btn) {
+    btn.classList.toggle('active', on);
+    btn.textContent = on ? 'Compacto: ON' : 'Compacto: OFF';
+  }
 }
 
 function initCompactMode() {
   try {
-    if (localStorage.getItem('eloforge_compact') === '1') {
-      document.body.classList.add('compact-mode');
-      const btn = document.getElementById('btn-compact');
-      if (btn) btn.classList.add('active');
+    const on = localStorage.getItem('eloforge_compact') === '1';
+    if (on) document.body.classList.add('compact-mode');
+    const btn = document.getElementById('btn-compact');
+    if (btn) {
+      btn.classList.toggle('active', on);
+      btn.textContent = on ? 'Compacto: ON' : 'Compacto: OFF';
     }
   } catch (e) {}
 }
@@ -198,23 +203,17 @@ function updateMuteButton(muted) {
 }
 
 function processVoiceEvents(voiceData) {
-  if (!voiceData || !Array.isArray(voiceData.events)) return;
-  const events = voiceData.events;
-  if (lastSpokenEventId === null) {
-    lastSpokenEventId = events.length > 0 ? events[events.length - 1].id : 0;
-    return;
-  }
-  const newEvents = events.filter(ev => ev.id > lastSpokenEventId);
-  if (newEvents.length === 0) return;
-  lastSpokenEventId = newEvents[newEvents.length - 1].id;
-  if (!voiceMuted) {
-    newEvents.forEach(ev => enqueueVoice(ev.text, false));
-  }
+  // EloForge es 100% visual (sin reproducción de voz) para cumplimiento estricto de políticas de Riot Games.
 }
 
 async function setDemo(mode) {
   try {
     await fetch(`/api/demo/${mode}`, { method: 'POST' });
+    if (mode === 'champ_select') activeMainTab = 'champ';
+    else if (mode === 'in_game') activeMainTab = 'live';
+    else if (mode === 'off' && (activeMainTab === 'champ' || activeMainTab === 'live')) {
+      activeMainTab = 'perfil';
+    }
     fetchState();
   } catch (e) {}
 }
@@ -1247,43 +1246,79 @@ async function fetchState() {
       gPill.className = 'pill ' + (data.gemini_enabled ? 'pill-cyan' : 'pill-subtle');
     }
 
-    // Estado de botones demo
-    document.getElementById('demo-off').classList.toggle('active', !data.demo_mode);
-    document.getElementById('demo-cs').classList.toggle('active', data.demo_mode === 'champ_select');
-    document.getElementById('demo-live').classList.toggle('active', data.demo_mode === 'in_game');
+    // Navegación limpia de 4 pestañas estilo Porofessor + cambio automático en vivo
+    const demoExitBtn = document.getElementById('demo-exit-pill');
+    if (demoExitBtn) demoExitBtn.classList.toggle('hidden', !data.demo_mode);
+
+    const liveCsDot = document.getElementById('nav-live-cs');
+    const liveIgDot = document.getElementById('nav-live-ig');
+    if (liveCsDot) liveCsDot.classList.toggle('hidden', !(data.phase === 'CHAMP_SELECT' && !data.demo_mode));
+    if (liveIgDot) liveIgDot.classList.toggle('hidden', !(data.phase === 'IN_GAME' && !data.demo_mode));
+
+    if (data.phase !== _lastKnownPhase) {
+      if (data.phase === 'CHAMP_SELECT') activeMainTab = 'champ';
+      else if (data.phase === 'IN_GAME') activeMainTab = 'live';
+      else if (_lastKnownPhase === 'IN_GAME' && activeMainTab === 'live') activeMainTab = 'history';
+      else if (_lastKnownPhase === 'CHAMP_SELECT' && activeMainTab === 'champ') activeMainTab = 'perfil';
+      _lastKnownPhase = data.phase;
+    }
+
+    ['perfil', 'champ', 'live', 'history'].forEach(t => {
+      const b = document.getElementById(`ntab-${t}`);
+      if (b) b.classList.toggle('active', activeMainTab === t);
+    });
 
     const pill = document.getElementById('phase-pill');
     const modePill = document.getElementById('mode-pill');
     const secIdle = document.getElementById('section-idle');
     const secCs = document.getElementById('section-champ-select');
+    const emptyCs = document.getElementById('empty-champ-select');
     const secLive = document.getElementById('section-live-game');
+    const emptyLive = document.getElementById('empty-live-game');
+    const secHist = document.getElementById('section-block');
 
     secIdle.classList.add('hidden');
     secCs.classList.add('hidden');
+    if (emptyCs) emptyCs.classList.add('hidden');
     secLive.classList.add('hidden');
+    if (emptyLive) emptyLive.classList.add('hidden');
+    if (secHist) secHist.classList.add('hidden');
     modePill.classList.add('hidden');
     document.body.classList.toggle('in-match-phase', data.phase === 'CHAMP_SELECT' || data.phase === 'IN_GAME');
 
     if (data.phase === 'CHAMP_SELECT') {
-      pill.textContent = data.demo_mode ? 'DEMO · Champ Select' : 'Selección de Campeones';
+      pill.textContent = data.demo_mode ? 'Vista de ejemplo · Champ Select' : 'Selección de Campeones';
       pill.className = 'pill pill-gold';
-      secCs.classList.remove('hidden');
       renderChampSelect(data);
     } else if (data.phase === 'IN_GAME') {
-      pill.textContent = data.demo_mode ? 'DEMO · En Partida' : 'En Partida (Vivo)';
+      pill.textContent = data.demo_mode ? 'Vista de ejemplo · En Partida' : 'En Partida (Vivo)';
       pill.className = 'pill pill-green';
       if (data.live_game && data.live_game.is_ranked_eligible === false) {
         const qLbl = data.live_game.queue_label || data.live_game.mode_label || 'ARAM';
         modePill.textContent = qLbl === 'Práctica' ? 'Modo Práctica · No guarda' : `${qLbl} · Pestaña propia`;
         modePill.classList.remove('hidden');
       }
-      secLive.classList.remove('hidden');
       renderLiveGame(data);
     } else {
       pill.textContent = 'Esperando Cliente LoL';
       pill.className = 'pill pill-idle';
+    }
+
+    // Siempre mantener el dashboard de Perfil y el Historial actualizados en memoria
+    renderIdleDashboard(data.profile_dashboard);
+    renderBlock(data.block);
+
+    // Mostrar únicamente la pestaña activa
+    if (activeMainTab === 'perfil') {
       secIdle.classList.remove('hidden');
-      renderIdleDashboard(data.profile_dashboard);
+    } else if (activeMainTab === 'champ') {
+      if (data.phase === 'CHAMP_SELECT') secCs.classList.remove('hidden');
+      else if (emptyCs) emptyCs.classList.remove('hidden');
+    } else if (activeMainTab === 'live') {
+      if (data.phase === 'IN_GAME') secLive.classList.remove('hidden');
+      else if (emptyLive) emptyLive.classList.remove('hidden');
+    } else if (activeMainTab === 'history') {
+      if (secHist) secHist.classList.remove('hidden');
     }
 
     const tiltBox = document.getElementById('anti-tilt-banner');
@@ -1293,8 +1328,6 @@ async function fetchState() {
     } else if (tiltBox) {
       tiltBox.classList.add('hidden');
     }
-
-    renderBlock(data.block);
   } catch (e) {
     // Silencioso si el servidor está reiniciando
   }
@@ -2020,6 +2053,8 @@ async function openSettingsModal() {
     const p = s.preferences || {};
     document.getElementById('pref-micro-challenge').checked = p.micro_challenge !== false;
     document.getElementById('pref-anti-tilt').checked = p.anti_tilt !== false;
+    const aoEl = document.getElementById('pref-auto-open-cs');
+    if (aoEl) aoEl.checked = p.auto_open_champ_select !== false;
     const fkEl = document.getElementById('pref-flash-key');
     if (fkEl) fkEl.value = (p.flash_key === 'D') ? 'D' : 'F';
   } catch (e) {}
@@ -2074,6 +2109,7 @@ async function saveSettings() {
     preferences: {
       micro_challenge: document.getElementById('pref-micro-challenge').checked,
       anti_tilt: document.getElementById('pref-anti-tilt').checked,
+      auto_open_champ_select: document.getElementById('pref-auto-open-cs') ? document.getElementById('pref-auto-open-cs').checked : true,
       flash_key: document.getElementById('pref-flash-key') ? document.getElementById('pref-flash-key').value : 'F',
     },
   };
@@ -2176,8 +2212,17 @@ function renderRuneVariantBarAndBoard(fallbackMatrix) {
   }
 }
 
+let activeMainTab = 'perfil';
+let _lastKnownPhase = 'IDLE';
+
+function selectMainTab(tab) {
+  const valid = ['perfil', 'champ', 'live', 'history'];
+  activeMainTab = valid.includes(tab) ? tab : 'perfil';
+  fetchState();
+}
+
 function setMobileHomeTab(tab) {
-  const valid = ['perfil', 'micromacro', 'historial'];
+  const valid = ['perfil', 'micromacro'];
   const t = valid.includes(tab) ? tab : 'perfil';
   document.body.classList.remove('mob-tab-perfil', 'mob-tab-micromacro', 'mob-tab-historial');
   document.body.classList.add(`mob-tab-${t}`);

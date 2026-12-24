@@ -85,6 +85,26 @@ def main():
     webbrowser.open(local_url)
     logger.info("Servidor EloForge activo en %s (LAN %s:%s)", local_url, config.FLASK_HOST, config.FLASK_PORT)
 
+    # Watcher opcional: abrir EloForge automáticamente al entrar a Champ Select (nunca en IN_GAME)
+    def _watch_champ_select():
+        from preferences import load_preferences
+        last_phase = "IDLE"
+        while True:
+            time.sleep(2.0)
+            try:
+                with app_mod.state_lock:
+                    cur_phase = str(app_mod.app_state.get("phase") or "IDLE")
+                if cur_phase == "CHAMP_SELECT" and last_phase != "CHAMP_SELECT":
+                    prefs = load_preferences()
+                    if prefs.get("auto_open_champ_select", True):
+                        logger.info("Champ Select detectado: abriendo EloForge automáticamente.")
+                        webbrowser.open(local_url)
+                last_phase = cur_phase
+            except Exception:
+                pass
+
+    threading.Thread(target=_watch_champ_select, daemon=True).start()
+
     def _on_open(icon, item):
         webbrowser.open(local_url)
 
