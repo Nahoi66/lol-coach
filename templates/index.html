@@ -33,9 +33,13 @@
         <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="#8ab4f8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         <span>Feedback</span>
       </button>
-      <button class="btn btn-secondary" onclick="openSettingsModal()">
+      <button id="btn-topbar-update" class="btn btn-update-gold hidden" type="button" onclick="handleTopbarUpdateClick()" title="Hay una nueva versión de EloForge disponible">
+        <span>⚡ Actualizar</span>
+      </button>
+      <button id="btn-open-settings" class="btn btn-secondary" style="position:relative;" onclick="openSettingsModal()">
         <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="#e5c07b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         <span>Configuración</span>
+        <span id="settings-update-dot" class="update-dot hidden" aria-hidden="true"></span>
       </button>
       <button class="btn btn-ghost" onclick="shutdownCoach()" title="Apagar EloForge">
         <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
@@ -571,89 +575,156 @@
     </div>
   </div>
 
-  <!-- Modal: Perfil / Multi-Cuenta / Auto-Update -->
+  <!-- Modal: Configuración y Perfil -->
   <div id="modal-settings" class="modal-backdrop hidden" onclick="closeModalBackdrop(event, 'modal-settings')">
-    <div class="modal-card" style="max-height: 88vh; overflow-y: auto;">
-      <div class="card-header">
-        <h2>⚙️ Configuración y Perfil</h2>
-        <button class="btn-chip" onclick="closeModal('modal-settings')">✕</button>
+    <div class="modal-card settings-modal">
+      <div class="settings-modal-header">
+        <div class="card-header" style="margin-bottom:0;">
+          <h2>⚙️ Configuración y Perfil</h2>
+          <button class="btn-chip" type="button" onclick="closeModal('modal-settings')">✕</button>
+        </div>
       </div>
-      <div class="form-group">
-        <label class="label">Riot ID (Nombre#TAG)</label>
-        <input id="set-account" class="input-field" type="text" placeholder="Ej: TuNombre#LAS" />
+
+      <div class="settings-scroll-body">
+        <!-- Sección 1: Perfil -->
+        <div class="set-section">
+          <div class="set-section-title">Perfil</div>
+          <div class="set-row-2">
+            <div class="form-group">
+              <label class="set-field-label" for="set-account">Riot ID (Nombre#TAG)</label>
+              <input id="set-account" class="input-field" type="text" placeholder="Ej: TuNombre#LAS" />
+            </div>
+            <div class="form-group">
+              <label class="set-field-label" for="set-region">Región</label>
+              <select id="set-region" class="input-field">
+                <option value="LAS">LAS</option>
+                <option value="LAN">LAN</option>
+                <option value="NA">NA</option>
+                <option value="BR">BR</option>
+                <option value="EUW">EUW</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:12px;">
+            <label class="set-field-label" for="set-pool">Campeones principales (opcional)</label>
+            <input id="set-pool" class="input-field" type="text" placeholder="Ej: Jhin, Caitlyn, Thresh (o déjalo vacío)" />
+          </div>
+          <div class="set-item-row" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+            <div class="set-item-copy">
+              <div class="set-item-title">Tecla de Destello (Flash)</div>
+              <div class="set-item-sub">Posición usada al aplicar hechizos en 1 clic</div>
+            </div>
+            <div class="flash-pills" role="group" aria-label="Tecla de Destello">
+              <input type="hidden" id="pref-flash-key" value="F" />
+              <button id="flash-pill-D" type="button" class="flash-pill" onclick="selectFlashKey('D')">D</button>
+              <button id="flash-pill-F" type="button" class="flash-pill active" onclick="selectFlashKey('F')">F</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sección 2: Juego -->
+        <div class="set-section">
+          <div class="set-section-title">Juego</div>
+          <div class="set-item-row">
+            <div class="set-item-copy">
+              <div class="set-item-title">Micro-Reto en partida</div>
+              <div class="set-item-sub">Muestra 1 misión personal enfocada en tu rol en vivo</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="pref-micro-challenge" checked />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="set-item-row">
+            <div class="set-item-copy">
+              <div class="set-item-title">Detector Anti-Tilt</div>
+              <div class="set-item-sub">Avisos discretos ante muertes seguidas o rachas en Grieta</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="pref-anti-tilt" checked />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="set-item-row">
+            <div class="set-item-copy">
+              <div class="set-item-title">Abrir automáticamente en Champ Select</div>
+              <div class="set-item-sub">Muestra EloForge al detectar selección de campeones</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="pref-auto-open-cs" checked />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Sección 3: Aplicación -->
+        <div class="set-section">
+          <div class="set-section-title">Aplicación</div>
+          <div id="row-start-windows" class="set-item-row">
+            <div class="set-item-copy">
+              <div class="set-item-title">Iniciar con Windows</div>
+              <div class="set-item-sub">Abre EloForge en la bandeja al encender tu PC</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="pref-start-windows" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="set-item-row">
+            <div class="set-item-copy">
+              <div class="set-item-title">Vista compacta</div>
+              <div class="set-item-sub">Interfaz más densa ideal para un solo monitor</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="pref-compact-mode" onchange="toggleCompactMode(this.checked)" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="set-item-row">
+            <div class="set-item-copy">
+              <div class="set-item-title">Segunda pantalla móvil (Wi-Fi)</div>
+              <div class="set-item-sub">Abre EloForge en tu celular en la misma red local</div>
+            </div>
+            <button class="btn btn-secondary" type="button" style="padding:5px 12px;font-size:0.78rem;" onclick="openMobileQrModal()">Ver QR</button>
+          </div>
+          <div class="set-version-row">
+            <div class="set-version-info">
+              <strong id="set-app-version" style="color:#e5c07b;">v1.0.5</strong>
+              <span class="muted">·</span>
+              <span id="set-version-state" class="muted">Estás al día</span>
+            </div>
+            <button id="btn-check-updates" class="btn btn-secondary" type="button" style="padding:5px 12px;font-size:0.78rem;" onclick="checkAppUpdates(true)">Buscar actualizaciones</button>
+          </div>
+          <div id="set-update-status" class="muted hidden" style="margin-top:8px;font-size:0.8rem;"></div>
+        </div>
+
+        <details class="settings-advanced">
+          <summary>Configuración avanzada</summary>
+          <div class="form-group mt-12">
+            <label class="set-field-label">Clave Riot Games API (oficial)</label>
+            <input id="set-riot-api" class="input-field" type="password" placeholder="RGAPI-..." />
+          </div>
+          <div class="form-group mt-12">
+            <label class="set-field-label">Clave Gemini API</label>
+            <input id="set-gemini" class="input-field" type="password" placeholder="Pega tu clave de Google AI Studio" />
+          </div>
+          <div class="form-group mt-12">
+            <label class="set-field-label">Repo GitHub (actualizaciones)</label>
+            <input id="set-github" class="input-field" type="text" placeholder="ej: tuusuario/lol-coach" />
+          </div>
+          <div class="form-group mt-12">
+            <label class="set-field-label">Webhook de Discord</label>
+            <input id="set-discord" class="input-field" type="password" placeholder="https://discord.com/api/webhooks/..." />
+          </div>
+        </details>
       </div>
-      <div class="form-group mt-12">
-        <label class="label">Región</label>
-        <select id="set-region" class="input-field">
-          <option value="LAS">LAS</option>
-          <option value="LAN">LAN</option>
-          <option value="NA">NA</option>
-          <option value="BR">BR</option>
-          <option value="EUW">EUW</option>
-        </select>
-      </div>
-      <div class="form-group mt-12">
-        <label class="label">Mis campeones principales (opcional)</label>
-        <input id="set-pool" class="input-field" type="text" placeholder="Ej: Jhin, Caitlyn, Thresh (o déjalo vacío)" />
-      </div>
-      <div class="plan-box mt-12" style="padding:10px 12px;">
-        <div class="label" style="margin-bottom:8px;">🎛️ Módulos Opcionales y Controles</div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:0.86rem;">
-          <span>✨ Tecla preferida para <strong>Destello (Flash)</strong>:</span>
-          <select id="pref-flash-key" class="input-field" style="width:auto;padding:4px 10px;">
-            <option value="F">Tecla F</option>
-            <option value="D">Tecla D</option>
-          </select>
+
+      <div class="settings-modal-footer">
+        <div id="set-status" class="muted" style="margin-bottom:8px;min-height:0;"></div>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" type="button" onclick="closeModal('modal-settings')">Cerrar</button>
+          <button class="btn btn-primary" type="button" onclick="saveSettings()">Guardar cambios</button>
         </div>
-        <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;margin-bottom:6px;cursor:pointer;">
-          <input type="checkbox" id="pref-auto-open-cs" checked /> 🚀 Abrir EloForge automáticamente al entrar a Champ Select
-        </label>
-        <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;margin-bottom:6px;cursor:pointer;">
-          <input type="checkbox" id="pref-start-windows" /> 💻 Abrir EloForge al iniciar Windows (solo .exe)
-        </label>
-        <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;margin-bottom:6px;cursor:pointer;">
-          <input type="checkbox" id="pref-micro-challenge" checked /> 🎯 Micro-Reto de la partida (1 misión personal en vivo)
-        </label>
-        <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;margin-bottom:8px;cursor:pointer;">
-          <input type="checkbox" id="pref-anti-tilt" checked /> 🛡️ Detector Anti-Tilt (muertes rápidas y rachas)
-        </label>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid var(--border);font-size:0.84rem;margin-bottom:6px;">
-          <span>📐 Vista Compacta (para 1 solo monitor):</span>
-          <button id="btn-compact" class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:0.78rem;" onclick="toggleCompactMode()">Compacto: OFF</button>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);font-size:0.84rem;margin-bottom:6px;">
-          <span>📱 Segunda pantalla en tu celular (Wi-Fi):</span>
-          <button class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:0.78rem;" onclick="openMobileQrModal()">Ver código QR</button>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);font-size:0.84rem;">
-          <span>⚒️ Versión actual: <strong id="set-app-version" style="color:#e5c07b;">v1.0.4</strong></span>
-          <button id="btn-check-updates" class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:0.78rem;" onclick="checkAppUpdates(true)">🔄 Buscar actualizaciones</button>
-        </div>
-        <div id="set-update-status" class="muted hidden" style="margin-top:6px;font-size:0.8rem;"></div>
-      </div>
-      <details class="mt-12" style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;">
-        <summary class="muted" style="cursor:pointer;font-weight:600;font-size:0.8rem;">🔧 Configuración avanzada</summary>
-        <div class="form-group mt-12">
-          <label class="label">Clave Riot Games API (oficial)</label>
-          <input id="set-riot-api" class="input-field" type="password" placeholder="RGAPI-..." />
-        </div>
-        <div class="form-group mt-12">
-          <label class="label">Clave Gemini API</label>
-          <input id="set-gemini" class="input-field" type="password" placeholder="Pega tu clave de Google AI Studio" />
-        </div>
-        <div class="form-group mt-12">
-          <label class="label">Repo GitHub (actualizaciones)</label>
-          <input id="set-github" class="input-field" type="text" placeholder="ej: tuusuario/lol-coach" />
-        </div>
-        <div class="form-group mt-12">
-          <label class="label">Webhook de Discord</label>
-          <input id="set-discord" class="input-field" type="password" placeholder="https://discord.com/api/webhooks/..." />
-        </div>
-      </details>
-      <div id="set-status" class="muted mt-12"></div>
-      <div class="modal-actions mt-12">
-        <button class="btn btn-ghost" onclick="closeModal('modal-settings')">Cerrar</button>
-        <button class="btn btn-primary" onclick="saveSettings()">Guardar perfil</button>
       </div>
     </div>
   </div>

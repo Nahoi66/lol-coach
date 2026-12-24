@@ -42,14 +42,18 @@ function maybeAutoAnalyzeProfile(prof) {
     .catch(() => {});
 }
 
-function toggleCompactMode() {
-  const on = document.body.classList.toggle('compact-mode');
+function toggleCompactMode(forceState) {
+  const on = typeof forceState === 'boolean'
+    ? (document.body.classList.toggle('compact-mode', forceState), forceState)
+    : document.body.classList.toggle('compact-mode');
   try { localStorage.setItem('eloforge_compact', on ? '1' : '0'); } catch (e) {}
   const btn = document.getElementById('btn-compact');
   if (btn) {
     btn.classList.toggle('active', on);
     btn.textContent = on ? 'Compacto: ON' : 'Compacto: OFF';
   }
+  const chk = document.getElementById('pref-compact-mode');
+  if (chk) chk.checked = on;
 }
 
 function initCompactMode() {
@@ -61,6 +65,8 @@ function initCompactMode() {
       btn.classList.toggle('active', on);
       btn.textContent = on ? 'Compacto: ON' : 'Compacto: OFF';
     }
+    const chk = document.getElementById('pref-compact-mode');
+    if (chk) chk.checked = on;
   } catch (e) {}
   initLiveDetailMode();
 }
@@ -392,6 +398,11 @@ async function applyItemSetToLoL(statusElId = 'apply-itemset-status', btnId = 'b
   }
 }
 
+function syncBodyModalLock() {
+  const hasOpen = document.querySelectorAll('.modal-backdrop:not(.hidden)').length > 0;
+  document.body.classList.toggle('modal-open', hasOpen);
+}
+
 async function openMobileQrModal() {
   const modal = document.getElementById('modal-mobile-qr');
   const img = document.getElementById('qr-modal-img');
@@ -399,6 +410,7 @@ async function openMobileQrModal() {
   const st = document.getElementById('qr-copy-status');
   if (st) st.textContent = '';
   if (modal) modal.classList.remove('hidden');
+  syncBodyModalLock();
   try {
     const res = await fetch('/api/mobile-qr');
     const data = await res.json();
@@ -2568,6 +2580,7 @@ function renderProfileAnalysis(a) {
 
 async function openProfileAnalysisModal() {
   document.getElementById('modal-profile-analysis').classList.remove('hidden');
+  syncBodyModalLock();
   const statusEl = document.getElementById('pa-status');
   const q = (selectedDashQueue === 'flex') ? 'flex' : 'solo';
   try {
@@ -2613,7 +2626,7 @@ let _fbImageBlob = null;
 let _fbImageMime = 'image/webp';
 let _fbImageName = 'feedback.webp';
 let _fbPreviewUrl = null;
-let _cachedAppVersion = '1.0.4';
+let _cachedAppVersion = '1.0.5';
 
 function clearFeedbackImage() {
   _fbImageBlob = null;
@@ -2734,6 +2747,17 @@ function openFeedbackModal() {
   document.getElementById('fb-comment').value = '';
   clearFeedbackImage();
   document.getElementById('modal-feedback').classList.remove('hidden');
+  syncBodyModalLock();
+}
+
+function selectFlashKey(key) {
+  const k = key === 'D' ? 'D' : 'F';
+  const hidden = document.getElementById('pref-flash-key');
+  if (hidden) hidden.value = k;
+  const pD = document.getElementById('flash-pill-D');
+  const pF = document.getElementById('flash-pill-F');
+  if (pD) pD.classList.toggle('active', k === 'D');
+  if (pF) pF.classList.toggle('active', k === 'F');
 }
 
 async function openSettingsModal() {
@@ -2765,13 +2789,26 @@ async function openSettingsModal() {
     document.getElementById('pref-anti-tilt').checked = p.anti_tilt !== false;
     const aoEl = document.getElementById('pref-auto-open-cs');
     if (aoEl) aoEl.checked = p.auto_open_champ_select !== false;
+    const swRow = document.getElementById('row-start-windows');
     const swEl = document.getElementById('pref-start-windows');
     if (swEl) swEl.checked = Boolean(p.start_with_windows);
-    const fkEl = document.getElementById('pref-flash-key');
-    if (fkEl) fkEl.value = (p.flash_key === 'D') ? 'D' : 'F';
+    if (swRow) swRow.classList.toggle('hidden', !Boolean(s.is_frozen));
+    const cmpEl = document.getElementById('pref-compact-mode');
+    if (cmpEl) cmpEl.checked = document.body.classList.contains('compact-mode');
+    selectFlashKey((p.flash_key === 'D') ? 'D' : 'F');
     const verEl = document.getElementById('set-app-version');
     if (s.app_version) _cachedAppVersion = s.app_version;
     if (verEl) verEl.textContent = `v${s.app_version || _cachedAppVersion}`;
+    const verState = document.getElementById('set-version-state');
+    if (verState) {
+      if (_latestUpdateInfo && _latestUpdateInfo.update_available && _latestUpdateInfo.latest_version) {
+        verState.textContent = `v${_latestUpdateInfo.latest_version} disponible`;
+        verState.style.color = '#fde047';
+      } else {
+        verState.textContent = 'Estás al día';
+        verState.style.color = '';
+      }
+    }
     const upSt = document.getElementById('set-update-status');
     if (upSt) {
       upSt.textContent = '';
@@ -2779,11 +2816,13 @@ async function openSettingsModal() {
     }
   } catch (e) {}
   document.getElementById('modal-settings').classList.remove('hidden');
+  syncBodyModalLock();
 }
 
 function closeModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.add('hidden');
+  syncBodyModalLock();
 }
 
 function closeModalBackdrop(ev, id) {
@@ -2967,14 +3006,47 @@ function setMobileHomeTab(tab) {
 let _latestUpdateInfo = null;
 let _updateBannerDismissed = false;
 
+function handleTopbarUpdateClick() {
+  if (!_latestUpdateInfo || !_latestUpdateInfo.update_available) return;
+  if (_latestUpdateInfo.can_auto_update && _latestUpdateInfo.download_url) {
+    _updateBannerDismissed = false;
+    renderUpdateBanner(_latestUpdateInfo);
+    applyAppUpdate();
+  } else {
+    window.open(_latestUpdateInfo.release_url || 'https://github.com/Nahoi66/lol-coach/releases/latest', '_blank', 'noopener');
+  }
+}
+
 function renderUpdateBanner(info) {
   const banner = document.getElementById('update-banner');
   const textEl = document.getElementById('update-banner-text');
   const applyBtn = document.getElementById('btn-apply-update');
   const ghBtn = document.getElementById('btn-github-update');
-  if (!banner || !textEl) return;
+  const topBtn = document.getElementById('btn-topbar-update');
+  const setDot = document.getElementById('settings-update-dot');
+  const verState = document.getElementById('set-version-state');
+  const hasUpdate = Boolean(info && info.update_available);
 
-  if (!info || !info.update_available || _updateBannerDismissed) {
+  if (topBtn) {
+    topBtn.classList.toggle('hidden', !hasUpdate);
+    if (hasUpdate) {
+      const lv = info.latest_version ? `v${info.latest_version}` : '';
+      topBtn.innerHTML = `<span>⚡ Actualizar${lv ? ' ' + lv : ''}</span>`;
+    }
+  }
+  if (setDot) setDot.classList.toggle('hidden', !hasUpdate);
+  if (verState) {
+    if (hasUpdate && info.latest_version) {
+      verState.textContent = `v${info.latest_version} disponible`;
+      verState.style.color = '#fde047';
+    } else {
+      verState.textContent = 'Estás al día';
+      verState.style.color = '';
+    }
+  }
+
+  if (!banner || !textEl) return;
+  if (!hasUpdate || _updateBannerDismissed) {
     banner.classList.add('hidden');
     return;
   }
@@ -3026,9 +3098,15 @@ async function checkAppUpdates(force = false) {
             ? `✨ Nueva versión ${v} disponible. Usa "⚡ Actualizar ahora" arriba.`
             : `✨ Nueva versión ${v} disponible en GitHub Releases.`;
           statusEl.style.color = '#fde047';
+          statusEl.classList.remove('hidden');
         } else {
-          statusEl.textContent = `✅ Estás en la última versión (v${data.current_version || '1.0.3'}).`;
-          statusEl.style.color = '#6ee7b7';
+          const verState = document.getElementById('set-version-state');
+          if (verState) {
+            verState.textContent = 'Estás al día';
+            verState.style.color = '#6ee7b7';
+          }
+          statusEl.textContent = '';
+          statusEl.classList.add('hidden');
         }
       }
     } else if (force && statusEl) {

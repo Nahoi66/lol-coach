@@ -759,6 +759,7 @@ def api_settings():
                 "riot_api_configured": bool(config.RIOT_API_KEY),
                 "discord_configured": bool(config.DISCORD_WEBHOOK_URL),
                 "app_version": config.APP_VERSION,
+                "is_frozen": config.is_frozen(),
                 "preferences": load_preferences(),
             }
         )

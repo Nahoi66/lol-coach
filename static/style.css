@@ -2605,3 +2605,240 @@ body.compact-mode .glance-bar { grid-template-columns: 1fr; }
   gap: 8px;
   margin-top: 6px;
 }
+
+/* Botón dorado de actualización en barra superior + punto en Configuración */
+.btn-update-gold {
+  background: linear-gradient(135deg, #e2b15b 0%, #c8943a 100%);
+  color: #070c17 !important;
+  border: 1px solid rgba(254, 240, 138, 0.7);
+  font-weight: 800;
+  box-shadow: 0 0 14px rgba(226, 177, 91, 0.35);
+}
+.btn-update-gold:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.update-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #facc15;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 8px rgba(250, 204, 21, 0.85);
+}
+
+/* Bloqueo de scroll del fondo cuando hay un modal abierto */
+body.modal-open {
+  overflow: hidden !important;
+}
+.modal-backdrop {
+  overscroll-behavior: contain;
+}
+
+/* Modal Configuración y Perfil (header y footer fijos + scrollbar oscuro fino) */
+.modal-card.settings-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 94vw);
+  max-width: 560px;
+  max-height: 88vh;
+  overflow: hidden;
+  padding: 0;
+}
+.settings-modal-header {
+  padding: 18px 24px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  flex-shrink: 0;
+}
+.settings-scroll-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 24px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.32) transparent;
+}
+.settings-scroll-body::-webkit-scrollbar {
+  width: 6px;
+}
+.settings-scroll-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+.settings-scroll-body::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+}
+.settings-scroll-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.48);
+}
+.settings-modal-footer {
+  padding: 12px 24px 18px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  flex-shrink: 0;
+  background: var(--surface);
+}
+.set-section {
+  background: var(--surface-inner);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.set-section-title {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #e2b15b;
+  margin-bottom: 12px;
+}
+.set-field-label {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  margin-bottom: 5px;
+}
+.set-row-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 68%) minmax(0, 32%);
+  gap: 12px;
+}
+.set-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 9px 0;
+}
+.set-item-row + .set-item-row {
+  border-top: 1px solid rgba(148, 163, 184, 0.11);
+}
+.set-item-copy {
+  min-width: 0;
+  flex: 1;
+}
+.set-item-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.25;
+}
+.set-item-sub {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+/* Pills [ D ] [ F ] para Destello */
+.flash-pills {
+  display: inline-flex;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.flash-pill {
+  min-width: 34px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.flash-pill:hover { color: var(--text); }
+.flash-pill.active {
+  background: linear-gradient(135deg, #e2b15b, #c8943a);
+  color: #070c17;
+  box-shadow: 0 2px 8px rgba(226, 177, 91, 0.35);
+}
+
+/* Toggle switch moderno */
+.toggle-switch {
+  position: relative;
+  display: inline-block;
+  width: 42px;
+  height: 23px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.toggle-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.toggle-slider {
+  position: absolute;
+  inset: 0;
+  background: #1e293b;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.toggle-slider::before {
+  content: "";
+  position: absolute;
+  height: 17px;
+  width: 17px;
+  left: 2px;
+  top: 2px;
+  background: #cbd5e1;
+  border-radius: 50%;
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+.toggle-switch input:checked + .toggle-slider {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: rgba(56, 189, 248, 0.7);
+}
+.toggle-switch input:checked + .toggle-slider::before {
+  transform: translateX(19px);
+  background: #38bdf8;
+}
+
+/* Sub-fila de versión al final de Aplicación */
+.set-version-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 11px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 0.82rem;
+}
+.set-version-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Configuración avanzada colapsada y sutil */
+.settings-advanced {
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 10px;
+  padding: 9px 14px;
+}
+.settings-advanced summary {
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  user-select: none;
+}
+.settings-advanced summary:hover { color: var(--text); }
+
+@media (max-width: 520px) {
+  .modal-card.settings-modal { padding: 16px; }
+  .set-row-2 { grid-template-columns: 1fr; }
+}
