@@ -679,6 +679,8 @@ def api_state():
             "games_analyzed": saved_prof.get("games_analyzed", 0),
             "recent_wr": saved_prof.get("recent_wr", 0),
             "main_role": saved_prof.get("main_role", "ADC"),
+            "secondary_role": saved_prof.get("secondary_role") or (saved_prof.get("diagnosis") or {}).get("secondary_role"),
+            "secondary_role_games": saved_prof.get("secondary_role_games") or (saved_prof.get("diagnosis") or {}).get("secondary_role_games") or 0,
             "avg_kills": saved_prof.get("avg_kills", 0),
             "avg_deaths": saved_prof.get("avg_deaths", 0),
             "avg_assists": saved_prof.get("avg_assists", 0),

@@ -1518,6 +1518,16 @@ function renderIdleDashboard(prof) {
 
   const rolePill = document.getElementById('dash-role-pill');
   if (rolePill) rolePill.textContent = `MAIN ${formatRoleLabel(prof.main_role)}`;
+  const secRolePill = document.getElementById('dash-sec-role-pill');
+  const dashSecRole = prof.secondary_role || (Array.isArray(prof.roles_breakdown) && prof.roles_breakdown.length >= 2 && Number(prof.roles_breakdown[1].games) >= 2 ? prof.roles_breakdown[1].role : null);
+  if (secRolePill) {
+    if (dashSecRole && formatRoleLabel(dashSecRole) !== formatRoleLabel(prof.main_role)) {
+      secRolePill.textContent = `SEC ${formatRoleLabel(dashSecRole)}`;
+      secRolePill.classList.remove('hidden');
+    } else {
+      secRolePill.classList.add('hidden');
+    }
+  }
 
   // Etiquetas visuales del jugador con tooltip explicativo al pasar el mouse
   const tags = [];
@@ -1933,11 +1943,20 @@ function renderProfileAnalysis(a) {
   const d = a.diagnosis;
   document.getElementById('pa-content').classList.remove('hidden');
   const cleanQueue = String(a.queue_analyzed || 'Clasificatoria Solo/Dúo').replace(/OP\.GG.*$/i, 'Clasificatoria Solo/Dúo');
+  const paMainRole = formatRoleLabel(d.primary_role || a.main_role || 'ADC');
+  const paSecRoleRaw = d.secondary_role || a.secondary_role || null;
+  const paSecBadge = (paSecRoleRaw && formatRoleLabel(paSecRoleRaw) !== paMainRole)
+    ? `<span class="pill pill-subtle" style="font-size:0.72rem;padding:2px 8px;">SEC ${formatRoleLabel(paSecRoleRaw)}</span>`
+    : '';
   document.getElementById('pa-header-summary').innerHTML = `
     <div class="pa-hero">
       ${renderDonutSvg(a.recent_wr, `${a.games_analyzed || 0}p`)}
       <div style="flex:1;min-width:220px;">
-        <div style="font-size:1.05rem;font-weight:700;color:#e5c07b;">${a.riot_id} · ${a.rank_label}</div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span style="font-size:1.05rem;font-weight:700;color:#e5c07b;">${a.riot_id} · ${a.rank_label}</span>
+          <span class="role-tag" style="font-size:0.72rem;padding:2px 8px;">MAIN ${paMainRole}</span>
+          ${paSecBadge}
+        </div>
         <div class="muted" style="margin-top:3px;">${a.ranked_record} · ${cleanQueue}</div>
         <div style="margin-top:4px;font-size:0.86rem;">
           Prom: <span class="k-num">${a.avg_kills}</span> / <span class="d-num">${a.avg_deaths}</span> / <span class="a-num">${a.avg_assists}</span>

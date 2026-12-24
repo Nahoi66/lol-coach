@@ -95,7 +95,10 @@
         <div class="card">
           <div class="card-header">
             <h2>Etiquetas de Jugador & Top Campeones</h2>
-            <span id="dash-role-pill" class="role-tag">--</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span id="dash-role-pill" class="role-tag">--</span>
+              <span id="dash-sec-role-pill" class="pill pill-subtle hidden" style="font-size:0.72rem;padding:3px 8px;"></span>
+            </div>
           </div>
           <div id="dash-player-tags" class="pool-badges" style="justify-content:flex-start;margin-bottom:12px;"></div>
           <div id="dash-champ-bars" class="champ-bars-list"></div>
@@ -468,7 +471,7 @@
         </div>
         <div class="plan-box">
           <div class="label">Plan de Champion Pool</div>
-          <div id="pa-pool-plan" style="margin-top:4px;font-size:0.88rem;"></div>
+          <div id="pa-pool-plan" style="margin-top:4px;font-size:0.88rem;white-space:pre-line;line-height:1.55;"></div>
         </div>
         <div class="plan-box">
           <div class="label">3 Metas numéricas para tus próximas 20 partidas</div>

@@ -726,6 +726,10 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         "is_sup": is_sup_main,
     }
 
+    sorted_roles = sorted(role_counts.items(), key=lambda x: (-x[1], x[0]))
+    secondary_role = sorted_roles[1][0] if (len(sorted_roles) >= 2 and sorted_roles[1][1] >= 2) else None
+    secondary_role_games = int(sorted_roles[1][1]) if secondary_role else 0
+
     return {
         "ok": True,
         "source": "riot_api",
@@ -744,6 +748,10 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         "games_analyzed": total_g,
         "recent_wr": round((wins / total_g) * 100.0, 1),
         "main_role": main_role,
+        "primary_role": main_role,
+        "secondary_role": secondary_role,
+        "secondary_role_games": secondary_role_games,
+        "role_counts": role_counts,
         "avg_kills": round(k_sum / total_g, 1),
         "avg_deaths": round(d_sum / total_g, 1),
         "avg_assists": round(a_sum / total_g, 1),

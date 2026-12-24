@@ -2608,6 +2608,67 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
     if avoid_picks:
         pool_line += f" ⚠️ Evita / en pausa: {', '.join(avoid_picks[:3])}."
 
+    # 1b) Detección dinámica de Rol Secundario (100% genérica para los 5 roles, solo si el #2 tiene ≥ 2p)
+    sec_role: str | None = None
+    sec_games = 0
+    raw_sec = analysis.get("secondary_role")
+    if raw_sec:
+        cand_sec = _normalize_diag_role(raw_sec)
+        cand_g = int(analysis.get("secondary_role_games", 0) or 0)
+        if cand_sec != role and (cand_g == 0 or cand_g >= 2):
+            sec_role = cand_sec
+            sec_games = cand_g
+    if not sec_role:
+        rc = analysis.get("role_counts")
+        if isinstance(rc, dict) and rc:
+            norm_rc: dict[str, int] = {}
+            for rk, rv in rc.items():
+                nr = _normalize_diag_role(rk)
+                norm_rc[nr] = norm_rc.get(nr, 0) + int(rv or 0)
+            s_roles = sorted(norm_rc.items(), key=lambda x: (-x[1], x[0]))
+            if len(s_roles) >= 2 and s_roles[1][0] != role and s_roles[1][1] >= 2:
+                sec_role, sec_games = s_roles[1][0], int(s_roles[1][1])
+        elif isinstance(analysis.get("roles_breakdown"), list) and analysis["roles_breakdown"]:
+            rb = sorted(analysis["roles_breakdown"], key=lambda x: -int(x.get("games", 0) or 0))
+            others = [r for r in rb if _normalize_diag_role(r.get("role", "")) != role and int(r.get("games", 0) or 0) >= 2]
+            if others:
+                sec_role = _normalize_diag_role(others[0].get("role", ""))
+                sec_games = int(others[0].get("games", 0) or 0)
+
+    sec_pool_line = None
+    if sec_role:
+        sec_role_es = _role_display_es(sec_role)
+        sec_champs = [
+            c
+            for c in champs
+            if (
+                _normalize_diag_role(c.get("role")) == sec_role
+                if str(c.get("role") or "").strip()
+                else _normalize_diag_role(infer_role_from_champ(c.get("champ", ""), "")) == sec_role
+            )
+        ]
+        # Elegir los 1–2 mejores respaldos jugados en ese rol secundario (priorizando WR%, KDA y menos muertes; nunca 0% WR)
+        sec_ranked = sorted(
+            [
+                c
+                for c in sec_champs
+                if float(c.get("wr_pct", 0) or 0) >= 50.0 and float(c.get("avg_deaths", 99) or 99) <= 7.5
+            ],
+            key=lambda x: (
+                -float(x.get("wr_pct", 0) or 0),
+                -float(x.get("kda", 0) or 0),
+                -int(x.get("games", 0) or 0),
+                float(x.get("avg_deaths", 99) or 99),
+            ),
+        )
+        sec_picks = [c["champ"] for c in sec_ranked[:2]]
+        g_tag = f" · {sec_games}p" if sec_games >= 2 else ""
+        if sec_picks:
+            sec_pool_line = f"🔄 Rol Secundario ({sec_role_es}{g_tag}): Respaldo sugerido: {', '.join(sec_picks)}."
+        else:
+            sec_pool_line = f"🔄 Rol Secundario ({sec_role_es}{g_tag}): Sin respaldo consolidado aún (ningún pick con ≥ 50% WR)."
+        pool_line = f"{pool_line}\n{sec_pool_line}"
+
     # 2) Metas y errores calibrados por rol y liga
     if role == "Support":
         death_cap = round(max(4.2, min(5.2, 5.0 - tier_off * 0.4)), 1)
@@ -2689,6 +2750,10 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
     result = {
         "source": "local",
         "player_style": compute_player_style(analysis),
+        "primary_role": role,
+        "secondary_role": sec_role,
+        "secondary_role_games": sec_games,
+        "secondary_pool_plan": sec_pool_line,
         "summary": summary_line,
         "errors": errors[:3],
         "pool_plan": pool_line,
@@ -2755,6 +2820,10 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
                     result = {
                         "source": "gemini",
                         "player_style": result["player_style"],
+                        "primary_role": role,
+                        "secondary_role": sec_role,
+                        "secondary_role_games": sec_games,
+                        "secondary_pool_plan": sec_pool_line,
                         "summary": str(parsed["summary"]).strip(),
                         "errors": g_errors[:3],
                         # Mantener SIEMPRE pool_plan determinista 100% verificado por rol y WR/KDA

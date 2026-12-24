@@ -482,7 +482,10 @@ def fetch_lcu_profile_analysis() -> dict:
         )
 
     champions.sort(key=lambda x: (-x["games"], -x["wr_pct"]))
-    main_role = max(role_counts.items(), key=lambda x: x[1])[0] if role_counts else "ADC"
+    sorted_roles = sorted(role_counts.items(), key=lambda x: (-x[1], x[0]))
+    main_role = sorted_roles[0][0] if sorted_roles else "ADC"
+    secondary_role = sorted_roles[1][0] if (len(sorted_roles) >= 2 and sorted_roles[1][1] >= 2) else None
+    secondary_role_games = int(sorted_roles[1][1]) if secondary_role else 0
     # Evitar que partidas aisladas de Support (0.8 CS/m) distorsionen el CS/m del rol principal
     main_role_cs_list = role_cs_sums.get(main_role, [])
     filtered_avg_cs = round(sum(main_role_cs_list) / len(main_role_cs_list), 1) if (main_role in ("ADC", "Mid", "Top") and main_role_cs_list) else round(cs_min_sum / total_g, 1)
@@ -496,6 +499,10 @@ def fetch_lcu_profile_analysis() -> dict:
         "games_analyzed": total_g,
         "recent_wr": round((wins / total_g) * 100.0, 1),
         "main_role": main_role,
+        "primary_role": main_role,
+        "secondary_role": secondary_role,
+        "secondary_role_games": secondary_role_games,
+        "role_counts": role_counts,
         "avg_kills": round(k_sum / total_g, 1),
         "avg_deaths": round(d_sum / total_g, 1),
         "avg_assists": round(a_sum / total_g, 1),
