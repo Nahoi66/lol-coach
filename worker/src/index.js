@@ -494,6 +494,36 @@ async function handleCoachTip(request, env) {
   return jsonResp({ ok: true, tip, model });
 }
 
+const ALLOWED_IMAGE_MIMES = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+};
+const MAX_FEEDBACK_IMAGE_BYTES = 3 * 1024 * 1024; // 3 MB
+
+function validateImageBytes(bytes, mime) {
+  const ext = ALLOWED_IMAGE_MIMES[mime];
+  if (!ext) return { ok: false, error: "Formato no permitido. Solo PNG, JPEG o WebP." };
+  if (!bytes || bytes.byteLength === 0) return { ok: false, error: "La imagen está vacía." };
+  if (bytes.byteLength > MAX_FEEDBACK_IMAGE_BYTES) {
+    return { ok: false, error: "La imagen supera el límite máximo de 3 MB." };
+  }
+  const u8 = new Uint8Array(bytes);
+  const isPng =
+    u8.length >= 8 &&
+    u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47 &&
+    u8[4] === 0x0d && u8[5] === 0x0a && u8[6] === 0x1a && u8[7] === 0x0a;
+  const isJpg = u8.length >= 3 && u8[0] === 0xff && u8[1] === 0xd8 && u8[2] === 0xff;
+  const isWebp =
+    u8.length >= 12 &&
+    u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46 &&
+    u8[8] === 0x57 && u8[9] === 0x45 && u8[10] === 0x42 && u8[11] === 0x50;
+  if ((mime === "image/png" && !isPng) || (mime === "image/jpeg" && !isJpg) || (mime === "image/webp" && !isWebp)) {
+    return { ok: false, error: "El contenido no corresponde a una imagen válida (PNG/JPEG/WebP)." };
+  }
+  return { ok: true, ext };
+}
+
 async function handleFeedback(request, env) {
   if (!env.DISCORD_WEBHOOK_URL) return jsonResp({ ok: false, error: "Feedback remoto no configurado." }, 503);
   const ip = getClientIp(request);
@@ -501,44 +531,125 @@ async function handleFeedback(request, env) {
   const rl = await checkRateLimit(env, `fb:${ip}`, hourlyLimit, 3600);
   if (!rl.ok) return jsonResp({ ok: false, error: "Límite de feedback alcanzado. Intenta más tarde." }, 429);
 
-  const body = await request.json().catch(() => null);
-  const category = ALLOWED_FEEDBACK_CATS.has(String(body?.category || "").toLowerCase())
-    ? String(body.category).toLowerCase()
+  const ctype = (request.headers.get("Content-Type") || "").toLowerCase();
+  let rawCategory = "";
+  let rawComment = "";
+  let rawAccount = "Anónimo";
+  let rawPatch = "--";
+  let rawPhase = "IDLE";
+  let rawVersion = "--";
+  let imgBytes = null;
+  let imgMime = "";
+  let imgExt = "";
+
+  if (ctype.includes("multipart/form-data")) {
+    const form = await request.formData().catch(() => null);
+    if (!form) return jsonResp({ ok: false, error: "Formulario multipart inválido." }, 400);
+    rawCategory = String(form.get("category") || "");
+    rawComment = String(form.get("comment") || "");
+    rawAccount = String(form.get("account") || "Anónimo");
+    rawPatch = String(form.get("patch") || "--");
+    rawPhase = String(form.get("phase") || "IDLE");
+    rawVersion = String(form.get("app_version") || "--");
+    const file = form.get("screenshot") || form.get("file");
+    if (file && typeof file === "object" && typeof file.arrayBuffer === "function" && file.size > 0) {
+      if (file.size > MAX_FEEDBACK_IMAGE_BYTES) {
+        return jsonResp({ ok: false, error: "La imagen supera el límite máximo de 3 MB." }, 400);
+      }
+      imgMime = String(file.type || "").toLowerCase().trim();
+      imgBytes = await file.arrayBuffer();
+      const v = validateImageBytes(imgBytes, imgMime);
+      if (!v.ok) return jsonResp({ ok: false, error: v.error }, 400);
+      imgExt = v.ext;
+    }
+  } else {
+    const body = await request.json().catch(() => null);
+    rawCategory = String(body?.category || "");
+    rawComment = String(body?.comment || "");
+    rawAccount = String(body?.account || "Anónimo");
+    rawPatch = String(body?.patch || "--");
+    rawPhase = String(body?.phase || "IDLE");
+    rawVersion = String(body?.app_version || "--");
+    if (typeof body?.image_base64 === "string" && body.image_base64.trim()) {
+      let b64 = body.image_base64.trim();
+      imgMime = String(body?.image_mime || "").toLowerCase().trim();
+      if (b64.startsWith("data:") && b64.includes(",")) {
+        const [hdr, dataPart] = b64.split(",", 2);
+        b64 = dataPart;
+        if (!imgMime && hdr.includes(";")) imgMime = hdr.slice(5, hdr.indexOf(";")).toLowerCase().trim();
+      }
+      if (b64.length > MAX_FEEDBACK_IMAGE_BYTES * 1.4) {
+        return jsonResp({ ok: false, error: "La imagen supera el límite máximo de 3 MB." }, 400);
+      }
+      try {
+        const binStr = atob(b64);
+        const u8 = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) u8[i] = binStr.charCodeAt(i);
+        imgBytes = u8.buffer;
+      } catch {
+        return jsonResp({ ok: false, error: "Imagen base64 inválida." }, 400);
+      }
+      const v = validateImageBytes(imgBytes, imgMime);
+      if (!v.ok) return jsonResp({ ok: false, error: v.error }, 400);
+      imgExt = v.ext;
+    }
+  }
+
+  const category = ALLOWED_FEEDBACK_CATS.has(rawCategory.toLowerCase())
+    ? rawCategory.toLowerCase()
     : "general";
-  const rawComment = String(body?.comment || "").trim().slice(0, 700);
-  if (rawComment.length < 3) return jsonResp({ ok: false, error: "Comentario demasiado corto." }, 400);
+  const trimmedComment = rawComment.trim().slice(0, 700);
+  if (trimmedComment.length < 3) return jsonResp({ ok: false, error: "Comentario demasiado corto." }, 400);
 
   // Sanitizar menciones masivas de Discord
-  const safeComment = rawComment.replace(/@(everyone|here)/gi, "[mencion]");
-  const account = String(body?.account || "Anónimo").trim().slice(0, 48).replace(/@/g, "");
-  const patch = String(body?.patch || "--").trim().slice(0, 24);
-  const phase = String(body?.phase || "IDLE").trim().slice(0, 24);
+  const safeComment = trimmedComment.replace(/@(everyone|here)/gi, "[mencion]");
+  const account = rawAccount.trim().slice(0, 48).replace(/@/g, "");
+  const patch = rawPatch.trim().slice(0, 24);
+  const phase = rawPhase.trim().slice(0, 24);
+  const appVersion = rawVersion.trim().slice(0, 16) || "--";
 
-  const discordPayload = {
-    username: "EloForge Feedback",
-    embeds: [
-      {
-        title: `Nuevo Feedback (${category.toUpperCase()})`,
-        description: safeComment,
-        color: category === "bug" ? 15220823 : category === "idea" ? 5473256 : 3066993,
-        fields: [
-          { name: "Jugador", value: account || "Anónimo", inline: true },
-          { name: "Parche", value: patch, inline: true },
-          { name: "Fase", value: phase, inline: true },
-        ],
-      },
+  const embed = {
+    title: `Nuevo Feedback (${category.toUpperCase()})`,
+    description: safeComment,
+    color: category === "bug" ? 15220823 : category === "idea" ? 5473256 : 3066993,
+    fields: [
+      { name: "Jugador", value: account || "Anónimo", inline: true },
+      { name: "Versión", value: appVersion, inline: true },
+      { name: "Parche", value: patch, inline: true },
+      { name: "Fase", value: phase, inline: true },
     ],
   };
 
-  const dResp = await fetch(env.DISCORD_WEBHOOK_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(discordPayload),
-  });
+  let dResp;
+  if (imgBytes && imgExt) {
+    const attachName = `feedback.${imgExt}`;
+    embed.image = { url: `attachment://${attachName}` };
+    const discordForm = new FormData();
+    discordForm.append(
+      "payload_json",
+      JSON.stringify({ username: "EloForge Feedback", embeds: [embed] })
+    );
+    discordForm.append("files[0]", new Blob([imgBytes], { type: imgMime }), attachName);
+    dResp = await fetch(env.DISCORD_WEBHOOK_URL, {
+      method: "POST",
+      body: discordForm,
+    });
+  } else {
+    const discordPayload = {
+      username: "EloForge Feedback",
+      embeds: [embed],
+    };
+    dResp = await fetch(env.DISCORD_WEBHOOK_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(discordPayload),
+    });
+  }
+
   if (dResp.status < 200 || dResp.status >= 300) {
     return jsonResp({ ok: false, error: `Discord HTTP ${dResp.status}` }, 502);
   }
-  return jsonResp({ ok: true, discord_sent: true });
+  return jsonResp({ ok: true, discord_sent: true, has_image: Boolean(imgBytes && imgExt) });
 }
 
 export default {

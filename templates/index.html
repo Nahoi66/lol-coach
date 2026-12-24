@@ -529,10 +529,25 @@
         <label class="label">Comentario</label>
         <textarea id="fb-comment" class="input-field" rows="3" placeholder="Ej: En Aram con Ezreal me recomendó X ítem raro..."></textarea>
       </div>
+      <div class="form-group mt-12">
+        <label class="label">Captura de pantalla (opcional)</label>
+        <div class="fb-attach-row">
+          <input id="fb-image-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="onFeedbackFileSelected(event)" />
+          <button type="button" class="btn btn-secondary" style="padding:5px 11px;font-size:0.8rem;" onclick="document.getElementById('fb-image-input').click()">📎 Adjuntar captura</button>
+          <span class="muted" style="font-size:0.78rem;">o pega directo con <strong>Ctrl + V</strong> (PNG/JPG/WebP)</span>
+        </div>
+        <div id="fb-image-preview-wrap" class="fb-preview-wrap hidden">
+          <img id="fb-image-preview" class="fb-preview-img" src="" alt="Vista previa de captura" />
+          <div class="fb-preview-bar">
+            <span id="fb-image-meta" class="muted" style="font-size:0.76rem;"></span>
+            <button type="button" class="btn-chip" onclick="clearFeedbackImage()">✕ Quitar</button>
+          </div>
+        </div>
+      </div>
       <div id="fb-status" class="muted mt-12"></div>
       <div class="modal-actions mt-12">
         <button class="btn btn-ghost" onclick="closeModal('modal-feedback')">Cancelar</button>
-        <button class="btn btn-primary" onclick="submitFeedback()">Enviar reporte</button>
+        <button id="btn-submit-feedback" class="btn btn-primary" onclick="submitFeedback()">Enviar reporte</button>
       </div>
     </div>
   </div>

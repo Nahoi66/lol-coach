@@ -2501,3 +2501,34 @@ body.compact-mode .glance-bar { grid-template-columns: 1fr; }
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* Adjunto / Vista previa de captura en modal Feedback */
+.fb-attach-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+.fb-preview-wrap {
+  margin-top: 10px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--surface-inner);
+  border: 1px solid var(--border);
+}
+.fb-preview-img {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #050911;
+}
+.fb-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}

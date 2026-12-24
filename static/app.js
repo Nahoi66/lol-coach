@@ -2506,9 +2506,130 @@ async function runProfileAnalysis() {
   }
 }
 
+let _fbImageBlob = null;
+let _fbImageMime = 'image/webp';
+let _fbImageName = 'feedback.webp';
+let _fbPreviewUrl = null;
+let _cachedAppVersion = '1.0.3';
+
+function clearFeedbackImage() {
+  _fbImageBlob = null;
+  _fbImageMime = 'image/webp';
+  _fbImageName = 'feedback.webp';
+  if (_fbPreviewUrl) {
+    URL.revokeObjectURL(_fbPreviewUrl);
+    _fbPreviewUrl = null;
+  }
+  const wrap = document.getElementById('fb-image-preview-wrap');
+  const img = document.getElementById('fb-image-preview');
+  const meta = document.getElementById('fb-image-meta');
+  const inp = document.getElementById('fb-image-input');
+  if (wrap) wrap.classList.add('hidden');
+  if (img) img.src = '';
+  if (meta) meta.textContent = '';
+  if (inp) inp.value = '';
+}
+
+async function compressFeedbackImage(file) {
+  const allowed = ['image/png', 'image/jpeg', 'image/webp'];
+  if (!file || !file.type || !file.type.startsWith('image/')) {
+    throw new Error('Selecciona o pega una imagen válida (PNG, JPG o WebP).');
+  }
+  if (!allowed.includes(file.type.toLowerCase()) && !file.type.startsWith('image/')) {
+    throw new Error('Formato no soportado. Usa PNG, JPG o WebP.');
+  }
+  const objUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+      el.src = objUrl;
+    });
+    const maxW = 1600;
+    let w = img.naturalWidth || img.width || 1;
+    let h = img.naturalHeight || img.height || 1;
+    if (w > maxW) {
+      h = Math.max(1, Math.round((h * maxW) / w));
+      w = maxW;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+
+    const toBlob = (mime, quality) => new Promise(res => canvas.toBlob(b => res(b), mime, quality));
+    let outMime = 'image/webp';
+    let blob = await toBlob('image/webp', 0.82);
+    if (!blob || blob.type !== 'image/webp') {
+      outMime = 'image/jpeg';
+      blob = await toBlob('image/jpeg', 0.82);
+    }
+    if (blob && blob.size > 3 * 1024 * 1024) {
+      blob = await toBlob(outMime, 0.65);
+    }
+    if (!blob) throw new Error('No se pudo comprimir la captura.');
+    if (blob.size > 3 * 1024 * 1024) {
+      throw new Error('La imagen comprimida sigue superando el límite de 3 MB.');
+    }
+    const ext = outMime === 'image/webp' ? 'webp' : 'jpg';
+    return { blob, mime: outMime, name: `feedback.${ext}`, width: w, height: h };
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+}
+
+async function handleFeedbackImageFile(file) {
+  const statusEl = document.getElementById('fb-status');
+  try {
+    if (statusEl) statusEl.textContent = 'Optimizando captura...';
+    const res = await compressFeedbackImage(file);
+    clearFeedbackImage();
+    _fbImageBlob = res.blob;
+    _fbImageMime = res.mime;
+    _fbImageName = res.name;
+    _fbPreviewUrl = URL.createObjectURL(res.blob);
+    const wrap = document.getElementById('fb-image-preview-wrap');
+    const img = document.getElementById('fb-image-preview');
+    const meta = document.getElementById('fb-image-meta');
+    if (img) img.src = _fbPreviewUrl;
+    if (meta) {
+      const kb = Math.max(1, Math.round(res.blob.size / 1024));
+      meta.textContent = `${res.width}×${res.height} · ${kb} KB (${res.mime.replace('image/', '').toUpperCase()})`;
+    }
+    if (wrap) wrap.classList.remove('hidden');
+    if (statusEl) statusEl.textContent = '';
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `⚠️ ${err.message || 'No se pudo cargar la captura.'}`;
+  }
+}
+
+function onFeedbackFileSelected(ev) {
+  const f = ev && ev.target && ev.target.files && ev.target.files[0];
+  if (f) handleFeedbackImageFile(f);
+}
+
+document.addEventListener('paste', (ev) => {
+  const modal = document.getElementById('modal-feedback');
+  if (!modal || modal.classList.contains('hidden')) return;
+  const items = (ev.clipboardData && ev.clipboardData.items) || [];
+  for (const item of items) {
+    if (item.type && item.type.startsWith('image/')) {
+      const f = item.getAsFile();
+      if (f) {
+        ev.preventDefault();
+        handleFeedbackImageFile(f);
+        break;
+      }
+    }
+  }
+});
+
 function openFeedbackModal() {
   document.getElementById('fb-status').textContent = '';
   document.getElementById('fb-comment').value = '';
+  clearFeedbackImage();
   document.getElementById('modal-feedback').classList.remove('hidden');
 }
 
@@ -2546,7 +2667,8 @@ async function openSettingsModal() {
     const fkEl = document.getElementById('pref-flash-key');
     if (fkEl) fkEl.value = (p.flash_key === 'D') ? 'D' : 'F';
     const verEl = document.getElementById('set-app-version');
-    if (verEl) verEl.textContent = `v${s.app_version || '1.0.3'}`;
+    if (s.app_version) _cachedAppVersion = s.app_version;
+    if (verEl) verEl.textContent = `v${s.app_version || _cachedAppVersion}`;
     const upSt = document.getElementById('set-update-status');
     if (upSt) {
       upSt.textContent = '';
@@ -2569,16 +2691,24 @@ async function submitFeedback() {
   const category = document.getElementById('fb-category').value;
   const comment = document.getElementById('fb-comment').value.trim();
   const statusEl = document.getElementById('fb-status');
+  const btn = document.getElementById('btn-submit-feedback');
   if (!comment) {
     statusEl.textContent = 'Escribe un comentario corto primero.';
     return;
   }
-  statusEl.textContent = 'Enviando...';
+  if (btn) btn.disabled = true;
+  statusEl.textContent = _fbImageBlob ? 'Enviando reporte con captura...' : 'Enviando...';
   try {
+    const fd = new FormData();
+    fd.append('category', category);
+    fd.append('comment', comment);
+    fd.append('app_version', _cachedAppVersion || '1.0.3');
+    if (_fbImageBlob) {
+      fd.append('screenshot', _fbImageBlob, _fbImageName);
+    }
     const res = await fetch('/api/feedback', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ category, comment }),
+      body: fd,
     });
     const data = await res.json();
     if (!res.ok) {
@@ -2586,11 +2716,14 @@ async function submitFeedback() {
       return;
     }
     statusEl.textContent = data.discord_sent
-      ? `✅ Enviado a Discord y guardado en feedback/${data.saved_file}`
+      ? `✅ Enviado a Discord${_fbImageBlob ? ' con captura' : ''} y guardado en feedback/${data.saved_file}`
       : `✅ Guardado en feedback/${data.saved_file}` + (data.discord_configured ? ` (Discord: ${data.discord_error})` : ' (configura Webhook Discord en ⚙️ Perfil para recibirlo al celular)');
+    clearFeedbackImage();
     setTimeout(() => closeModal('modal-feedback'), 1800);
   } catch (e) {
     statusEl.textContent = 'Error de conexión local.';
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -2780,6 +2913,7 @@ async function checkAppUpdates(force = false) {
     const res = await fetch(url);
     const data = await res.json().catch(() => ({}));
     if (data && data.ok) {
+      if (data.current_version) _cachedAppVersion = data.current_version;
       _latestUpdateInfo = data;
       renderUpdateBanner(data);
       if (force && statusEl) {

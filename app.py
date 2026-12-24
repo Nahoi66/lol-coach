@@ -936,11 +936,49 @@ def api_analyze_profile():
 
 @app.route("/api/feedback", methods=["POST"])
 def api_feedback():
-    body = request.get_json(silent=True) or {}
-    category = str(body.get("category", "bug")).strip()
-    comment = str(body.get("comment", "")).strip()
+    import base64
+    from feedback import MAX_IMAGE_BYTES, validate_feedback_image
+
+    image_bytes = None
+    image_mime = None
+    content_type = (request.content_type or "").lower()
+
+    if "multipart/form-data" in content_type:
+        category = str(request.form.get("category", "bug")).strip()
+        comment = str(request.form.get("comment", "")).strip()
+        app_ver = str(request.form.get("app_version", "") or config.APP_VERSION).strip()
+        up_file = request.files.get("screenshot") or request.files.get("file")
+        if up_file and up_file.filename:
+            raw = up_file.read(MAX_IMAGE_BYTES + 1)
+            if len(raw) > MAX_IMAGE_BYTES:
+                return jsonify({"error": "La imagen supera el límite máximo de 3 MB."}), 400
+            image_bytes = raw
+            image_mime = (up_file.mimetype or "").strip().lower()
+    else:
+        body = request.get_json(silent=True) or {}
+        category = str(body.get("category", "bug")).strip()
+        comment = str(body.get("comment", "")).strip()
+        app_ver = str(body.get("app_version", "") or config.APP_VERSION).strip()
+        b64_img = body.get("image_base64")
+        if isinstance(b64_img, str) and b64_img.strip():
+            raw_b64 = b64_img.strip()
+            if raw_b64.startswith("data:") and "," in raw_b64:
+                header_part, raw_b64 = raw_b64.split(",", 1)
+                if ";" in header_part:
+                    image_mime = header_part[5:].split(";", 1)[0].strip().lower()
+            if not image_mime:
+                image_mime = str(body.get("image_mime", "")).strip().lower()
+            try:
+                image_bytes = base64.b64decode(raw_b64, validate=True)
+            except Exception:
+                return jsonify({"error": "Imagen base64 inválida."}), 400
+
     if not comment:
         return jsonify({"error": "Escribe un comentario corto antes de enviar."}), 400
+
+    img_ok, img_err, img_ext = validate_feedback_image(image_bytes, image_mime)
+    if not img_ok:
+        return jsonify({"error": img_err}), 400
 
     with state_lock:
         snapshot = dict(app_state)
@@ -956,28 +994,48 @@ def api_feedback():
         account_region=config.ACCOUNT_REGION,
         state_snapshot=snapshot,
         webhook_url=config.DISCORD_WEBHOOK_URL,
+        app_version=app_ver,
+        image_bytes=image_bytes,
+        image_mime=image_mime,
     )
     if not res.get("discord_sent") and config.WORKER_URL:
         try:
             import requests as _req
-            headers = {"Content-Type": "application/json"}
+            headers = {}
             if config.WORKER_CLIENT_TOKEN:
                 headers["X-EloForge-Client"] = config.WORKER_CLIENT_TOKEN
-            wr = _req.post(
-                f"{config.WORKER_URL}/v1/feedback",
-                json={
-                    "category": category,
-                    "comment": comment,
-                    "account": f"{config.ACCOUNT_NAME} ({config.ACCOUNT_REGION})",
-                    "patch": snapshot.get("patch", {}).get("label", "--"),
-                    "phase": snapshot.get("phase", "IDLE"),
-                },
-                headers=headers,
-                timeout=8.0,
-            )
+            fields = {
+                "category": category,
+                "comment": comment,
+                "account": f"{config.ACCOUNT_NAME} ({config.ACCOUNT_REGION})",
+                "patch": snapshot.get("patch", {}).get("label", "--"),
+                "phase": snapshot.get("phase", "IDLE"),
+                "app_version": f"v{app_ver.lstrip('v')}",
+            }
+            if image_bytes and img_ext:
+                wr = _req.post(
+                    f"{config.WORKER_URL}/v1/feedback",
+                    data=fields,
+                    files={"screenshot": (f"feedback.{img_ext}", image_bytes, image_mime)},
+                    headers=headers,
+                    timeout=15.0,
+                )
+            else:
+                headers["Content-Type"] = "application/json"
+                wr = _req.post(
+                    f"{config.WORKER_URL}/v1/feedback",
+                    json=fields,
+                    headers=headers,
+                    timeout=8.0,
+                )
             if wr.status_code == 200 and wr.json().get("discord_sent"):
                 res["discord_sent"] = True
                 res["discord_configured"] = True
+            elif wr.status_code >= 400:
+                try:
+                    res["discord_error"] = wr.json().get("error") or f"Worker HTTP {wr.status_code}"
+                except Exception:
+                    res["discord_error"] = f"Worker HTTP {wr.status_code}"
         except Exception as exc:
             res["discord_error"] = str(exc)
     return jsonify({"ok": True, **res})
