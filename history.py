@@ -738,6 +738,47 @@ def get_recent_5_profile(rows: list[dict] | None = None) -> dict:
     }
 
 
+def _build_queue_memory_view(queue_rows: list[dict], queue_name: str) -> dict:
+    """Construye el resumen de Memoria del Coach aislado estrictamente a la cola seleccionada."""
+    if not queue_rows:
+        return {
+            "hot_pool": [],
+            "cold_picks": [],
+            "learning_summary": f"Sin partidas registradas en {queue_name} todavía.",
+        }
+    if queue_name == "Solo/Dúo":
+        return get_coach_memory()
+
+    role_cnt: dict[str, int] = {}
+    champ_stats: dict[str, dict] = {}
+    for g in queue_rows:
+        rl = str(g.get("Rol") or "ADC")
+        role_cnt[rl] = role_cnt.get(rl, 0) + 1
+        c = normalize_champ_name(g.get("Champ", ""))
+        if not c or c == "Sin elegir":
+            continue
+        st = champ_stats.setdefault(c, {"g": 0, "w": 0, "d": 0})
+        st["g"] += 1
+        if str(g.get("Resultado", "")).upper() == "V":
+            st["w"] += 1
+        st["d"] += int(g.get("D", 0) or 0)
+
+    top_role = max(role_cnt.items(), key=lambda x: x[1])[0] if role_cnt else "ADC"
+    hot_p = sorted(
+        [c for c, s in champ_stats.items() if s["g"] >= 2 and (s["w"] / s["g"]) >= 0.5],
+        key=lambda c: (-(champ_stats[c]["w"] / champ_stats[c]["g"]), -champ_stats[c]["g"]),
+    )[:4]
+    cold_p = sorted(
+        [c for c, s in champ_stats.items() if s["g"] >= 2 and (s["w"] / s["g"]) < 0.45],
+        key=lambda c: ((champ_stats[c]["w"] / champ_stats[c]["g"]), -champ_stats[c]["g"]),
+    )[:4]
+    return {
+        "hot_pool": hot_p,
+        "cold_picks": cold_p,
+        "learning_summary": f"Cola {queue_name} · Rol principal: {top_role} · {len(queue_rows)} partidas registradas.",
+    }
+
+
 def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/Dúo") -> dict:
     """Calcula el progreso del bloque (1/3, 2/3, 3/3) separado estrictamente por Cola (Solo/Dúo, Flexible, Normal, ARAM)."""
     q_norm = _normalize_queue_name(queue_filter)
@@ -749,7 +790,7 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
 
     all_rows = [r for r in all_unfiltered if _normalize_queue_name(r.get("Cola", "Solo/Dúo")) == q_norm]
     adaptive = compute_adaptive_level(all_rows)
-    memory = get_coach_memory(all_rows if rows is not None else None)
+    memory = _build_queue_memory_view(all_rows, q_norm)
     hot_set = set(memory.get("hot_pool", []))
     cold_set = set(memory.get("cold_picks", []))
     total = len(all_rows)

@@ -1,35 +1,40 @@
 :root {
-  --bg: #18181d;
-  --surface: #23232a;
-  --surface-2: #2b2b34;
-  --border: #363643;
-  --text: #eef0f6;
-  --muted: #9fa3b5;
-  --accent: #5383e8;
-  --gold: #d9a84e;
-  --green: #10b981;
+  --bg: #070c17;
+  --surface: #0f182a;
+  --surface-2: #131f36;
+  --border: rgba(148, 163, 184, 0.18);
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --gold: #e2b15b;
+  --green: #22c55e;
 }
 
 * { box-sizing: border-box; }
 html, body {
   margin: 0;
   padding: 0;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 78% 42% at 20% -8%, rgba(29, 78, 216, 0.15), transparent 65%),
+    radial-gradient(ellipse 62% 36% at 84% -10%, rgba(217, 168, 78, 0.08), transparent 62%);
+  background-attachment: fixed;
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
   line-height: 1.6;
 }
 
-a { color: #8ab4f8; text-decoration: none; }
+a { color: #7dd3fc; text-decoration: none; }
 a:hover { text-decoration: underline; }
 
 .nav {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(24, 24, 29, 0.92);
-  backdrop-filter: blur(8px);
+  background: rgba(11, 18, 34, 0.9);
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
+  box-shadow: 0 4px 20px rgba(2, 6, 23, 0.45);
 }
 .nav-inner {
   max-width: 1120px;
@@ -97,10 +102,15 @@ a:hover { text-decoration: underline; }
   border: 1px solid transparent;
   cursor: pointer;
 }
-.btn-primary { background: var(--accent); color: #fff; }
-.btn-primary:hover { background: #4170d6; text-decoration: none; }
+.btn-primary {
+  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  border-color: rgba(147, 197, 253, 0.35);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+}
+.btn-primary:hover { background: linear-gradient(135deg, #1d4ed8, #2563eb); text-decoration: none; }
 .btn-secondary { background: var(--surface-2); border-color: var(--border); color: var(--text); }
-.btn-secondary:hover { background: #343440; text-decoration: none; }
+.btn-secondary:hover { background: #1a2a47; border-color: rgba(56, 189, 248, 0.4); text-decoration: none; }
 
 .pillars {
   display: grid;
@@ -109,10 +119,11 @@ a:hover { text-decoration: underline; }
   margin-top: 24px;
 }
 .card {
-  background: var(--surface);
+  background: linear-gradient(180deg, #111c31 0%, var(--surface) 100%);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 20px;
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.45);
 }
 .card h3 { margin: 0 0 8px; font-size: 1.05rem; }
 .card p { margin: 0; color: var(--muted); font-size: 0.92rem; }
@@ -228,7 +239,7 @@ a:hover { text-decoration: underline; }
 .footer {
   margin-top: 56px;
   border-top: 1px solid var(--border);
-  background: #141418;
+  background: #050912;
   padding: 28px 20px;
   font-size: 0.84rem;
   color: var(--muted);

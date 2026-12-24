@@ -890,6 +890,30 @@ def api_analyze_profile():
 
     diagnosis = generate_profile_diagnosis(analysis)
     full = merge_lcu_analysis_into_memory(analysis, diagnosis)
+
+    # Auto-sincronizar Flexible en segundo plano para que 📊 Historial tenga ambas colas pobladas desde el día 1
+    if config.RIOT_API_KEY or config.WORKER_URL:
+        def _sync_flex_bg(tid: str, reg: str, key: str):
+            try:
+                fl = fetch_riot_api_profile_analysis(tid, reg, key, queue_type="flex")
+                if fl.get("ok"):
+                    from visual_icons import get_champion_icon as _gci
+                    for cr in fl.get("champions", []) or []:
+                        cr["icon"] = _gci(cr.get("champ"))
+                    fl_diag = generate_profile_diagnosis(fl)
+                    fl_full = {**fl, "diagnosis": fl_diag, "analyzed_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
+                    fl_path = config.USER_DATA_DIR / "cache" / "profile_analysis_flex.json"
+                    import json as _json
+                    fl_path.parent.mkdir(parents=True, exist_ok=True)
+                    fl_path.write_text(_json.dumps(fl_full, ensure_ascii=False, indent=2), encoding="utf-8")
+            except Exception:
+                pass
+        threading.Thread(
+            target=_sync_flex_bg,
+            args=(target_id, config.ACCOUNT_REGION, config.RIOT_API_KEY),
+            daemon=True,
+        ).start()
+
     return jsonify({"ok": True, "analysis": full})
 
 
