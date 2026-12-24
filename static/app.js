@@ -272,9 +272,9 @@ async function applySpellsToLoL() {
   }
 }
 
-async function applyItemSetToLoL() {
-  const btn = document.getElementById('btn-apply-itemset');
-  const st = document.getElementById('apply-itemset-status');
+async function applyItemSetToLoL(statusElId = 'apply-itemset-status', btnId = 'btn-apply-itemset') {
+  const btn = document.getElementById(btnId);
+  const st = document.getElementById(statusElId);
   if (btn) btn.disabled = true;
   if (st) {
     st.classList.remove('hidden');

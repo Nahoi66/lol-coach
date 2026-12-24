@@ -231,10 +231,12 @@
             <h2>Runas & Orden de Habilidades</h2>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <button id="btn-apply-runes" class="btn btn-primary" style="padding:5px 11px;font-size:0.78rem;" onclick="applyRunesToLoL()">⚡ Aplicar Runas en LoL</button>
+              <button id="btn-cs-apply-itemset" class="btn btn-secondary" style="padding:5px 11px;font-size:0.78rem;" onclick="applyItemSetToLoL('cs-itemset-status', 'btn-cs-apply-itemset')" title="Exporta la build como '[EloForge] Build actual' antes de entrar a carga">📦 Exportar Item Set</button>
               <span id="cs-role-badge" class="pill pill-subtle">--</span>
             </div>
           </div>
           <div id="apply-runes-status" class="muted hidden" style="margin:-6px 0 10px 0;font-size:0.8rem;"></div>
+          <div id="cs-itemset-status" class="muted hidden" style="margin:-6px 0 10px 0;font-size:0.8rem;"></div>
           <div id="cs-skill-order" class="skill-matrix">
             <div class="skill-matrix-top">
               <span class="label">Orden de Habilidades (Lvl 1–10)</span>

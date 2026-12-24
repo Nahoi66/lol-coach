@@ -920,17 +920,35 @@ def api_apply_spells():
 
 @app.route("/api/apply-item-set", methods=["POST"])
 def api_apply_item_set():
-    """Exporta la build actual como único Item Set '[EloForge] Build actual' preservando sets del jugador."""
+    """Exporta la build actual (desde Fase 1 Champ Select o Fase 2 En Partida) como único Item Set '[EloForge] Build actual'."""
     with state_lock:
         snapshot = dict(app_state)
-    is_demo = snapshot.get("demo_mode") == "in_game"
-    if is_demo:
+    demo_mode = snapshot.get("demo_mode")
+    if demo_mode == "in_game":
         snapshot.update(_build_demo_state("in_game"))
+    elif demo_mode == "champ_select":
+        snapshot.update(_build_demo_state("champ_select", snapshot.get("demo_role", "bottom")))
 
     live = snapshot.get("live_game") or {}
     build = snapshot.get("live_build") or {}
+
+    # Soporte para exportar desde Fase 1 (Champ Select) antes de entrar a la pantalla de carga
     if not build or not build.get("core_items"):
-        return jsonify({"ok": False, "error": "Inicia una partida (o abre Demo Fase 2) para generar una build primero."}), 400
+        cs_adv = snapshot.get("champ_select_advice") or {}
+        cs_raw = snapshot.get("champ_select") or {}
+        cs_champ = cs_adv.get("champ") or cs_raw.get("my_champ")
+        if cs_champ and cs_champ != "Sin elegir":
+            cs_role = cs_adv.get("role") or cs_raw.get("my_role") or "ADC"
+            cs_enemies = [
+                {"name": "", "champion": e, "kills": 0, "deaths": 0, "assists": 0, "cs": 0, "items": [], "item_ids": []}
+                for e in (cs_raw.get("enemies") or [])
+                if e and e != "Sin elegir"
+            ]
+            build = get_live_build_advice(cs_champ, cs_role, cs_enemies, 0.0, my_items=[], my_item_ids=[], game_mode="CLASSIC")
+            live = {"me": {"champion": cs_champ, "role": cs_role}}
+
+    if not build or not build.get("core_items"):
+        return jsonify({"ok": False, "error": "Pre-selecciona un campeón en Fase 1 o inicia una partida para generar tu build."}), 400
 
     champ = (live.get("me") or {}).get("champion") or "Campeón"
     boots_id = (build.get("boots_item") or {}).get("id")
@@ -941,6 +959,20 @@ def api_apply_item_set():
 
     res = apply_item_set_to_lcu(champ, boots_id, core_ids, sit_ids)
     return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/meta-status")
+def api_meta_status():
+    """Devuelve el estado y origen actual de meta_patch.json (remoto vs caché vs fallback local)."""
+    from meta_loader import get_meta_status, load_meta_patch
+    force = request.args.get("refresh") == "1"
+    data = load_meta_patch(force_refresh=force)
+    st = get_meta_status()
+    return jsonify({
+        **st,
+        "profiles_count": len(data.get("expert_profiles") or {}),
+        "counters_count": len(data.get("champion_counters") or {}),
+    })
 
 
 def _detect_lan_ip() -> str:

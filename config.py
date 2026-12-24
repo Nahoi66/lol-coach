@@ -50,10 +50,11 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "ge
 # Opcional: Clave oficial de Riot Games Developer API (https://developer.riotgames.com/)
 RIOT_API_KEY = os.getenv("RIOT_API_KEY", "").strip()
 
-# Auto-actualización por GitHub y Feedback instantáneo a Discord
+# Auto-actualización por GitHub, Meta remoto por parche y Feedback instantáneo a Discord
 GITHUB_REPO = os.getenv("GITHUB_REPO", "").strip()          # ej: tuusuario/lol-coach
 GITHUB_BRANCH = os.getenv("GITHUB_BRANCH", "main").strip() or "main"
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()        # solo si el repo es privado
+META_PATCH_URL = os.getenv("META_PATCH_URL", "").strip()    # opcional: URL directa a meta_patch.json
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
 
 FLASK_HOST = os.getenv("FLASK_HOST", "0.0.0.0").strip() or "0.0.0.0"
