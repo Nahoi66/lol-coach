@@ -90,6 +90,12 @@ class VoiceCoach:
         p = prefs if isinstance(prefs, dict) else {}
         antitilt_on = bool(p.get("anti_tilt", True))
 
+        # En ARAM las muertes son constantes y el CS de Grieta no aplica: desactivar avisos de muertes/CS
+        game_mode = str(live_data.get("game_mode", "CLASSIC")).upper()
+        queue_label = str(live_data.get("queue_label", "")).upper()
+        if game_mode in ("ARAM", "KIWI") or "ARAM" in queue_label:
+            return
+
         me = live_data.get("me", {})
         role = me.get("role", "")
         game_sec = float(live_data.get("game_time_sec", 0.0))

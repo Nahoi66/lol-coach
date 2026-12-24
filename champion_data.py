@@ -73,6 +73,14 @@ AP_THREAT_CHAMPS = {
     "Xerath", "Yuumi", "Zac", "Ziggs", "Zoe", "Zyra",
 }
 
+# Tanques y soportes cuyo kit inflige daño mágico principal (evita clasificarlos como AD cuando no compran AP)
+AP_TANK_SUPPORT_CHAMPS = {
+    "Nautilus", "Amumu", "Leona", "Zac", "Sejuani", "Maokai", "Ornn",
+    "Alistar", "Blitzcrank", "Braum", "Rell", "Tahm Kench", "Cho'Gath",
+    "Malphite", "Shen", "Galio", "Rammus", "Thresh", "Rakan", "Taric",
+    "Nunu & Willump", "Gragas", "Singed", "Mordekaiser", "Skarner",
+}
+
 AD_ASSASSIN_DIVE_CHAMPS = {
     "Zed", "Talon", "Qiyana", "Rengar", "Kha'Zix", "Shaco", "Nocturne", "Kayn",
     "Naafiri", "Pyke", "Yasuo", "Yone", "Irelia", "Camille", "Vi", "Jarvan IV",

@@ -34,6 +34,7 @@ from champion_data import (
     ADC_CHAMPS,
     AP_ITEM_KEYWORDS,
     AP_THREAT_CHAMPS,
+    AP_TANK_SUPPORT_CHAMPS,
     ARMOR_ITEM_KEYWORDS,
     HEALING_CHAMPS,
     HEALING_ITEM_KEYWORDS,
@@ -1570,14 +1571,126 @@ def get_champion_counters(
 
 
 def _detect_damage_type(cname: str, items_lower: list[str]) -> str:
-    """Detecta el tipo de daño real (AP vs AD) según ítems comprados, con respaldo por campeón."""
+    """Detecta el tipo de daño real (AP vs AD) según ítems comprados, con respaldo por campeón (incl. tanques/supports AP)."""
     ap_count = sum(1 for it in items_lower if any(k in it for k in AP_ITEM_KEYWORDS))
     ad_count = sum(1 for it in items_lower if any(k in it for k in AD_ITEM_KEYWORDS))
     if ap_count > ad_count:
         return "AP"
     if ad_count > ap_count:
         return "AD"
-    return "AP" if cname in AP_THREAT_CHAMPS else "AD"
+    return "AP" if (cname in AP_THREAT_CHAMPS or cname in AP_TANK_SUPPORT_CHAMPS) else "AD"
+
+
+# Palabras clave de ítems conocidos para verificar coherencia entre "POR QUÉ ESTA BUILD AHORA" y los ítems reales
+_REASON_ITEM_SIGNATURES: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
+    (("velo de la banshee", "banshee"), ("banshee",)),
+    (("reloj de arena de zhonya", "zhonya"), ("zhonya",)),
+    (("morellonomicón", "morellonomicon", "morello"), ("morello",)),
+    (("báculo del vacío", "baculo del vacio"), ("vacío", "vacio")),
+    (("flor de la cripta", "cripta"), ("cripta",)),
+    (("sombrero mortífero de rabadon", "rabadon"), ("rabadon",)),
+    (("llamasombría", "llamasombria"), ("llamasombr",)),
+    (("lumbría", "lumbria", "tormento de liandry", "liandry"), ("lumbr", "liandry")),
+    (("maldición del liche", "perdición del liche", "liche"), ("liche",)),
+    (("compañero de luden", "luden"), ("luden",)),
+    (("cinturón cohete", "cinturon cohete"), ("cohete",)),
+    (("diente de nashor", "nashor"), ("nashor",)),
+    (("recordatorio mortal", "recordatorio letal"), ("recordatorio",)),
+    (("recuerdos de lord dominik", "lord dominik"), ("dominik",)),
+    (("cimitarra mercurial",), ("cimitarra",)),
+    (("fauces de malmortius", "malmortius"), ("malmortius",)),
+    (("ángel guardián", "angel guardian"), ("guardián", "guardian")),
+    (("filo del infinito", "filo infinito"), ("infinito",)),
+    (("huracán de runaan", "runaan"), ("runaan",)),
+    (("bailarín espectral", "bailarin espectral"), ("bailarín", "bailarin")),
+    (("matakrakens", "verdugo de krakens"), ("kraken",)),
+    (("espada del rey arruinado", "rey arruinado"), ("arruinado",)),
+    (("espadafuria de guinsoo", "guinsoo"), ("guinsoo",)),
+    (("terminus",), ("terminus",)),
+    (("rencor de serylda", "serylda"), ("serylda",)),
+    (("cuchilla oscura",), ("cuchilla oscura",)),
+    (("danza de la muerte", "baile de la muerte"), ("muerte",)),
+    (("guantelete de sterak", "sterak"), ("sterak",)),
+    (("sierraespada quimopunk", "quimopunk"), ("quimopunk",)),
+    (("malla de espinas",), ("espinas",)),
+    (("rookern kaénico", "rookern"), ("rookern",)),
+    (("jak'sho",), ("jak'sho",)),
+    (("presagio de randuin", "randuin"), ("randuin",)),
+    (("corazón de hielo", "corazon de hielo"), ("corazón de hielo", "corazon de hielo")),
+    (("bendición de mikael", "mikael"), ("mikael",)),
+    (("fuerza de la trinidad", "trinidad"), ("trinidad",)),
+    (("manamune", "muramana"), ("manamune", "muramana")),
+    (("lanza de shojin", "shojin"), ("shojin",)),
+    (("espada fantasma de youmuu", "youmuu"), ("youmuu",)),
+    (("el coleccionista", "la recaudadora"), ("coleccionista", "recaudadora")),
+]
+
+
+def _describe_actual_item_reason(item_name: str, threats: dict) -> str:
+    """Genera una razón breve y precisa en español LAS basada en un ítem realmente presente en la build."""
+    low = item_name.lower()
+    if "zhonya" in low:
+        return f"{item_name} te da estasis clave para sobrevivir al burst o engage enemigo tras entrar."
+    if "banshee" in low:
+        return f"{item_name} aporta resistencia mágica y escudo de hechizos para evitar que un CC corte tu entrada."
+    if any(k in low for k in ("morello", "recordatorio", "quimopunk", "espinas")):
+        healers = ", ".join(threats.get("healers", [])[:3])
+        extra = f" frente a {healers}" if healers else ""
+        return f"{item_name} aplica Heridas Graves{extra} para cortar la curación rival."
+    if any(k in low for k in ("vacío", "vacio", "cripta", "dominik", "serylda", "terminus", "cuchilla oscura")):
+        return f"{item_name} aporta penetración clave para derretir a la frontline enemiga."
+    if any(k in low for k in ("rabadon", "llamasombr", "infinito", "lumbr", "liandry")):
+        return f"{item_name} multiplica tu pico de daño en mid/late game para cerrar peleas rápido."
+    if any(k in low for k in ("malmortius", "rookern", "fuerza de la naturaleza", "final del ingenio")):
+        return f"{item_name} refuerza tu resistencia mágica contra las amenazas AP del equipo rival."
+    if any(k in low for k in ("cimitarra", "mikael")):
+        return f"{item_name} te da limpieza contra el control de masas pesado del rival."
+    if any(k in low for k in ("guardián", "guardian", "arcoescudo", "sterak", "muerte", "jak'sho")):
+        return f"{item_name} suma supervivencia decisiva para aguantar el foco en teamfights."
+    return f"{item_name} complementa tu núcleo actual y mantiene presión constante contra la composición rival."
+
+
+def _ensure_reasons_match_build(
+    reasons: list[str],
+    resolved_items: list[dict],
+    threats: dict,
+) -> list[str]:
+    """
+    Garantiza que las razones en 'POR QUÉ ESTA BUILD AHORA' jamás mencionen ítems
+    que no estén realmente presentes en la build actual; si alguno fue reemplazado,
+    genera una razón coherente desde los ítems situacionales/defensivos reales.
+    """
+    actual_names = [str(x.get("name") or "").strip() for x in resolved_items if x and x.get("name")]
+    actual_joined = " | ".join(actual_names).lower()
+
+    filtered: list[str] = []
+    for txt in reasons or []:
+        t_low = txt.lower()
+        has_ghost_item = False
+        for mention_keys, build_keys in _REASON_ITEM_SIGNATURES:
+            if any(mk in t_low for mk in mention_keys):
+                if not any(bk in actual_joined for bk in build_keys):
+                    has_ghost_item = True
+                    break
+        if not has_ghost_item and txt not in filtered:
+            filtered.append(txt)
+
+    # Completar hasta 2 razones coherentes usando los ítems situacionales reales (slots 3, 4, 5)
+    sit_candidates = [x.get("name", "") for x in resolved_items[3:] if x and x.get("name")]
+    for cname in sit_candidates:
+        if len(filtered) >= 2:
+            break
+        gen = _describe_actual_item_reason(cname, threats)
+        if gen not in filtered:
+            filtered.append(gen)
+
+    if not filtered:
+        core_candidates = [x.get("name", "") for x in resolved_items[1:3] if x and x.get("name")]
+        if core_candidates:
+            filtered.append(_describe_actual_item_reason(core_candidates[0], threats))
+        else:
+            filtered.append("Comp equilibrada: sigue el núcleo estándar y adapta tus últimos ítems según el rival más feedeado.")
+    return filtered[:2]
 
 
 def _analyze_live_threats(enemies_data: list[dict]) -> dict:
@@ -2281,6 +2394,8 @@ def get_live_build_advice(
     ordered_slots = [boots_obj, core_objs[0], core_objs[1], sit_objs[0], sit_objs[1], sit_objs[2]]
     if quest_item_6:
         ordered_slots.append(quest_item_6)
+    # Asegurar coherencia 100%: ninguna razón puede mencionar ítems que no estén en la build actual
+    reasons = _ensure_reasons_match_build(reasons, ordered_slots, threats)
     next_assigned = False
     for slot in ordered_slots:
         sid = str(slot.get("id") or "").strip()
