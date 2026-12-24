@@ -378,6 +378,7 @@ def fetch_lcu_profile_analysis() -> dict:
     wins = 0
     k_sum = d_sum = a_sum = pinks_sum = cs_min_sum = vis_sum = 0.0
     role_counts: dict[str, int] = {}
+    role_cs_sums: dict[str, list[float]] = {}
     champ_map: dict[str, dict] = {}
 
     for g in selected:
@@ -427,12 +428,14 @@ def fetch_lcu_profile_analysis() -> dict:
         vis_sum += vis_score
         cs_min_sum += cs_m
         role_counts[role_lbl] = role_counts.get(role_lbl, 0) + 1
+        role_cs_sums.setdefault(role_lbl, []).append(cs_m)
 
         cm = champ_map.setdefault(
             cname,
-            {"champ": cname, "games": 0, "wins": 0, "losses": 0, "k": 0, "d": 0, "a": 0, "cs_m_sum": 0.0, "pinks": 0},
+            {"champ": cname, "games": 0, "wins": 0, "losses": 0, "k": 0, "d": 0, "a": 0, "cs_m_sum": 0.0, "pinks": 0, "roles": {}},
         )
         cm["games"] += 1
+        cm["roles"][role_lbl] = cm["roles"].get(role_lbl, 0) + 1
         if win:
             cm["wins"] += 1
         else:
@@ -462,9 +465,11 @@ def fetch_lcu_profile_analysis() -> dict:
         elif n >= 3 and wr <= 40.0:
             tier = "cold"
             cold_champs.append(cm["champ"])
+        c_role = max(cm["roles"].items(), key=lambda x: x[1])[0] if cm.get("roles") else infer_role_from_champ(cm["champ"], "")
         champions.append(
             {
                 "champ": cm["champ"],
+                "role": c_role,
                 "games": n,
                 "wins": cm["wins"],
                 "losses": cm["losses"],
@@ -478,6 +483,9 @@ def fetch_lcu_profile_analysis() -> dict:
 
     champions.sort(key=lambda x: (-x["games"], -x["wr_pct"]))
     main_role = max(role_counts.items(), key=lambda x: x[1])[0] if role_counts else "ADC"
+    # Evitar que partidas aisladas de Support (0.8 CS/m) distorsionen el CS/m del rol principal
+    main_role_cs_list = role_cs_sums.get(main_role, [])
+    filtered_avg_cs = round(sum(main_role_cs_list) / len(main_role_cs_list), 1) if (main_role in ("ADC", "Mid", "Top") and main_role_cs_list) else round(cs_min_sum / total_g, 1)
 
     return {
         "ok": True,
@@ -491,7 +499,7 @@ def fetch_lcu_profile_analysis() -> dict:
         "avg_kills": round(k_sum / total_g, 1),
         "avg_deaths": round(d_sum / total_g, 1),
         "avg_assists": round(a_sum / total_g, 1),
-        "avg_cs_min": round(cs_min_sum / total_g, 1),
+        "avg_cs_min": filtered_avg_cs,
         "avg_pinks": round(pinks_sum / total_g, 1),
         "avg_vision_score": round(vis_sum / total_g, 1),
         "hot_champs": hot_champs,

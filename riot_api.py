@@ -472,9 +472,10 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
                 tm_entry["losses"] += 1
 
         cm = champ_map.setdefault(
-            cname, {"champ": cname, "games": 0, "wins": 0, "losses": 0, "k": 0, "d": 0, "a": 0, "cs_m_sum": 0.0}
+            cname, {"champ": cname, "games": 0, "wins": 0, "losses": 0, "k": 0, "d": 0, "a": 0, "cs_m_sum": 0.0, "roles": {}}
         )
         cm["games"] += 1
+        cm["roles"][role_lbl] = cm["roles"].get(role_lbl, 0) + 1
         if win:
             cm["wins"] += 1
         else:
@@ -511,9 +512,11 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         elif n >= 3 and wr <= 40.0:
             tier = "cold"
             cold_champs.append(cm["champ"])
+        c_role = max(cm["roles"].items(), key=lambda x: x[1])[0] if cm.get("roles") else infer_role_from_champ(cm["champ"], "")
         champions.append(
             {
                 "champ": cm["champ"],
+                "role": c_role,
                 "icon": get_champion_icon(cm["champ"]),
                 "games": n,
                 "wins": cm["wins"],
@@ -744,7 +747,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         "avg_kills": round(k_sum / total_g, 1),
         "avg_deaths": round(d_sum / total_g, 1),
         "avg_assists": round(a_sum / total_g, 1),
-        "avg_cs_min": round(cs_min_sum / total_g, 1),
+        "avg_cs_min": round(role_metrics[main_role]["cs_m"] / max(1, role_metrics[main_role]["g"]), 1) if (main_role in ("ADC", "Mid", "Top") and main_role in role_metrics and role_metrics[main_role]["g"] > 0) else round(cs_min_sum / total_g, 1),
         "avg_pinks": round(pinks_sum / total_g, 1),
         "avg_vision_score": round(vis_sum / total_g, 1),
         "avg_dmg_share": round(dmg_share_sum / total_g, 1),

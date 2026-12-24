@@ -825,37 +825,32 @@ def api_analyze_profile():
             pass
         return jsonify({"ok": True, "analysis": full})
 
-    # Capa 1: intentar leer historial directo del cliente de LoL (LCU + puuid)
-    analysis = fetch_lcu_profile_analysis()
+    # Detectar Riot ID desde LCU solo si ACCOUNT_NAME aún es placeholder
+    lcu_analysis = None
+    target_id = config.ACCOUNT_NAME
+    if target_id in ("", "TuNombre#LAS"):
+        lcu_analysis = fetch_lcu_profile_analysis()
+        if lcu_analysis.get("ok"):
+            detected_id = str(lcu_analysis.get("riot_id", "")).strip()
+            if detected_id and "#" in detected_id:
+                config.ACCOUNT_NAME = detected_id
+                target_id = detected_id
+                update_env_values({"ACCOUNT_NAME": detected_id})
 
-    # Si LCU detectó el Riot ID real del jugador conectado, actualizarlo si era placeholder
-    if analysis.get("ok"):
-        detected_id = str(analysis.get("riot_id", "")).strip()
-        if detected_id and "#" in detected_id and config.ACCOUNT_NAME in ("", "TuNombre#LAS"):
-            config.ACCOUNT_NAME = detected_id
-            update_env_values({"ACCOUNT_NAME": detected_id})
-
-    # Capa 2: API Oficial de Riot Games (si RIOT_API_KEY está configurada y LCU devolvió < 15 partidas)
-    lcu_ok = bool(analysis.get("ok"))
-    lcu_games = int(analysis.get("games_analyzed", 0) or 0) if lcu_ok else 0
-    target_id = (
-        str(analysis.get("riot_id", "")).strip()
-        if analysis.get("riot_id") and "#" in str(analysis.get("riot_id"))
-        else config.ACCOUNT_NAME
-    )
-
-    if (config.RIOT_API_KEY or config.WORKER_URL) and ((not lcu_ok) or lcu_games < 15):
+    # Prioridad 1: API Oficial de Riot Games / Worker (filtra directo queue=420 Solo/Dúo hasta 20 partidas puras)
+    analysis = {"ok": False}
+    if config.RIOT_API_KEY or config.WORKER_URL:
         riot_analysis = fetch_riot_api_profile_analysis(target_id, config.ACCOUNT_REGION, config.RIOT_API_KEY)
         if riot_analysis.get("ok"):
-            riot_games = int(riot_analysis.get("games_analyzed", 0) or 0)
-            if (not lcu_ok) or (riot_games > lcu_games):
-                analysis = riot_analysis
-                lcu_ok = True
-                lcu_games = riot_games
-        elif not lcu_ok:
-            return jsonify(riot_analysis), 400
+            analysis = riot_analysis
 
-    if not lcu_ok:
+    # Prioridad 2 (fallback si no hay API/Worker o falló): leer historial local del cliente LoL (LCU)
+    if not analysis.get("ok"):
+        lcu_res = lcu_analysis if lcu_analysis is not None else fetch_lcu_profile_analysis()
+        if lcu_res.get("ok"):
+            analysis = lcu_res
+
+    if not analysis.get("ok"):
         return jsonify(
             {
                 "ok": False,

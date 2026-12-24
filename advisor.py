@@ -2511,11 +2511,51 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
     if not errors:
         errors.append(f"Base sólida ({wr}% WR reciente): enfócate en consistencia y cerrar partidas con ventaja.")
 
-    top_picks = hot[:3] if hot else [c["champ"] for c in champs[:3]]
-    pool_line = (
-        f"Rol {role} · Deja fijos: {', '.join(top_picks)}."
-        + (f" Evita en ranked: {', '.join(cold[:3])}." if cold else "")
-    )
+    # Filtrar campeones estrictamente al rol principal (nunca recomendar un Support como Braum en pool de ADC)
+    def _champ_matches_main_role(c_row: dict) -> bool:
+        c_role = str(c_row.get("role") or "").strip()
+        if c_role:
+            return c_role.lower() == role.lower()
+        c_name = str(c_row.get("champ") or "")
+        c_cs = float(c_row.get("avg_cs", 0.0) or 0.0)
+        if role in ("ADC", "Mid", "Top") and c_cs < 2.8:
+            return False
+        return infer_role_from_champ(c_name, "").lower() == role.lower()
+
+    role_champs = [c for c in champs if _champ_matches_main_role(c)]
+    solid_picks = [
+        c["champ"]
+        for c in sorted(role_champs, key=lambda x: (-float(x.get("wr_pct", 0)), -int(x.get("games", 0))))
+        if int(c.get("games", 0)) >= 2
+        and float(c.get("wr_pct", 0)) >= 50.0
+        and float(c.get("avg_deaths", 0)) <= 6.5
+    ]
+    avoid_picks = [
+        c["champ"]
+        for c in role_champs
+        if (
+            (int(c.get("games", 0)) >= 2 and float(c.get("wr_pct", 0)) < 45.0)
+            or (float(c.get("wr_pct", 0)) == 0.0 and float(c.get("avg_deaths", 0)) >= 8.0)
+            or float(c.get("avg_deaths", 0)) >= 9.0
+        )
+        and c["champ"] not in solid_picks
+    ]
+    # Incluir también picks fríos explícitos si pertenecen al rol principal
+    for c_name in cold:
+        if c_name not in solid_picks and c_name not in avoid_picks:
+            c_obj = next((x for x in role_champs if x.get("champ") == c_name), None)
+            if c_obj:
+                avoid_picks.append(c_name)
+
+    if len(solid_picks) >= 2:
+        pool_line = f"Rol {role} · Deja fijos: {', '.join(solid_picks[:3])}."
+    elif len(solid_picks) == 1:
+        pool_line = f"Rol {role} · Base sólida: {solid_picks[0]} · Falta muestra (≥ 2–3p) para definir tu 2º pick fijo."
+    else:
+        pool_line = f"Rol {role} · Aún sin muestra suficiente (≥ 2p con ≥ 50% WR) para fijar tu pool; prueba consolidar 2 campeones de {role}."
+
+    if avoid_picks:
+        pool_line += f" Evitar / en observación: {', '.join(avoid_picks[:3])}."
     goals = [
         f"Muertes ≤ {round(max(3.5, min(4.8, avg_d - 1.0)), 1)} por partida",
         f"Farmeo ≥ {round(max(6.8, avg_cs + 0.5), 1)} CS/m" if role in ("ADC", "Mid", "Top") else "Pinks ≥ 3 por partida y presencia en objetivos",
@@ -2534,14 +2574,15 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
     if config.GEMINI_API_KEY:
         try:
             champs_txt = ", ".join(
-                f"{c['champ']}({c['wins']}V-{c['losses']}D, {c['wr_pct']}%, {c['avg_deaths']}D, {c['avg_cs']}CS/m)"
+                f"{c['champ']}[{c.get('role') or role}]({c['wins']}V-{c['losses']}D, {c['wr_pct']}%, {c['avg_deaths']}D, {c['avg_cs']}CS/m)"
                 for c in champs[:6]
             )
             prompt = (
                 f'Eres coach de LoL en español Latinoamérica (LAS). Devuelve SOLO JSON con claves exactas: '
                 f'"summary" (1 frase directa), "errors" (lista de 3 errores estadísticos cortos), '
-                f'"pool_plan" (1 frase con qué 2-3 campeones fijar y cuáles dejar), "goals" (lista de 3 metas numéricas). '
-                f"Usa ÚNICAMENTE estos datos reales (prohibido inventar datos): "
+                f'"pool_plan" (1 frase honesta de pool SOLO para el rol {role}: deja fijos únicamente campeones de {role} con ≥2p y ≥50% WR; si hay 0 o 1 sólido dilo explícitamente; pon en evitar/observación los de WR bajo o muchas muertes), '
+                f'"goals" (lista de 3 metas numéricas). '
+                f"Usa ÚNICAMENTE estos datos reales (prohibido inventar datos ni mezclar campeones de otro rol): "
                 f"Jugador: {analysis.get('riot_id')}. Rango: {analysis.get('rank_label')}. Record Solo/Duo: {analysis.get('ranked_record')}. "
                 f"Cola analizada: {analysis.get('queue_analyzed')} ({analysis.get('games_analyzed')}p, {wr}% WR). "
                 f"Rol principal: {role}. Promedios: {analysis.get('avg_kills')}/{avg_d}/{analysis.get('avg_assists')}, "
