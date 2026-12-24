@@ -150,9 +150,24 @@ def _save_match_detail(match_key: str, live_snapshot: dict):
             kp = int(round(((k + a) / t_kills) * 100.0))
             kda_val = round((k + a) / max(1, d), 2)
             cs_m = round(float(p.get("cs_per_min", cs / dur_min) or 0.0), 1)
-            # Puntaje tipo OP.GG (0.0 a 10.0) para asignar MVP (ganador) y ACE (perdedor)
-            sc = 4.2 + min(2.4, kda_val * 0.42) + min(1.5, (kp / 100.0) * 1.9) + min(1.2, (dmg / max_dmg) * 1.3) + min(0.7, vis / 60.0) - min(1.4, max(0, d - 5) * 0.22)
-            score = round(max(1.0, min(10.0, sc)), 1)
+            # Escala EloForge (0 a 100) + Nota (S+, S, A, B, C) para asignar ⚒️ FORJA (ganador) y 🛡️ PILAR (perdedor)
+            sc_100 = int(
+                round(
+                    max(
+                        18,
+                        min(
+                            99,
+                            42
+                            + min(24, kda_val * 4.2)
+                            + min(15, (kp / 100.0) * 19.0)
+                            + min(12, (dmg / max_dmg) * 13.0)
+                            + min(7, vis / 6.0)
+                            - min(16, max(0, d - 5) * 2.4),
+                        ),
+                    )
+                )
+            )
+            f_grade = "S+" if sc_100 >= 90 else ("S" if sc_100 >= 80 else ("A" if sc_100 >= 70 else ("B" if sc_100 >= 55 else "C")))
             out.append(
                 {
                     "name": str(p.get("name", "") or "")[:24],
@@ -177,14 +192,15 @@ def _save_match_detail(match_key: str, live_snapshot: dict):
                     "item_icons": icons,
                     "item_slots": item_slots,
                     "trinket_icon": trinket_icon,
-                    "score": score,
+                    "score": sc_100,
+                    "forge_grade": f_grade,
                     "badge": "",
                     "is_me": bool(p.get("is_me", False)),
                 }
             )
         if out and team_win is not None:
             best = max(out, key=lambda x: (x["score"], x["kda"], x["damage"]))
-            best["badge"] = "MVP" if team_win else "ACE"
+            best["badge"] = "FORJA" if team_win else "PILAR"
         return out
 
     ally_win = (ts or {}).get("ally", {}).get("win") if ts else None

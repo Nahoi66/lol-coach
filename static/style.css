@@ -846,7 +846,10 @@ tr:last-child td { border-bottom: none; }
 }
 .op-row:last-child td { border-bottom: none; }
 .op-row.is-me {
-  background: rgba(83, 131, 232, 0.14);
+  background: rgba(217, 168, 78, 0.11);
+}
+.op-row.is-me td:first-child {
+  border-left: 3px solid #d9a84e;
 }
 .op-player-cell {
   display: flex;
@@ -929,28 +932,77 @@ tr:last-child td { border-bottom: none; }
   color: #bfdbfe;
   flex-shrink: 0;
 }
-.op-col-score { text-align: center; width: 58px; }
-.op-score-val { font-weight: 700; color: #e2e8f0; font-size: 0.8rem; }
-.op-badge-mvp {
+.op-col-score { text-align: center; width: 76px; white-space: nowrap; }
+.op-forge-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.op-fg-grade { font-weight: 900; }
+.op-fg-grade.fg-s { color: #f59e0b; }
+.op-fg-grade.fg-a { color: #38bdf8; }
+.op-fg-grade.fg-b { color: #cbd5e1; }
+.op-fg-grade.fg-c { color: #f87171; }
+.op-fg-num { color: #94a3b8; font-weight: 600; font-size: 0.73rem; }
+.op-badge-forja {
   display: inline-block;
   margin-top: 2px;
   padding: 1px 6px;
   border-radius: 999px;
-  font-size: 0.64rem;
+  font-size: 0.62rem;
   font-weight: 800;
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  color: #111827;
+  background: linear-gradient(135deg, #e5b75a, #b88428);
+  color: #111318;
+  letter-spacing: 0.02em;
 }
-.op-badge-ace {
+.op-badge-pilar {
   display: inline-block;
   margin-top: 2px;
   padding: 1px 6px;
   border-radius: 999px;
-  font-size: 0.64rem;
+  font-size: 0.62rem;
   font-weight: 800;
-  background: linear-gradient(135deg, #8b5cf6, #6d28d9);
-  color: #ffffff;
+  background: rgba(56, 189, 248, 0.18);
+  border: 1px solid #38bdf8;
+  color: #7dd3fc;
+  letter-spacing: 0.02em;
 }
+.ef-duel-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: linear-gradient(90deg, rgba(217, 168, 78, 0.12), rgba(15, 23, 42, 0.75));
+  border: 1px solid rgba(217, 168, 78, 0.35);
+  font-size: 0.8rem;
+}
+.ef-duel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #f3e8c8;
+}
+.duel-ico {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  vertical-align: middle;
+}
+.ef-duel-stats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.duel-pos { color: #34d399; }
+.duel-neg { color: #f87171; }
 .op-col-kda { text-align: center; white-space: nowrap; }
 .op-kda-top { font-weight: 700; }
 .op-kda-sub { font-size: 0.7rem; color: #8b92a7; }

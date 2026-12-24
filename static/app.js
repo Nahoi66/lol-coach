@@ -589,16 +589,24 @@ function renderMatchDetailHtml(g, matchId) {
       const rk1 = p.keystone_icon ? `<img class="op-mini-ico round" src="${p.keystone_icon}" alt="rune" loading="lazy" />` : '<span class="op-mini-empty round"></span>';
       const rk2 = p.sub_style_icon ? `<img class="op-mini-ico round sub" src="${p.sub_style_icon}" alt="sub" loading="lazy" />` : '<span class="op-mini-empty round"></span>';
       const meTag = p.is_me ? '<span class="op-me-pill">TÚ</span>' : '';
-      const badgeHtml = p.badge === 'MVP'
-        ? '<span class="op-badge-mvp">MVP</span>'
-        : (p.badge === 'ACE' ? '<span class="op-badge-ace">ACE</span>' : '');
-      const scVal = p.score !== undefined ? Number(p.score).toFixed(1) : '--';
+      const rawBadge = String(p.badge || '').toUpperCase();
+      const badgeHtml = (rawBadge === 'FORJA' || rawBadge === 'MVP')
+        ? '<span class="op-badge-forja">⚒️ FORJA</span>'
+        : ((rawBadge === 'PILAR' || rawBadge === 'ACE') ? '<span class="op-badge-pilar">🛡️ PILAR</span>' : '');
+      const rawSc = p.score !== undefined ? Number(p.score) : null;
+      const sc100 = rawSc === null ? null : (rawSc <= 10 ? Math.round(rawSc * 10) : Math.round(rawSc));
+      const fGrade = p.forge_grade || (sc100 === null ? '--' : (sc100 >= 90 ? 'S+' : (sc100 >= 80 ? 'S' : (sc100 >= 70 ? 'A' : (sc100 >= 55 ? 'B' : 'C')))));
+      const fGradeCls = fGrade.startsWith('S') ? 'fg-s' : (fGrade === 'A' ? 'fg-a' : (fGrade === 'C' ? 'fg-c' : 'fg-b'));
+      const forgeValHtml = sc100 !== null
+        ? `<div class="op-forge-val"><span class="op-fg-grade ${fGradeCls}">${fGrade}</span><span class="op-fg-num">· ${sc100}</span></div>`
+        : '<div class="op-forge-val">--</div>';
       const kdaRatio = p.kda !== undefined ? `${Number(p.kda).toFixed(2)}:1` : '--';
       const kpTxt = p.kp_pct !== undefined ? `(${p.kp_pct}%)` : '';
       const dmgVal = Number(p.damage || 0);
       const dmgPct = Math.max(4, Math.min(100, Math.round((dmgVal / maxDmg) * 100)));
       const dmgStr = dmgVal > 0 ? dmgVal.toLocaleString('es-CL') : '--';
-      const pinksVal = p.pinks !== undefined ? p.pinks : 0;
+      const pinksVal = Number(p.pinks !== undefined ? p.pinks : 0);
+      const pinksLbl = pinksVal === 1 ? '1 pink' : `${pinksVal} pinks`;
       const csM = p.cs_per_min !== undefined ? `${p.cs_per_min}/m` : '';
       const goldStr = p.gold ? fmtK(p.gold) : '--';
 
@@ -627,7 +635,7 @@ function renderMatchDetailHtml(g, matchId) {
           </div>
         </td>
         <td class="op-col-score">
-          <div class="op-score-val">${scVal}</div>
+          ${forgeValHtml}
           ${badgeHtml}
         </td>
         <td class="op-col-kda">
@@ -640,7 +648,7 @@ function renderMatchDetailHtml(g, matchId) {
         </td>
         <td class="op-col-vis">
           <div class="op-vis-top">${p.ward_score ?? 0} vis</div>
-          <div class="op-vis-sub">${pinksVal}p pink</div>
+          <div class="op-vis-sub">${pinksLbl}</div>
         </td>
         <td class="op-col-cs">
           <div class="op-cs-top">${p.cs ?? 0} <span class="muted">(${csM})</span></div>
@@ -662,7 +670,7 @@ function renderMatchDetailHtml(g, matchId) {
           <thead>
             <tr>
               <th>Jugador</th>
-              <th class="center">Score</th>
+              <th class="center">FORGE</th>
               <th class="center">K/D/A</th>
               <th class="center">Daño</th>
               <th class="center">Visión</th>
@@ -675,6 +683,42 @@ function renderMatchDetailHtml(g, matchId) {
       </div>
     </div>`;
   };
+
+  // Franja exclusiva EloForge: ⚔️ Tu Duelo Directo (TÚ vs rival de misma posición/índice)
+  let duelStripHtml = '';
+  const alliesArr = det.allies || [];
+  const enemiesArr = det.enemies || [];
+  const meIdx = alliesArr.findIndex(p => p && p.is_me);
+  if (meIdx >= 0 && enemiesArr[meIdx]) {
+    const meP = alliesArr[meIdx];
+    const oppP = enemiesArr[meIdx];
+    const dCs = (Number(meP.cs || 0) - Number(oppP.cs || 0));
+    const dDmg = (Number(meP.damage || 0) - Number(oppP.damage || 0));
+    const dGold = (Number(meP.gold || 0) - Number(oppP.gold || 0));
+    const dDeaths = (Number(meP.deaths || 0) - Number(oppP.deaths || 0));
+    const fmtSigned = (v, suffix = '') => `${v > 0 ? '+' : ''}${v}${suffix}`;
+    const fmtSignedK = (v) => {
+      const sign = v > 0 ? '+' : (v < 0 ? '-' : '');
+      const absV = Math.abs(v);
+      return absV >= 1000 ? `${sign}${(absV / 1000).toFixed(1)}k` : `${sign}${absV}`;
+    };
+    const clsPos = (v) => (v > 0 ? 'duel-pos' : (v < 0 ? 'duel-neg' : 'muted'));
+    const clsDeaths = (v) => (v < 0 ? 'duel-pos' : (v > 0 ? 'duel-neg' : 'muted'));
+    const meIco = meP.champion_icon ? `<img class="duel-ico" src="${meP.champion_icon}" alt="${meP.champion}" />` : '';
+    const oppIco = oppP.champion_icon ? `<img class="duel-ico" src="${oppP.champion_icon}" alt="${oppP.champion}" />` : '';
+    duelStripHtml = `<div class="ef-duel-strip">
+      <div class="ef-duel-title">⚔️ Tu duelo directo: ${meIco}<strong>${meP.champion}</strong> <span class="muted">vs</span> ${oppIco}<strong>${oppP.champion}</strong></div>
+      <div class="ef-duel-stats">
+        <span class="${clsPos(dCs)}">${fmtSigned(dCs, ' CS')}</span>
+        <span class="muted">·</span>
+        <span class="${clsPos(dDmg)}">${fmtSignedK(dDmg)} Daño</span>
+        <span class="muted">·</span>
+        <span class="${clsPos(dGold)}">${fmtSignedK(dGold)} Oro</span>
+        <span class="muted">·</span>
+        <span class="${clsDeaths(dDeaths)}">${fmtSigned(dDeaths, ' Muertes')}</span>
+      </div>
+    </div>`;
+  }
 
   let vsStripHtml = '';
   if (ts && ts.ally && ts.enemy) {
@@ -721,6 +765,7 @@ function renderMatchDetailHtml(g, matchId) {
 
   return `<div class="match-detail-box op-detail-wrap">
     ${verdictBanner}
+    ${duelStripHtml}
     ${renderTeamBlock(det.allies, 'Tu Equipo', allyWin, true)}
     ${vsStripHtml}
     ${renderTeamBlock(det.enemies, 'Equipo Rival', enemyWin, false)}
