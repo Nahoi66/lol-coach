@@ -58,26 +58,47 @@
     <h2 id="funciones" class="section-title">Las 4 pantallas de EloForge</h2>
     <section class="screens-grid">
       <div class="card">
-        <h3>🏠 Inicio · Radar GPI & Micro vs. Macro</h3>
-        <p>Emblema oficial, progreso de PL, Roles Principales, Más Jugado Con y Diagnóstico Micro (0–14m) vs. Macro (14m+) con CS@10 y GD@15 reales.</p>
-        <div class="screen-shot">Espacio listo para captura real de Inicio (Dashboard Solo/Dúo y Flexible)</div>
+        <h3>🏠 Perfil · Radar GPI & Micro vs. Macro</h3>
+        <p>Emblema oficial, progreso de PL, Roles Principales, Top Campeones y Diagnóstico Micro (0–14m) vs. Macro (14m+) con benchmarks reales de tu liga.</p>
+        <figure class="screen-figure" onclick="openLightbox('./assets/screen-perfil.png', 'Perfil · Radar GPI, Top Campeones y Benchmarks por rango')">
+          <img class="screen-img" src="./assets/screen-perfil.png" alt="EloForge Perfil con Radar GPI y Top Campeones" loading="lazy" />
+          <span class="screen-zoom-hint">🔍 Ampliar</span>
+        </figure>
       </div>
       <div class="card">
-        <h3>⚔️ Fase 1 · Draft, Counters y Runas 1 clic</h3>
-        <p>Recomendador Seguro y Flex, counters dinámicos pre-pick y post-pick, matriz visual de runas estilo cliente LoL + botones 1 clic para Runas, Hechizos (Flash D/F) e Item Set.</p>
-        <div class="screen-shot">Espacio listo para captura real de Fase 1 (Selección de Campeón)</div>
+        <h3>⚔️ Champ Select · Draft, Variantes de Runas y 1 clic</h3>
+        <p>Recomendador Seguro y Flex, ban sugerido, counters dinámicos, selector de Runas Estándar vs. Alternativa y botones 1 clic para Runas, Hechizos e Item Set.</p>
+        <figure class="screen-figure" onclick="openLightbox('./assets/screen-fase1.png', 'Champ Select · Draft, Variantes de Runas y botones 1 clic')">
+          <img class="screen-img" src="./assets/screen-fase1.png" alt="EloForge Champ Select con Draft, Runas y botones 1 clic" loading="lazy" />
+          <span class="screen-zoom-hint">🔍 Ampliar</span>
+        </figure>
       </div>
       <div class="card">
-        <h3>🎮 Fase 2 · Build Dinámica & Radar Enemigo</h3>
-        <p>Build adaptativa con Misiones 2026 (6º ítem Bot), 1º sub-ítem prioritario con indicador pasivo de oro listo y Radar Enemigo respetando Modo Streamer.</p>
-        <div class="screen-shot">Espacio listo para captura real de Fase 2 (Partida en Vivo)</div>
+        <h3>🎮 En Partida · Lectura en 2 segundos & Radar Enemigo</h3>
+        <p>Franja superior para mirar al volver a base (siguiente compra + 1º componente con indicador 💰 Oro listo + amenaza #1) y Radar Enemigo respetando Modo Streamer.</p>
+        <figure class="screen-figure" onclick="openLightbox('./assets/screen-fase2.png', 'En Partida · Lectura en 2 segundos, Build Dinámica y Radar Enemigo')">
+          <img class="screen-img" src="./assets/screen-fase2.png" alt="EloForge En Partida con Lectura en 2 segundos y Radar Enemigo" loading="lazy" />
+          <span class="screen-zoom-hint">🔍 Ampliar</span>
+        </figure>
       </div>
       <div class="card">
-        <h3>📊 Fase 3 · Historial y Bloques</h3>
-        <p>Seguimiento separado por cola (Solo/Dúo, Flexible, Normal y ARAM), detalle 5v5 desplegable, notas S+ a C y tendencias de mejora.</p>
-        <div class="screen-shot">Espacio listo para captura real de Fase 3 (Historial y Tendencias)</div>
+        <h3>📊 Historial · Tendencias y Bitácora Post-Partida</h3>
+        <p>Seguimiento separado por cola (Solo/Dúo, Flexible, Normal y ARAM), gráficos de tendencia, detalle 5v5 desplegable y bitácora personal de notas por partida.</p>
+        <figure class="screen-figure" onclick="openLightbox('./assets/screen-fase3.png', 'Historial · Tendencias, tabla por cola y Bitácora de notas')">
+          <img class="screen-img" src="./assets/screen-fase3.png" alt="EloForge Historial con gráficos de tendencia y Bitácora de notas" loading="lazy" />
+          <span class="screen-zoom-hint">🔍 Ampliar</span>
+        </figure>
       </div>
     </section>
+
+    <!-- Lightbox ligero para ampliar capturas -->
+    <div id="lightbox" class="lightbox" onclick="closeLightbox(event)" aria-hidden="true">
+      <div class="lightbox-dialog" onclick="event.stopPropagation()">
+        <button class="lightbox-close" onclick="closeLightbox()" aria-label="Cerrar">✕</button>
+        <img id="lightbox-img" src="" alt="" />
+        <div id="lightbox-caption" class="lightbox-caption"></div>
+      </div>
+    </div>
   </main>
 
   <footer class="footer">
@@ -93,5 +114,21 @@
       </div>
     </div>
   </footer>
+  <script>
+    function openLightbox(src, caption) {
+      const lb = document.getElementById('lightbox');
+      document.getElementById('lightbox-img').src = src;
+      document.getElementById('lightbox-img').alt = caption || '';
+      document.getElementById('lightbox-caption').textContent = caption || '';
+      lb.classList.add('open');
+      lb.setAttribute('aria-hidden', 'false');
+    }
+    function closeLightbox() {
+      const lb = document.getElementById('lightbox');
+      lb.classList.remove('open');
+      lb.setAttribute('aria-hidden', 'true');
+    }
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
+  </script>
 </body>
 </html>
