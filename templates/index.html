@@ -199,19 +199,28 @@
           <div id="cp-comp-meter" class="comp-meter"></div>
           <span id="cp-team-needs" class="muted">--</span>
         </div>
-        <div class="cp-options-grid">
-          <div class="cp-opt-box safe">
+        <div class="cp-options-grid cp-options-3">
+          <div id="cp-card-safe" class="cp-opt-box safe cp-clickable" onclick="previewDraftOption('safe')" title="Clic para previsualizar Runas, Habilidades y Hechizos">
             <div class="cp-opt-top">
-              <div class="label">⭐ Opción Segura (Tus Mains)</div>
+              <div id="cp-safe-label" class="label">🛡️ Segura (Tu Main)</div>
               <span id="cp-safe-score" class="draft-grade grade-s">--</span>
             </div>
             <div class="cp-opt-title"><strong id="cp-safe-pick" class="cp-pick">--</strong> <span id="cp-role" class="muted">--</span></div>
             <div id="cp-safe-bars" class="draft-bars"></div>
             <div id="cp-safe-reason" class="cp-reason">--</div>
           </div>
-          <div class="cp-opt-box flex">
+          <div id="cp-card-counter" class="cp-opt-box counter cp-clickable" onclick="previewDraftOption('counter')" title="Clic para previsualizar Runas, Habilidades y Hechizos">
             <div class="cp-opt-top">
-              <div class="label">🧩 Opción Flex (Necesidad del equipo)</div>
+              <div id="cp-counter-label" class="label">⚔️ Counter (Anti-Rival)</div>
+              <span id="cp-counter-score" class="draft-grade grade-s">--</span>
+            </div>
+            <div class="cp-opt-title"><strong id="cp-counter-pick" class="cp-pick-counter">--</strong></div>
+            <div id="cp-counter-bars" class="draft-bars"></div>
+            <div id="cp-counter-reason" class="cp-reason">--</div>
+          </div>
+          <div id="cp-card-flex" class="cp-opt-box flex cp-clickable" onclick="previewDraftOption('flex')" title="Clic para previsualizar Runas, Habilidades y Hechizos">
+            <div class="cp-opt-top">
+              <div id="cp-flex-label" class="label">🔀 Flex (Equipo)</div>
               <span id="cp-flex-score" class="draft-grade grade-a">--</span>
             </div>
             <div class="cp-opt-title"><strong id="cp-flex-pick" class="cp-pick-flex">--</strong></div>
@@ -219,6 +228,16 @@
             <div id="cp-flex-reason" class="cp-reason">--</div>
           </div>
         </div>
+        <div class="cp-more-bar">
+          <button id="btn-cp-more" type="button" class="btn-chip" onclick="toggleCpExtraOptions()">▾ Ver más opciones (+3)</button>
+          <span class="muted" style="font-size:0.75rem;">Haz clic en cualquier campeón para previsualizar sus Runas, Habilidades y Matchups</span>
+        </div>
+        <div id="cp-extra-list" class="cp-extra-list hidden"></div>
+      </div>
+
+      <div id="cs-preview-banner" class="cs-preview-banner hidden">
+        <span id="cs-preview-text">👁️ Previsualizando recomendación</span>
+        <button type="button" class="btn btn-secondary" style="padding:4px 10px;font-size:0.76rem;" onclick="clearDraftPreview()">↩ Volver a mi pick</button>
       </div>
 
       <div class="grid-2">
@@ -607,7 +626,7 @@
           <button class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:0.78rem;" onclick="openMobileQrModal()">Ver código QR</button>
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);font-size:0.84rem;">
-          <span>⚒️ Versión actual: <strong id="set-app-version" style="color:#e5c07b;">v1.0.3</strong></span>
+          <span>⚒️ Versión actual: <strong id="set-app-version" style="color:#e5c07b;">v1.0.4</strong></span>
           <button id="btn-check-updates" class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:0.78rem;" onclick="checkAppUpdates(true)">🔄 Buscar actualizaciones</button>
         </div>
         <div id="set-update-status" class="muted hidden" style="margin-top:6px;font-size:0.8rem;"></div>

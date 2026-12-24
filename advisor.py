@@ -758,47 +758,211 @@ def get_draft_counterpick(
                 "ADC",
             )
 
-    # Evitar que Flex repita exactamente el mismo campeón que Opción Segura
-    if normalize_champ_name(flex_opt["pick"]).lower() == normalize_champ_name(safe["pick"]).lower():
-        flex_opt = _build_flex_option(role, comp, unavailable | {normalize_champ_name(safe["pick"]).lower()}, divers, tanks)
+    # Pool ampliado por rol (100% genérico para los 5 roles) para Counter / Blind y +3 Opciones Extra
+    role_meta_pools: dict[str, list[tuple[str, str, str]]] = {
+        "Top": [
+            ("Ornn", "Sinergia", "Frontline pura, engage global con R y mejora de ítems para tu equipo."),
+            ("Malphite", "Counter", "Escala con armadura y decide teamfights con R contra daño físico."),
+            ("Mordekaiser", "Counter", "Aísla al carry o jungla enemigo con R y aporta daño AP en Top."),
+            ("Garen", "Main / Confort", "Sustain con pasiva, limpia oleadas rápido y ejecución limpia con R."),
+            ("Aatrox", "Meta / Blind", "Blind-pick sólido con sustain en peleas y presión fuerte en línea."),
+            ("Renekton", "Meta / Blind", "Prioridad temprana en línea y stun directo (W) para preparar ganks."),
+            ("Shen", "Sinergia", "Presencia global con R para proteger carries y voltear escaramuzas."),
+            ("Dr. Mundo", "Counter", "Ignora CC con pasiva y escala en vida contra daño mágico y poke."),
+            ("Darius", "Counter", "Castiga melees en duelos largos y genera snowball en Top."),
+            ("Poppy", "Counter", "Frena en seco dashes enemigos con W y saca amenazas con R."),
+        ],
+        "Jungla": [
+            ("Amumu", "Sinergia", "Doble Q + R en área que cubre falta de frontline y CC del equipo."),
+            ("Vi", "Counter", "Engage garantizado con R sobre el carry enemigo más peligroso."),
+            ("Jarvan IV", "Meta / Blind", "Ganks tempranos confiables y encierro en área con R para tu comp."),
+            ("Nocturne", "Meta / Blind", "Limpia rápido hasta nivel 6 y castiga líneas adelantadas con R."),
+            ("Sejuani", "Sinergia", "Frontline confiable y mucho CC para activar a aliados cuerpo a cuerpo."),
+            ("Poppy", "Counter", "Anula composiciones de dashes/dive con W y controla objetivos."),
+            ("Viego", "Main / Confort", "Resets explosivos en escaramuzas y buen escalado en mid-game."),
+            ("Zac", "Sinergia", "Iniciación desde niebla de guerra y daño mágico en área."),
+            ("Volibear", "Counter", "Fuerte en duelos tempranos, dives de torre con R y aguante."),
+            ("Xin Zhao", "Meta / Blind", "Presión temprana de escaramuzas y zona segura con R."),
+        ],
+        "Mid": [
+            ("Orianna", "Meta / Blind", "Blind-pick estable con control de zona y combo de R con iniciadores."),
+            ("Ahri", "Meta / Blind", "Movilidad segura con R, buen push y pickoffs con E en mid-game."),
+            ("Vex", "Counter", "Tu pasiva y W cortan en seco los dashes de asesinos y divers."),
+            ("Syndra", "Counter", "Presión de línea a rango y burst directo sobre el carry rival."),
+            ("Galio", "Sinergia", "Frontline anti-AP con taunt en área (W) y cobertura global con R."),
+            ("Neeko", "Sinergia", "Empuje sólido y engage/contra-engage decisivo en área con E + R."),
+            ("Malzahar", "Counter", "Push seguro y supresión con R para frenar hipercarries o asesinos."),
+            ("Viktor", "Sinergia", "Daño AP sostenido en área y control de pasillos en objetivos."),
+            ("Lissandra", "Counter", "CC garantizado con W + R para congelar dives sobre tu equipo."),
+            ("Yone", "Sinergia", "Aporta daño AD/mixto en Mid e iniciación en área con R."),
+        ],
+        "ADC": [
+            ("Ashe", "Main / Confort", "Máxima consistencia de kiteo, visión con E e iniciación global con R."),
+            ("Varus", "Counter", "Daño por % de vida (W) y anti-curación (E) contra tanques y heals."),
+            ("Caitlyn", "Meta / Blind", "Mayor rango base para dominar línea y controlar objetivos con trampas."),
+            ("Jinx", "Meta / Blind", "Escala a late game con resets de pasiva y enorme daño en área."),
+            ("Xayah", "Counter", "Tu R te hace intocable ante asesinos y castiga dives con E."),
+            ("Kai'Sa", "Sinergia", "Daño híbrido/AP opcional, movilidad con E y follow-up con R."),
+            ("Ezreal", "Main / Confort", "Máxima seguridad con E y poke constante en líneas difíciles."),
+            ("Jhin", "Sinergia", "Utilidad a distancia con W + R y gran remate en escaramuzas."),
+            ("Vayne", "Counter", "Derrite composiciones con múltiples tanques gracias al daño verdadero (W)."),
+            ("Tristana", "Sinergia", "Salto seguro (W), empuje rápido de torres y autoprotección con R."),
+        ],
+        "Support": [
+            ("Braum", "Counter", "Escudo (E) y pasiva que frenan en seco dives y protegen al ADC."),
+            ("Nautilus", "Meta / Blind", "Engage confiable con Q + R y enorme cadena de CC en línea."),
+            ("Thresh", "Meta / Blind", "Versátil en cualquier draft: linterna (W) para salvar y Q/E para iniciar."),
+            ("Lulu", "Counter", "Polimorfia (W) y R para neutralizar asesinos y potenciar a tu carry."),
+            ("Milio", "Sinergia", "Limpieza de CC en área con R, rango extra y peel constante."),
+            ("Neeko", "Sinergia", "Daño AP extra en bot y engage sorpresa en área con E + R."),
+            ("Leona", "Sinergia", "Frontline dura e iniciación directa para castigar líneas inmóviles."),
+            ("Nami", "Main / Confort", "Sustain en línea, velocidad de movimiento y contra-engage con Q + R."),
+            ("Rakan", "Sinergia", "Engage rápido desde lejos con W + R y gran movilidad en equipo."),
+            ("Morgana", "Counter", "Escudo Negro (E) que anula ganchos y cadenas de CC enemigas."),
+        ],
+    }
+
+    safe_lower = normalize_champ_name(safe["pick"]).lower()
+
+    role_champ_sets: dict[str, set[str]] = {
+        "ADC": ADC_CHAMPS | {"Caitlyn", "Jinx", "Xayah", "Kai'Sa", "Ezreal", "Jhin", "Vayne", "Tristana", "Draven", "Nilah", "Kog'Maw", "Lucian", "Samira", "Miss Fortune", "Sivir", "Twitch", "Smolder", "Zeri", "Aphelios", "Kalista", "Corki"},
+        "Support": SUPPORT_TANK_CHAMPS | {"Lulu", "Janna", "Milio", "Nami", "Soraka", "Sona", "Karma", "Yuumi", "Seraphine", "Renata Glasc", "Morgana", "Neeko", "Lux", "Brand", "Senna", "Thresh", "Rakan", "Pyke", "Braum", "Nautilus", "Leona", "Alistar", "Blitzcrank", "Taric", "Zyra", "Vel'Koz", "Xerath", "Swain", "Bard", "Poppy"},
+        "Mid": AP_THREAT_CHAMPS | {"Yasuo", "Yone", "Zed", "Talon", "Akali", "Tristana", "Galio", "Vex", "Lissandra", "Malzahar", "Orianna", "Syndra", "Ahri", "Viktor", "Hwei", "Neeko", "Pantheon", "Renekton", "Sylas", "Fizz", "Katarina", "LeBlanc", "Lux", "Veigar", "Aurelion Sol", "Cassiopeia", "Taliyah", "Anivia", "Azir", "Ryze", "Vladimir", "Swain", "Kassadin"},
+        "Top": TANK_CHAMPS | {"Garen", "Darius", "Aatrox", "Renekton", "Mordekaiser", "Camille", "Fiora", "Jax", "Sett", "Irelia", "Shen", "Poppy", "Dr. Mundo", "Ornn", "Malphite", "Quinn", "Vayne", "Kayle", "Yorick", "Illaoi", "Urgot", "K'Sante", "Riven", "Gangplank", "Gnar", "Jayce", "Kennen", "Rumble", "Teemo", "Volibear", "Trundle", "Nasus", "Sion", "Cho'Gath", "Tahm Kench", "Ambessa", "Aurora", "Gwen"},
+        "Jungla": {"Amumu", "Vi", "Jarvan IV", "Nocturne", "Sejuani", "Poppy", "Viego", "Zac", "Volibear", "Xin Zhao", "Lee Sin", "Kayn", "Kha'Zix", "Hecarim", "Udyr", "Kindred", "Evelynn", "Lillia", "Wukong", "Rammus", "Warwick", "Master Yi", "Bel'Veth", "Briar", "Diana", "Ekko", "Elise", "Fiddlesticks", "Gragas", "Graves", "Ivern", "Karthus", "Maokai", "Nidalee", "Nunu & Willump", "Rek'Sai", "Rengar", "Shaco", "Shyvana", "Skarner", "Taliyah", "Trundle", "Pantheon"},
+    }
+    valid_role_champs = {normalize_champ_name(x).lower() for x in role_champ_sets.get(role, set())}
+
+    # 2) Tarjeta ⚔️ Counter (Anti-Rival si hay rival/enemigos; ✨ Meta / Blind si aún no hay enemigos)
+    def _build_counter_option(excluded: set[str]) -> dict:
+        if opp:
+            opp_entry = _lookup_champ_matchups(opp, role)
+            for cname in opp_entry.get("weak", []):
+                cn = normalize_champ_name(cname)
+                if cn.lower() not in excluded and cn.lower() != opp.lower() and (not valid_role_champs or cn.lower() in valid_role_champs):
+                    return {
+                        "pick": cn,
+                        "reason": f"Counter directo contra {opp}: castiga su patrón de línea y peleas.",
+                        "is_blind": False,
+                        "tag": "⚔️ Counter (Anti-Rival)",
+                    }
+        # Si no hay rival directo pero sí enemigos revelados -> mejor respuesta al draft enemigo
+        if clean_enemies:
+            if role == "ADC":
+                cands = (
+                    [("Vayne", f"Derrite tanques ({', '.join(tanks[:2])}) con daño verdadero (W)."), ("Varus", f"Daño por % vida (W) y anti-curación (E) contra {', '.join(tanks[:2])}.")]
+                    if len(tanks) >= 2
+                    else (
+                        [("Xayah", f"Tu R neutraliza el dive de {', '.join(divers[:2])} y castiga con E."), ("Ezreal", f"Kiteo seguro con E frente al dive de {', '.join(divers[:2])}.")]
+                        if len(divers) >= 2
+                        else [("Caitlyn", "Presión de rango desde nivel 1 para controlar la línea y dragones."), ("Jinx", "Escala con resets en peleas contra este draft enemigo.")]
+                    )
+                )
+            elif role == "Support":
+                cands = (
+                    [("Braum", f"Escudo (E) y pasiva para frenar el dive de {', '.join(divers[:2])}."), ("Lulu", f"Polimorfia (W) y R para anular a {', '.join(divers[:2])}.")]
+                    if len(divers) >= 2
+                    else [("Nautilus", "CC confiable (Q + R) para castigar al carry enemigo en línea."), ("Morgana", "Escudo Negro (E) para bloquear iniciaciones y CC rivales.")]
+                )
+            elif role == "Mid":
+                cands = (
+                    [("Vex", f"Tu pasiva y W cortan los dashes de {', '.join(divers[:2])}."), ("Lissandra", f"Congela el dive de {', '.join(divers[:2])} con W + R.")]
+                    if len(divers) >= 2
+                    else [("Syndra", "Presión de rango y burst directo sobre el carry enemigo."), ("Galio", f"Aguanta el daño AP de {', '.join(ap_enemies[:2]) or 'Mid'} y rota con R.")]
+                )
+            elif role == "Top":
+                cands = (
+                    [("Malphite", "Escala con armadura y domina teamfights contra mucho daño AD."), ("Poppy", "Bloquea dashes enemigos con W y controla peleas.")]
+                    if ad_enemy_count >= 3 or len(divers) >= 2
+                    else [("Mordekaiser", "Aísla al carry/tanque rival con R y domina duelos 1v1."), ("Dr. Mundo", "Ignora CC con pasiva y aguanta fácil el daño mágico rival.")]
+                )
+            else:
+                cands = (
+                    [("Poppy", f"Corta los dashes de {', '.join(divers[:2])} con W y protege a tus carries."), ("Amumu", "CC en área con Q + R para castigar el dive enemigo.")]
+                    if len(divers) >= 2
+                    else [("Vi", "Engage directo con R sobre el carry enemigo más peligroso."), ("Jarvan IV", "Presión temprana y encierro en área con R.")]
+                )
+            for cn_raw, creason in cands:
+                cn = normalize_champ_name(cn_raw)
+                if cn.lower() not in excluded:
+                    return {
+                        "pick": cn,
+                        "reason": creason,
+                        "is_blind": False,
+                        "tag": "⚔️ Counter (Anti-Rival)",
+                    }
+        # Sin enemigos revelados (o sin match previo) -> mejor Meta / Blind del rol
+        for cn_raw, ctag, creason in role_meta_pools.get(role, role_meta_pools["ADC"]):
+            cn = normalize_champ_name(cn_raw)
+            if cn.lower() not in excluded:
+                is_bl = not bool(clean_enemies or opp)
+                return {
+                    "pick": cn,
+                    "reason": (
+                        f"Blind-pick sólido en {role} mientras se revela el draft rival: {creason[0].lower() + creason[1:]}"
+                        if is_bl
+                        else creason
+                    ),
+                    "is_blind": is_bl,
+                    "tag": "✨ Meta / Blind" if is_bl else "⚔️ Counter (Anti-Rival)",
+                }
+        fallback_p = role_meta_pools.get(role, role_meta_pools["ADC"])[0]
+        return {"pick": fallback_p[0], "reason": fallback_p[2], "is_blind": True, "tag": "✨ Meta / Blind"}
+
+    counter_opt = _build_counter_option(unavailable | {safe_lower})
+    counter_lower = normalize_champ_name(counter_opt["pick"]).lower()
+
+    # 3) Tarjeta 🔀 Flex (Equipo) — nunca repite ni Segura ni Counter
+    used_main_2 = unavailable | {safe_lower, counter_lower}
+    if normalize_champ_name(flex_opt["pick"]).lower() in used_main_2:
+        flex_opt = _build_flex_option(role, comp, used_main_2, divers, tanks)
+    # Si _build_flex_option agotó sus 2 opciones por bans/colisión, tomar del pool del rol sin repetir
+    if normalize_champ_name(flex_opt["pick"]).lower() in {safe_lower, counter_lower}:
+        for cn_raw, ctag, creason in role_meta_pools.get(role, role_meta_pools["ADC"]):
+            cn = normalize_champ_name(cn_raw)
+            if cn.lower() not in used_main_2:
+                flex_opt = {"pick": cn, "reason": creason}
+                break
 
     # Enriquecimiento opcional con Gemini para Opción Flex si hay enemigos revelados
     if allow_gemini and config.GEMINI_API_KEY and clean_enemies:
         c_key = f"flex_v2:{role}:{opp or ''}:{comp['summary']}:{','.join(sorted(clean_enemies))}"
         with _gemini_lock:
             g_cp = _gemini_cp_cache.get(c_key)
-        if g_cp and normalize_champ_name(g_cp["pick"]).lower() not in unavailable:
+        if g_cp and normalize_champ_name(g_cp["pick"]).lower() not in used_main_2:
             flex_opt = {"pick": g_cp["pick"], "reason": g_cp["reason"]}
         elif not g_cp:
             prompt = (
                 f'Devuelve SOLO JSON con claves exactas "pick", "reason" (1 frase corta en español LAS). '
                 f"Eres coach de LoL. Mi rol es {role}. Necesidades de mi equipo: {comp['summary']}. "
                 f"Rival directo: {opp or 'no revelado'}. Enemigos: {', '.join(clean_enemies)}. "
-                f"No repitas {safe['pick']} ni uses ninguno de [{', '.join(unavailable)}]. "
+                f"No repitas {safe['pick']} ni {counter_opt['pick']} ni uses ninguno de [{', '.join(unavailable)}]. "
                 f"Recomienda 1 campeón flexible del meta actual que tape el hueco de mi equipo o haga hard-counter, "
                 f"explicando en 1 línea por qué el equipo lo necesita (usa Q, W, E, R o pasiva)."
             )
             _request_gemini_counterpick_async(c_key, prompt)
 
-    # Puntaje visual estilo iTero (0-100 + Nota S/A/B + 3 factores: Counter, Sinergia, Dominio)
-    def _score_draft_pick(pick_name: str, is_safe: bool) -> dict:
+    flex_lower = normalize_champ_name(flex_opt.get("pick", "")).lower()
+
+    # Puntaje visual (0-100 + Nota S+/S/A/B + 3 factores: Counter, Sinergia, Dominio)
+    def _score_draft_pick(pick_name: str, kind: str = "safe") -> dict:
         pn = normalize_champ_name(pick_name)
         in_hot = pn in set(memory.get("hot_pool", []))
         in_cold = pn in set(memory.get("cold_picks", []))
-        mastery = 88 if in_hot else (42 if in_cold else (74 if is_safe else 66))
-        counter = 84 if (len(clean_enemies) >= 2) else 76
+        mastery = 88 if in_hot else (42 if in_cold else (76 if kind == "safe" else (70 if kind == "counter" else 68)))
+        counter = 89 if (kind == "counter" and (opp or clean_enemies)) else (84 if len(clean_enemies) >= 2 else 77)
         if pn in ("Varus", "Kog'Maw", "Vayne") and len(tanks) >= 2:
             counter = 94
         elif pn in ("Vex", "Braum", "Poppy") and len(divers) >= 2:
             counter = 93
         elif pn in ("Malphite", "Rammus") and ad_enemy_count >= 3:
             counter = 95
-        synergy = 86 if (not is_safe and comp.get("needs")) else 80
+        synergy = 88 if (kind == "flex" and comp.get("needs")) else 80
         if comp.get("need_ap") and pn in AP_THREAT_CHAMPS:
             synergy = 94
         elif comp.get("need_frontline") and (pn in TANK_CHAMPS or pn in SUPPORT_TANK_CHAMPS):
             synergy = 94
-        total = int(round(mastery * 0.38 + counter * 0.34 + synergy * 0.28))
+        total = int(round(mastery * 0.36 + counter * 0.36 + synergy * 0.28))
         grade = "S+" if total >= 90 else ("S" if total >= 84 else ("A" if total >= 76 else "B"))
         return {
             "score": total,
@@ -810,8 +974,70 @@ def get_draft_counterpick(
             ],
         }
 
-    safe_sc = _score_draft_pick(safe["pick"], True)
-    flex_sc = _score_draft_pick(flex_opt.get("pick", ""), False)
+    safe_sc = _score_draft_pick(safe["pick"], "safe")
+    counter_sc = _score_draft_pick(counter_opt["pick"], "counter")
+    flex_sc = _score_draft_pick(flex_opt.get("pick", ""), "flex")
+
+    # 4) +3 Opciones Extra colapsables (sin repetir ninguno de los 3 principales ni baneados/pickeados)
+    used_all = set(unavailable) | {safe_lower, counter_lower, flex_lower}
+    extra_candidates: list[tuple[str, str, str]] = []
+    # a) Campeones en forma del jugador que correspondan al rol
+    for hc in memory.get("hot_pool", []):
+        hcn = normalize_champ_name(hc)
+        if hcn.lower() in valid_role_champs:
+            extra_candidates.append((hcn, "Main / Confort", "Alto rendimiento reciente en tu historial para este rol."))
+    # b) Counters adicionales contra el rival directo si existe (solo campeones válidos del rol)
+    if opp:
+        opp_entry = _lookup_champ_matchups(opp, role)
+        for cname in opp_entry.get("weak", []):
+            cn = normalize_champ_name(cname)
+            if not valid_role_champs or cn.lower() in valid_role_champs:
+                extra_candidates.append((cn, "Counter", f"Matchup favorable contra {opp} en línea."))
+    # c) Pool curado del rol
+    extra_candidates.extend(role_meta_pools.get(role, role_meta_pools["ADC"]))
+
+    extra_options: list[dict] = []
+    seen_extra: set[str] = set()
+    for cn_raw, ctag, creason in extra_candidates:
+        cn = normalize_champ_name(cn_raw)
+        cl = cn.lower()
+        if not cl or cl in used_all or cl in seen_extra:
+            continue
+        seen_extra.add(cl)
+        kind = "counter" if "Counter" in ctag else ("safe" if "Main" in ctag else "flex")
+        sc = _score_draft_pick(cn, kind)
+        extra_options.append({
+            "pick": cn,
+            "icon": get_champion_icon(cn),
+            "tag": ctag,
+            "reason": creason,
+            "grade": sc["grade"],
+            "score": sc["score"],
+        })
+        if len(extra_options) >= 3:
+            break
+
+    # Fallback de seguridad si los bans/picks dejaron < 3 extras (nunca duplica los 3 principales)
+    if len(extra_options) < 3:
+        main_only = {safe_lower, counter_lower, flex_lower}
+        for cn_raw, ctag, creason in role_meta_pools.get(role, role_meta_pools["ADC"]):
+            cn = normalize_champ_name(cn_raw)
+            cl = cn.lower()
+            if cl in main_only or cl in seen_extra:
+                continue
+            seen_extra.add(cl)
+            sc = _score_draft_pick(cn, "flex")
+            extra_options.append({
+                "pick": cn,
+                "icon": get_champion_icon(cn),
+                "tag": ctag,
+                "reason": creason,
+                "grade": sc["grade"],
+                "score": sc["score"],
+            })
+            if len(extra_options) >= 3:
+                break
+
     comp_meter = [
         {"label": "AD", "ok": not comp.get("need_ad", False)},
         {"label": "AP", "ok": not comp.get("need_ap", False)},
@@ -828,10 +1054,22 @@ def get_draft_counterpick(
             "pick": safe["pick"],
             "alt": safe["alt"],
             "reason": safe["reason"],
+            "tag": "🛡️ Segura (Tu Main)",
             "icon": get_champion_icon(safe["pick"]),
             **safe_sc,
         },
-        "flex_option": {**flex_opt, "icon": get_champion_icon(flex_opt.get("pick")), **flex_sc},
+        "counter_option": {
+            **counter_opt,
+            "icon": get_champion_icon(counter_opt.get("pick")),
+            **counter_sc,
+        },
+        "flex_option": {
+            **flex_opt,
+            "tag": "🔀 Flex (Equipo)",
+            "icon": get_champion_icon(flex_opt.get("pick")),
+            **flex_sc,
+        },
+        "extra_options": extra_options,
         "comp_meter": comp_meter,
         "team_needs": comp["needs"],
         "team_summary": comp["summary"],

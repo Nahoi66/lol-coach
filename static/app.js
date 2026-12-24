@@ -790,15 +790,64 @@ function setList(elId, items) {
   });
 }
 
+let _draftPreview = null;
+let _cpExtraOpen = false;
+let _lastCpPicks = { safe: '', counter: '', flex: '' };
+
+function toggleCpExtraOptions() {
+  _cpExtraOpen = !_cpExtraOpen;
+  const listEl = document.getElementById('cp-extra-list');
+  const btn = document.getElementById('btn-cp-more');
+  if (listEl) listEl.classList.toggle('hidden', !_cpExtraOpen);
+  if (btn) btn.textContent = _cpExtraOpen ? '▴ Ocultar opciones extra' : '▾ Ver más opciones (+3)';
+}
+
+function previewDraftOption(slot) {
+  const champ = _lastCpPicks[slot];
+  if (champ) previewDraftChamp(champ);
+}
+
+async function previewDraftChamp(champName) {
+  if (!champName) return;
+  try {
+    const res = await fetch(`/api/preview-champ?champ=${encodeURIComponent(champName)}`);
+    const j = await res.json().catch(() => ({}));
+    if (res.ok && j.ok && j.advice) {
+      _draftPreview = { champ: j.champ || champName, advice: j.advice };
+      fetchState();
+    }
+  } catch (e) {}
+}
+
+function clearDraftPreview() {
+  _draftPreview = null;
+  fetchState();
+}
+
 function renderChampSelect(data) {
   const cs = data.champ_select || {};
-  const adv = data.champ_select_advice;
   const cp = data.draft_counterpick;
   const ban = data.ban_recommendation;
 
   // Cabecera visible de ROL DETECTADO + Rival directo
   const roleLabel = (cs.my_role_label || (ban && ban.role) || 'ADC').toUpperCase();
   const isAramCs = Boolean(cs.is_aram || (cs.game_mode && String(cs.game_mode).toUpperCase() === 'ARAM'));
+  if (cs.my_champ_locked || isAramCs) {
+    _draftPreview = null;
+  }
+  const isPreviewing = Boolean(_draftPreview && _draftPreview.advice && !cs.my_champ_locked && !isAramCs);
+  const adv = isPreviewing ? _draftPreview.advice : data.champ_select_advice;
+  const activeChampDisplay = isPreviewing ? _draftPreview.champ : (cs.my_champ || 'Eligiendo...');
+
+  const prevBanner = document.getElementById('cs-preview-banner');
+  const prevText = document.getElementById('cs-preview-text');
+  if (prevBanner) {
+    prevBanner.classList.toggle('hidden', !isPreviewing);
+    if (isPreviewing && prevText) {
+      const realPick = (cs.my_champ && cs.my_champ !== 'Sin elegir') ? ` (tu pick actual en LoL: ${cs.my_champ})` : '';
+      prevText.textContent = `👁️ Previsualizando: ${_draftPreview.champ}${realPick}`;
+    }
+  }
   const roleEl = document.getElementById('cs-detected-role');
   if (roleEl) roleEl.textContent = isAramCs ? '❄️ MODO ARAM' : `ROL DETECTADO: ${roleLabel}`;
   const oppEl = document.getElementById('cs-direct-opponent');
@@ -831,12 +880,18 @@ function renderChampSelect(data) {
     coldCard.classList.add('hidden');
   }
 
-  // Mostrar bloque dual: ⭐ Opción Segura + 🧩 Opción Flex (oculto en ARAM)
+  // Mostrar 3 tarjetas principales (Segura + Counter/Blind + Flex) + botón colapsable (+3) (oculto en ARAM)
   const cpCard = document.getElementById('cs-counterpick-card');
   if (cpCard && !isAramCs && cp && !cs.my_champ_locked) {
     cpCard.classList.remove('hidden');
     const safe = cp.safe_option || { pick: cp.pick, reason: cp.reason };
+    const counter = cp.counter_option || { pick: '--', reason: '', tag: '⚔️ Counter (Anti-Rival)' };
     const flex = cp.flex_option || { pick: cp.alt || '--', reason: '' };
+    _lastCpPicks = {
+      safe: safe.pick || '',
+      counter: counter.pick || '',
+      flex: flex.pick || '',
+    };
     document.getElementById('cp-team-needs').textContent = cp.team_summary || 'Composición balanceada';
 
     const meterEl = document.getElementById('cp-comp-meter');
@@ -866,24 +921,72 @@ function renderChampSelect(data) {
       }
     };
     renderScore('cp-safe-score', 'cp-safe-bars', safe);
+    renderScore('cp-counter-score', 'cp-counter-bars', counter);
     renderScore('cp-flex-score', 'cp-flex-bars', flex);
 
+    const safeLbl = document.getElementById('cp-safe-label');
+    if (safeLbl) safeLbl.textContent = safe.tag || '🛡️ Segura (Tu Main)';
+    const cntLbl = document.getElementById('cp-counter-label');
+    if (cntLbl) cntLbl.textContent = counter.tag || (counter.is_blind ? '✨ Meta / Blind' : '⚔️ Counter (Anti-Rival)');
+    const flexLbl = document.getElementById('cp-flex-label');
+    if (flexLbl) flexLbl.textContent = flex.tag || '🔀 Flex (Equipo)';
+
     const safeImg = safe.icon ? `<img class="champ-icon-sm" src="${safe.icon}" alt="${safe.pick}" /> ` : '';
+    const cntImg = counter.icon ? `<img class="champ-icon-sm" src="${counter.icon}" alt="${counter.pick}" /> ` : '';
     const flexImg = flex.icon ? `<img class="champ-icon-sm" src="${flex.icon}" alt="${flex.pick}" /> ` : '';
     document.getElementById('cp-safe-pick').innerHTML = `${safeImg}${safe.pick}`;
     document.getElementById('cp-role').textContent = `(${cp.role})`;
     document.getElementById('cp-safe-reason').textContent = safe.reason;
+    document.getElementById('cp-counter-pick').innerHTML = `${cntImg}${counter.pick}`;
+    document.getElementById('cp-counter-reason').textContent = counter.reason;
     document.getElementById('cp-flex-pick').innerHTML = `${flexImg}${flex.pick}`;
     document.getElementById('cp-flex-reason').textContent = flex.reason;
+
+    const prevName = isPreviewing ? String(_draftPreview.champ || '').toLowerCase() : '';
+    const markPrev = (id, name) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('is-previewing', Boolean(prevName && String(name || '').toLowerCase() === prevName));
+    };
+    markPrev('cp-card-safe', safe.pick);
+    markPrev('cp-card-counter', counter.pick);
+    markPrev('cp-card-flex', flex.pick);
+
+    // +3 opciones extra colapsables
+    const extraList = document.getElementById('cp-extra-list');
+    const moreBtn = document.getElementById('btn-cp-more');
+    const extras = Array.isArray(cp.extra_options) ? cp.extra_options : [];
+    if (moreBtn) {
+      moreBtn.classList.toggle('hidden', extras.length === 0);
+      moreBtn.textContent = _cpExtraOpen ? '▴ Ocultar opciones extra' : `▾ Ver más opciones (+${extras.length})`;
+    }
+    if (extraList) {
+      extraList.classList.toggle('hidden', !_cpExtraOpen || extras.length === 0);
+      extraList.innerHTML = extras.map(ex => {
+        const g = ex.grade || 'A';
+        const gCls = g.startsWith('S') ? 'grade-s' : (g === 'A' ? 'grade-a' : 'grade-b');
+        const img = ex.icon ? `<img class="champ-icon-xs" style="margin-right:0;" src="${ex.icon}" alt="${ex.pick}" />` : '';
+        const isSel = prevName && String(ex.pick || '').toLowerCase() === prevName ? ' is-previewing' : '';
+        const safeArg = String(ex.pick || '').replace(/'/g, "\\'");
+        return `<div class="cp-extra-row${isSel}" onclick="previewDraftChamp('${safeArg}')" title="Clic para previsualizar Runas, Habilidades y Hechizos">
+          <div class="cp-extra-left">
+            ${img}
+            <strong>${ex.pick}</strong>
+            <span class="draft-grade ${gCls}" style="font-size:0.68rem;padding:1px 6px;">${g}</span>
+            <span class="cp-extra-tag">${ex.tag || 'Alternativa'}</span>
+          </div>
+          <div class="cp-extra-reason">${ex.reason || ''}</div>
+        </div>`;
+      }).join('');
+    }
   } else if (cpCard) {
     cpCard.classList.add('hidden');
   }
 
   const champBadgeEl = document.getElementById('cs-champ-badge');
   if (adv && adv.champ_icon) {
-    champBadgeEl.innerHTML = `<span class="champ-badge-inner"><img class="champ-icon-sm" src="${adv.champ_icon}" alt="${cs.my_champ}" />${cs.my_champ || 'Eligiendo...'}</span>`;
+    champBadgeEl.innerHTML = `<span class="champ-badge-inner"><img class="champ-icon-sm" src="${adv.champ_icon}" alt="${activeChampDisplay}" />${activeChampDisplay}</span>`;
   } else {
-    champBadgeEl.textContent = cs.my_champ || 'Eligiendo...';
+    champBadgeEl.textContent = activeChampDisplay;
   }
 
   const csEnemiesEl = document.getElementById('cs-enemies');
@@ -2510,7 +2613,7 @@ let _fbImageBlob = null;
 let _fbImageMime = 'image/webp';
 let _fbImageName = 'feedback.webp';
 let _fbPreviewUrl = null;
-let _cachedAppVersion = '1.0.3';
+let _cachedAppVersion = '1.0.4';
 
 function clearFeedbackImage() {
   _fbImageBlob = null;

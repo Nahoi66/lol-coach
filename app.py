@@ -1173,6 +1173,30 @@ def api_apply_item_set():
     return jsonify(res), (200 if res.get("ok") else 400)
 
 
+@app.route("/api/preview-champ")
+def api_preview_champ():
+    """Previsualiza Runas, Habilidades, Hechizos y Matchups de una recomendación del Draft en Fase 1."""
+    champ = str(request.args.get("champ") or "").strip()
+    if not champ:
+        return jsonify({"ok": False, "error": "Falta parámetro champ."}), 400
+    with state_lock:
+        snapshot = dict(app_state)
+    if snapshot.get("demo_mode") == "champ_select":
+        snapshot.update(_build_demo_state("champ_select", snapshot.get("demo_role", "bottom")))
+    cs = snapshot.get("champ_select") or {}
+    role = str(request.args.get("role") or cs.get("my_role") or "bottom").strip()
+    enemies = cs.get("enemies") or []
+    opp = cs.get("direct_opponent")
+    adv = get_champ_select_advice(
+        my_champ=champ,
+        my_role=role,
+        enemies=enemies,
+        direct_opponent=opp,
+        allow_gemini=False,
+    )
+    return jsonify({"ok": True, "champ": champ, "advice": adv})
+
+
 @app.route("/api/meta-status")
 def api_meta_status():
     """Devuelve el estado y origen actual de meta_patch.json (remoto vs caché vs fallback local)."""
