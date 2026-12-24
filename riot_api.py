@@ -331,6 +331,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
     teammate_map: dict[str, dict] = {}
     champ_map: dict[str, dict] = {}
     match_chron: list[dict] = []
+    history_import_rows: list[dict] = []
 
     for m in matches:
         info = m.get("info", {}) or {}
@@ -492,6 +493,62 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
                 "kda": f"{k}/{d}/{a}",
             }
         )
+        # Preparar entrada completa para importar automáticamente a historial.csv (sin duplicados por Match_ID)
+        try:
+            from datetime import datetime as _dt
+            end_ms = info.get("gameEndTimestamp") or (
+                (int(info.get("gameCreation") or 0) + int(dur_sec * 1000))
+                if info.get("gameCreation")
+                else 0
+            )
+            fecha_str = (
+                _dt.fromtimestamp(float(end_ms) / 1000.0).strftime("%Y-%m-%d %H:%M")
+                if end_ms
+                else _dt.now().strftime("%Y-%m-%d %H:%M")
+            )
+            allies_snap = []
+            enemies_snap = []
+            for p_item in parts:
+                p_iids = [
+                    str(p_item.get(f"item{idx}", 0) or "")
+                    for idx in range(6)
+                    if int(p_item.get(f"item{idx}", 0) or 0) > 0
+                ]
+                p_entry = {
+                    "name": str(p_item.get("riotIdGameName") or p_item.get("summonerName") or "")[:24],
+                    "champion": normalize_champ_name(p_item.get("championName", "")),
+                    "kills": int(p_item.get("kills", 0) or 0),
+                    "deaths": int(p_item.get("deaths", 0) or 0),
+                    "assists": int(p_item.get("assists", 0) or 0),
+                    "cs": int(p_item.get("totalMinionsKilled", 0) or 0) + int(p_item.get("neutralMinionsKilled", 0) or 0),
+                    "ward_score": round(float(p_item.get("visionScore", 0.0) or 0.0), 1),
+                    "item_ids": p_iids,
+                    "is_me": p_item.get("puuid") == puuid,
+                }
+                if p_item.get("teamId") == my_team_id:
+                    allies_snap.append(p_entry)
+                else:
+                    enemies_snap.append(p_entry)
+            history_import_rows.append(
+                {
+                    "Fecha": fecha_str,
+                    "Cola": "Flexible" if is_flex else "Solo/Dúo",
+                    "Champ": cname,
+                    "Rol": role_lbl,
+                    "K": k,
+                    "D": d,
+                    "A": a,
+                    "CS_min": round(cs_m, 2),
+                    "KP": round(kp_val, 1),
+                    "Duracion_min": round(dur_min, 1),
+                    "Resultado": "V" if win else "D",
+                    "LP_delta": "",
+                    "Match_ID": str(mid_str or ""),
+                    "detail_snapshot": {"allies": allies_snap, "enemies": enemies_snap},
+                }
+            )
+        except Exception:
+            pass
 
     if total_g == 0:
         return {"ok": False, "error": "No se pudieron procesar partidas válidas desde Riot API."}
@@ -725,6 +782,13 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         "tl_games": tl_n,
         "is_sup": is_sup_main,
     }
+
+    # Importar automáticamente las partidas reales a historial.csv (por Match_ID, sin duplicar)
+    try:
+        from history import import_matches_to_history
+        import_matches_to_history(history_import_rows, queue_label=("Flexible" if is_flex else "Solo/Dúo"))
+    except Exception:
+        pass
 
     sorted_roles = sorted(role_counts.items(), key=lambda x: (-x[1], x[0]))
     secondary_role = sorted_roles[1][0] if (len(sorted_roles) >= 2 and sorted_roles[1][1] >= 2) else None

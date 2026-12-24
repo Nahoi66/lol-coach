@@ -6,7 +6,7 @@ from config import BASE_DIR, HISTORY_CSV_PATH, get_base_pool
 from champion_data import normalize_champ_name
 from visual_icons import get_champion_icon
 
-CSV_HEADERS = ["Fecha", "Cola", "Champ", "Rol", "K", "D", "A", "CS_min", "KP", "Duracion_min", "Resultado", "LP_delta"]
+CSV_HEADERS = ["Fecha", "Cola", "Champ", "Rol", "K", "D", "A", "CS_min", "KP", "Duracion_min", "Resultado", "LP_delta", "Match_ID"]
 VALID_QUEUES = ("Solo/Dúo", "Flexible", "Normal", "ARAM")
 COACH_MEMORY_PATH = BASE_DIR / "coach_memory.json"
 PROFILE_ANALYSIS_PATH = BASE_DIR / "cache" / "profile_analysis.json"
@@ -176,6 +176,7 @@ def save_game_snapshot(live_snapshot: dict, queue_label: str = "Solo/Dúo", lp_d
         "Duracion_min": dur_min,
         "Resultado": result,
         "LP_delta": str(lp_delta or "").strip(),
+        "Match_ID": str(live_snapshot.get("match_id", "") or "").strip(),
     }
     # Si el CSV antiguo no tiene la columna Cola/LP_delta, migrarlo en caliente sin perder filas
     existing = read_history()
@@ -216,6 +217,7 @@ def read_history(queue_filter: str | None = None) -> list[dict]:
                             "Duracion_min": float(r.get("Duracion_min", 0.0)),
                             "Resultado": str(r.get("Resultado", "") or "").strip().upper(),
                             "LP_delta": str(r.get("LP_delta", "") or "").strip(),
+                            "Match_ID": str(r.get("Match_ID", "") or "").strip(),
                         }
                     )
                 except Exception:
@@ -223,6 +225,83 @@ def read_history(queue_filter: str | None = None) -> list[dict]:
     except Exception:
         return []
     return rows
+
+
+def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo") -> int:
+    """
+    Importa automáticamente partidas traídas desde Riot API / Cloudflare Worker a historial.csv,
+    deduplicando por Match_ID y por firma (Cola, Champ, K/D/A, duración aproximada) para
+    conservar intactas las partidas ya guardadas en vivo y no duplicar nunca.
+    """
+    if not entries:
+        return 0
+    ensure_history_file()
+    existing = read_history()
+    existing_ids = {r.get("Match_ID", "") for r in existing if r.get("Match_ID")}
+    existing_sigs = {
+        (
+            r.get("Cola", ""),
+            r.get("Champ", ""),
+            int(r.get("K", 0)),
+            int(r.get("D", 0)),
+            int(r.get("A", 0)),
+            int(round(float(r.get("Duracion_min", 0.0)))),
+        )
+        for r in existing
+    }
+
+    cola_norm = _normalize_queue_name(queue_label)
+    added = 0
+    for ent in entries:
+        mid = str(ent.get("Match_ID", "") or "").strip()
+        champ = normalize_champ_name(ent.get("Champ", ""))
+        if not champ or champ == "Sin elegir":
+            continue
+        cola = _normalize_queue_name(ent.get("Cola") or cola_norm)
+        k = int(ent.get("K", 0) or 0)
+        d = int(ent.get("D", 0) or 0)
+        a = int(ent.get("A", 0) or 0)
+        dur = round(float(ent.get("Duracion_min", 0.0) or 0.0), 1)
+        sig = (cola, champ, k, d, a, int(round(dur)))
+        if (mid and mid in existing_ids) or sig in existing_sigs:
+            continue
+
+        fecha_str = str(ent.get("Fecha") or datetime.now().strftime("%Y-%m-%d %H:%M")).strip()
+        row = {
+            "Fecha": fecha_str,
+            "Cola": cola,
+            "Champ": champ,
+            "Rol": str(ent.get("Rol") or "ADC"),
+            "K": k,
+            "D": d,
+            "A": a,
+            "CS_min": round(float(ent.get("CS_min", 0.0) or 0.0), 2),
+            "KP": round(float(ent.get("KP", 0.0) or 0.0), 1),
+            "Duracion_min": dur,
+            "Resultado": str(ent.get("Resultado", "") or "").strip().upper(),
+            "LP_delta": str(ent.get("LP_delta", "") or "").strip(),
+            "Match_ID": mid,
+        }
+        existing.append(row)
+        if mid:
+            existing_ids.add(mid)
+        existing_sigs.add(sig)
+        added += 1
+
+        # Guardar también detalle 5v5 si viene incluido desde Match-V5/Worker
+        if isinstance(ent.get("detail_snapshot"), dict):
+            _save_match_detail(f"{fecha_str}|{champ}", ent["detail_snapshot"])
+
+    if added > 0:
+        existing.sort(key=lambda r: str(r.get("Fecha", "")))
+        with open(HISTORY_CSV_PATH, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=CSV_HEADERS)
+            writer.writeheader()
+            for r in existing:
+                writer.writerow({col: r.get(col, "") for col in CSV_HEADERS})
+        if cola_norm == "Solo/Dúo":
+            rebuild_coach_memory()
+    return added
 
 
 def _block_meets_level(games: list[dict], lvl: dict) -> bool:
