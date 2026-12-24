@@ -2712,7 +2712,7 @@ let _fbImageBlob = null;
 let _fbImageMime = 'image/webp';
 let _fbImageName = 'feedback.webp';
 let _fbPreviewUrl = null;
-let _cachedAppVersion = '1.0.7';
+let _cachedAppVersion = '1.0.8';
 
 function clearFeedbackImage() {
   _fbImageBlob = null;
@@ -2940,16 +2940,25 @@ async function submitFeedback() {
     });
     const data = await res.json();
     if (!res.ok) {
-      statusEl.textContent = data.error || 'Error al enviar.';
+      statusEl.textContent = `⚠️ ${data.error || 'Error al enviar el reporte.'}`;
+      statusEl.style.color = '#fca5a5';
       return;
     }
-    statusEl.textContent = data.discord_sent
-      ? `✅ Enviado a Discord${_fbImageBlob ? ' con captura' : ''} y guardado en feedback/${data.saved_file}`
-      : `✅ Guardado en feedback/${data.saved_file}` + (data.discord_configured ? ` (Discord: ${data.discord_error})` : ' (configura Webhook Discord en ⚙️ Perfil para recibirlo al celular)');
-    clearFeedbackImage();
-    setTimeout(() => closeModal('modal-feedback'), 1800);
+    if (data.discord_sent) {
+      statusEl.textContent = `✅ Enviado a Discord${_fbImageBlob ? ' con captura' : ''} y guardado en feedback/${data.saved_file}`;
+      statusEl.style.color = '#6ee7b7';
+      clearFeedbackImage();
+      setTimeout(() => closeModal('modal-feedback'), 1800);
+    } else {
+      const reason = data.discord_error
+        ? `No se pudo enviar a Discord (${data.discord_error}). Guardado localmente en feedback/${data.saved_file}.`
+        : `Guardado localmente en feedback/${data.saved_file} (Discord no configurado).`;
+      statusEl.textContent = `⚠️ ${reason}`;
+      statusEl.style.color = '#fde047';
+    }
   } catch (e) {
-    statusEl.textContent = 'Error de conexión local.';
+    statusEl.textContent = '⚠️ Error de conexión local al enviar el reporte.';
+    statusEl.style.color = '#fca5a5';
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -3092,8 +3101,10 @@ function setMobileHomeTab(tab) {
 let _latestUpdateInfo = null;
 let _updateBannerDismissed = false;
 
+let _updateInProgress = false;
+
 function handleTopbarUpdateClick() {
-  if (!_latestUpdateInfo || !_latestUpdateInfo.update_available) return;
+  if (_updateInProgress || !_latestUpdateInfo || !_latestUpdateInfo.update_available) return;
   if (_latestUpdateInfo.can_auto_update && _latestUpdateInfo.download_url) {
     _updateBannerDismissed = false;
     renderUpdateBanner(_latestUpdateInfo);
@@ -3113,14 +3124,16 @@ function renderUpdateBanner(info) {
   const verState = document.getElementById('set-version-state');
   const hasUpdate = Boolean(info && info.update_available);
 
+  // Evitar duplicar botones: mostrar el botón dorado superior solo cuando el banner está cerrado (y no hay descarga en curso)
   if (topBtn) {
-    topBtn.classList.toggle('hidden', !hasUpdate);
-    if (hasUpdate) {
+    const showTopBtn = hasUpdate && _updateBannerDismissed && !_updateInProgress;
+    topBtn.classList.toggle('hidden', !showTopBtn);
+    if (showTopBtn) {
       const lv = info.latest_version ? `v${info.latest_version}` : '';
       topBtn.innerHTML = `<span>⚡ Actualizar${lv ? ' ' + lv : ''}</span>`;
     }
   }
-  if (setDot) setDot.classList.toggle('hidden', !hasUpdate);
+  if (setDot) setDot.classList.toggle('hidden', !hasUpdate || _updateInProgress);
   if (verState) {
     if (hasUpdate && info.latest_version) {
       verState.textContent = `v${info.latest_version} disponible`;
@@ -3136,25 +3149,26 @@ function renderUpdateBanner(info) {
     banner.classList.add('hidden');
     return;
   }
-  const latestVer = info.latest_version ? `v${info.latest_version}` : 'nueva versión';
-  textEl.textContent = `✨ Nueva versión ${latestVer} disponible`;
-  if (applyBtn) {
-    const canAuto = Boolean(info.can_auto_update && info.download_url);
-    applyBtn.classList.toggle('hidden', !canAuto);
-    applyBtn.disabled = false;
-  }
-  if (ghBtn) {
-    ghBtn.href = info.release_url || 'https://github.com/Nahoi66/lol-coach/releases/latest';
-    const canAuto = Boolean(info.can_auto_update && info.download_url);
-    ghBtn.classList.toggle('hidden', canAuto);
+  if (!_updateInProgress) {
+    const latestVer = info.latest_version ? `v${info.latest_version}` : 'nueva versión';
+    textEl.textContent = `✨ Nueva versión ${latestVer} disponible`;
+    if (applyBtn) {
+      const canAuto = Boolean(info.can_auto_update && info.download_url);
+      applyBtn.classList.toggle('hidden', !canAuto);
+      applyBtn.disabled = false;
+    }
+    if (ghBtn) {
+      ghBtn.href = info.release_url || 'https://github.com/Nahoi66/lol-coach/releases/latest';
+      const canAuto = Boolean(info.can_auto_update && info.download_url);
+      ghBtn.classList.toggle('hidden', canAuto);
+    }
   }
   banner.classList.remove('hidden');
 }
 
 function dismissUpdateBanner() {
   _updateBannerDismissed = true;
-  const banner = document.getElementById('update-banner');
-  if (banner) banner.classList.add('hidden');
+  renderUpdateBanner(_latestUpdateInfo);
 }
 
 async function checkAppUpdates(force = false) {
@@ -3210,10 +3224,17 @@ async function checkAppUpdates(force = false) {
 }
 
 async function applyAppUpdate() {
-  if (!_latestUpdateInfo || !_latestUpdateInfo.download_url) return;
+  if (_updateInProgress || !_latestUpdateInfo || !_latestUpdateInfo.download_url) return;
+  _updateInProgress = true;
+  const prevVersion = _cachedAppVersion;
+  const relUrl = _latestUpdateInfo.release_url || 'https://github.com/Nahoi66/lol-coach/releases/latest';
   const textEl = document.getElementById('update-banner-text');
   const applyBtn = document.getElementById('btn-apply-update');
-  if (applyBtn) applyBtn.disabled = true;
+  const ghBtn = document.getElementById('btn-github-update');
+  const topBtn = document.getElementById('btn-topbar-update');
+  if (applyBtn) { applyBtn.disabled = true; applyBtn.classList.add('hidden'); }
+  if (topBtn) { topBtn.disabled = true; topBtn.classList.add('hidden'); }
+  if (ghBtn) ghBtn.classList.add('hidden');
   if (textEl) {
     textEl.textContent = '⬇️ Descargando actualización... EloForge se reiniciará solo en unos segundos.';
   }
@@ -3225,32 +3246,47 @@ async function applyAppUpdate() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) {
+      _updateInProgress = false;
       if (textEl) textEl.textContent = `❌ ${data.error || 'No se pudo aplicar la actualización.'}`;
-      if (applyBtn) applyBtn.disabled = false;
+      if (applyBtn) { applyBtn.disabled = false; applyBtn.classList.remove('hidden'); }
       return;
     }
     if (textEl) {
       textEl.textContent = '✅ Actualización descargada. Reiniciando EloForge automáticamente...';
     }
-    // Intentar recargar la pestaña cuando la nueva versión vuelva a levantar en :5000
+    let sawDown = false;
     let tries = 0;
     const pollReload = setInterval(async () => {
       tries += 1;
-      if (tries > 25) {
+      if (tries > 20) {
         clearInterval(pollReload);
+        _updateInProgress = false;
+        if (textEl) {
+          textEl.textContent = '⚠️ El reinicio automático tardó demasiado. Descarga la última versión manualmente:';
+        }
+        if (ghBtn) {
+          ghBtn.href = relUrl;
+          ghBtn.classList.remove('hidden');
+        }
         return;
       }
       try {
         const ping = await fetch('/api/settings', { cache: 'no-store' });
         if (ping.ok) {
-          clearInterval(pollReload);
-          window.location.reload();
+          const pj = await ping.json().catch(() => ({}));
+          if (sawDown || (pj.app_version && pj.app_version !== prevVersion)) {
+            clearInterval(pollReload);
+            window.location.reload();
+          }
         }
-      } catch (err) {}
+      } catch (err) {
+        sawDown = true;
+      }
     }, 1500);
   } catch (e) {
+    _updateInProgress = false;
     if (textEl) textEl.textContent = '❌ Error de conexión al descargar la actualización.';
-    if (applyBtn) applyBtn.disabled = false;
+    if (applyBtn) { applyBtn.disabled = false; applyBtn.classList.remove('hidden'); }
   }
 }
 

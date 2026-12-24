@@ -188,44 +188,77 @@ def validate_and_extract_update_zip(zip_path: Path, extract_dir: Path) -> Path:
     return exe_path.parent
 
 
-def build_apply_update_bat(pid: int, src_dir: Path, install_dir: Path, temp_root: Path) -> str:
-    """Genera el script batch silencioso que espera el cierre del PID, aplica robocopy /MIR y relanza EloForge.exe."""
+def build_apply_update_bat(
+    pid: int,
+    src_dir: Path,
+    install_dir: Path,
+    temp_root: Path,
+    log_path: Path | None = None,
+) -> str:
+    """
+    Genera el script batch silencioso que espera el cierre del PID (usando ping en vez de timeout
+    porque timeout.exe falla sin consola bajo CREATE_NO_WINDOW), aplica robocopy /MIR evaluando
+    ERRORLEVEL < 8, escribe log detallado en %APPDATA%\\EloForge\\updater.log y relanza EloForge.exe.
+    """
     src_s = str(src_dir)
     dst_s = str(install_dir)
     tmp_s = str(temp_root)
+    log_s = str(log_path or (config.get_user_data_dir() / "updater.log"))
     return (
         "@echo off\r\n"
-        "setlocal\r\n"
+        "chcp 65001 >NUL\r\n"
+        "setlocal EnableDelayedExpansion\r\n"
         f"set \"TARGET_PID={int(pid)}\"\r\n"
         f"set \"SRC_DIR={src_s}\"\r\n"
         f"set \"DST_DIR={dst_s}\"\r\n"
         f"set \"TMP_ROOT={tmp_s}\"\r\n"
+        f"set \"LOG_FILE={log_s}\"\r\n"
+        "echo ========================================== >> \"%LOG_FILE%\"\r\n"
+        "echo [%DATE% %TIME%] EloForge Updater iniciado >> \"%LOG_FILE%\"\r\n"
+        "echo PID=%TARGET_PID% >> \"%LOG_FILE%\"\r\n"
+        "echo SRC=%SRC_DIR% >> \"%LOG_FILE%\"\r\n"
+        "echo DST=%DST_DIR% >> \"%LOG_FILE%\"\r\n"
         "set /a TRIES=0\r\n"
         ":WAIT_LOOP\r\n"
-        "tasklist /FI \"PID eq %TARGET_PID%\" 2>NUL | find \"%TARGET_PID%\" >NUL\r\n"
-        "if errorlevel 1 goto DO_COPY\r\n"
-        "set /a TRIES+=1\r\n"
-        "if %TRIES% GEQ 25 (\r\n"
-        "  taskkill /F /PID %TARGET_PID% >NUL 2>&1\r\n"
-        "  timeout /t 1 /nobreak >NUL\r\n"
+        "tasklist /FI \"PID eq %TARGET_PID%\" /NH 2>NUL | find \"%TARGET_PID%\" >NUL\r\n"
+        "if errorlevel 1 (\r\n"
+        "  echo [%DATE% %TIME%] Proceso %TARGET_PID% cerrado limpiamente tras !TRIES!s >> \"%LOG_FILE%\"\r\n"
         "  goto DO_COPY\r\n"
         ")\r\n"
-        "timeout /t 1 /nobreak >NUL\r\n"
+        "set /a TRIES+=1\r\n"
+        "if !TRIES! GEQ 8 (\r\n"
+        "  echo [%DATE% %TIME%] Proceso %TARGET_PID% aun activo, aplicando taskkill /F >> \"%LOG_FILE%\"\r\n"
+        "  taskkill /F /PID %TARGET_PID% >> \"%LOG_FILE%\" 2>&1\r\n"
+        "  ping -n 3 127.0.0.1 >NUL\r\n"
+        "  goto DO_COPY\r\n"
+        ")\r\n"
+        "ping -n 2 127.0.0.1 >NUL\r\n"
         "goto WAIT_LOOP\r\n"
         ":DO_COPY\r\n"
-        "timeout /t 1 /nobreak >NUL\r\n"
-        "robocopy \"%SRC_DIR%\" \"%DST_DIR%\" /MIR /R:3 /W:1 /NFL /NDL /NJH /NJS /NP >NUL\r\n"
-        "start \"\" \"%DST_DIR%\\EloForge.exe\"\r\n"
-        "timeout /t 2 /nobreak >NUL\r\n"
+        "ping -n 2 127.0.0.1 >NUL\r\n"
+        "echo [%DATE% %TIME%] Ejecutando robocopy /MIR... >> \"%LOG_FILE%\"\r\n"
+        "robocopy \"%SRC_DIR%\" \"%DST_DIR%\" /MIR /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >> \"%LOG_FILE%\" 2>&1\r\n"
+        "set \"RC=!ERRORLEVEL!\"\r\n"
+        "echo [%DATE% %TIME%] robocopy exit code=!RC! >> \"%LOG_FILE%\"\r\n"
+        "if !RC! GEQ 8 (\r\n"
+        "  echo [%DATE% %TIME%] ERROR: robocopy fallo con codigo !RC! >> \"%LOG_FILE%\"\r\n"
+        "  endlocal\r\n"
+        "  exit /b !RC!\r\n"
+        ")\r\n"
+        "echo [%DATE% %TIME%] Relanzando EloForge.exe... >> \"%LOG_FILE%\"\r\n"
+        "start \"\" /D \"%DST_DIR%\" \"%DST_DIR%\\EloForge.exe\"\r\n"
+        "echo [%DATE% %TIME%] Relanzamiento disparado correctamente. >> \"%LOG_FILE%\"\r\n"
+        "ping -n 4 127.0.0.1 >NUL\r\n"
         "rmdir /s /q \"%TMP_ROOT%\" >NUL 2>&1\r\n"
         "endlocal\r\n"
+        "exit /b 0\r\n"
     )
 
 
 def apply_release_update(download_url: str | None = None) -> dict:
     """
     Descarga, verifica e instala la actualización en segundo plano (solo en modo .exe empaquetado).
-    Jamás modifica %APPDATA%\\EloForge.
+    Jamás modifica %APPDATA%\\EloForge (salvo escribir updater.log).
     """
     if not config.is_frozen():
         return {"ok": False, "error": "La auto-actualización en 1 clic solo aplica al ejecutable EloForge.exe."}
@@ -246,7 +279,9 @@ def apply_release_update(download_url: str | None = None) -> dict:
         return {"ok": False, "error": "URL de actualización rechazada por seguridad (solo GitHub Releases oficial)."}
 
     temp_root = Path(tempfile.gettempdir()) / "EloForge_update"
+    log_path = config.get_user_data_dir() / "updater.log"
     try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
         if temp_root.exists():
             shutil.rmtree(temp_root, ignore_errors=True)
         temp_root.mkdir(parents=True, exist_ok=True)
@@ -255,7 +290,7 @@ def apply_release_update(download_url: str | None = None) -> dict:
 
         with requests.get(
             url,
-            headers={"User-Agent": f"EloForge/{getattr(config, 'APP_VERSION', '1.0.3')}"},
+            headers={"User-Agent": f"EloForge/{getattr(config, 'APP_VERSION', '1.0.7')}"},
             stream=True,
             timeout=60.0,
         ) as r:
@@ -268,15 +303,18 @@ def apply_release_update(download_url: str | None = None) -> dict:
 
         src_dir = validate_and_extract_update_zip(zip_path, extract_dir)
         bat_path = temp_root / "apply_update.bat"
-        bat_content = build_apply_update_bat(os.getpid(), src_dir, install_dir, temp_root)
+        bat_content = build_apply_update_bat(os.getpid(), src_dir, install_dir, temp_root, log_path=log_path)
         bat_path.write_text(bat_content, encoding="utf-8")
 
         creationflags = 0
         if sys.platform == "win32":
-            creationflags = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS
+            creationflags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
         subprocess.Popen(
-            ["cmd.exe", "/c", str(bat_path)],
-            cwd=str(temp_root),
+            ["cmd.exe", "/d", "/c", str(bat_path)],
+            cwd=str(Path(tempfile.gettempdir())),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             creationflags=creationflags,
             close_fds=True,
         )

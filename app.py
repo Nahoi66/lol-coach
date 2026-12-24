@@ -1000,6 +1000,7 @@ def api_feedback():
         image_mime=image_mime,
     )
     if not res.get("discord_sent") and config.WORKER_URL:
+        res["discord_configured"] = True
         try:
             import requests as _req
             headers = {}
@@ -1027,16 +1028,16 @@ def api_feedback():
                     f"{config.WORKER_URL}/v1/feedback",
                     json=fields,
                     headers=headers,
-                    timeout=8.0,
+                    timeout=10.0,
                 )
             if wr.status_code == 200 and wr.json().get("discord_sent"):
                 res["discord_sent"] = True
-                res["discord_configured"] = True
-            elif wr.status_code >= 400:
+                res["discord_error"] = None
+            else:
                 try:
-                    res["discord_error"] = wr.json().get("error") or f"Worker HTTP {wr.status_code}"
+                    res["discord_error"] = wr.json().get("error") or f"Servidor HTTP {wr.status_code}"
                 except Exception:
-                    res["discord_error"] = f"Worker HTTP {wr.status_code}"
+                    res["discord_error"] = f"Servidor HTTP {wr.status_code}"
         except Exception as exc:
             res["discord_error"] = str(exc)
     return jsonify({"ok": True, **res})

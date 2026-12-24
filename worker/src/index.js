@@ -549,9 +549,9 @@ async function handleFeedback(request, env) {
   let imgMime = "";
   let imgExt = "";
 
-  if (ctype.includes("multipart/form-data")) {
+  if (ctype.includes("multipart/form-data") || ctype.includes("application/x-www-form-urlencoded")) {
     const form = await request.formData().catch(() => null);
-    if (!form) return jsonResp({ ok: false, error: "Formulario multipart inválido." }, 400);
+    if (!form) return jsonResp({ ok: false, error: "Formulario inválido." }, 400);
     rawCategory = String(form.get("category") || "");
     rawComment = String(form.get("comment") || "");
     rawAccount = String(form.get("account") || "Anónimo");
