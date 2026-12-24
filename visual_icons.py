@@ -317,6 +317,7 @@ def get_spell_icon_by_id(spell_id: int | str | None) -> str | None:
     key = _SPELL_ID_TO_KEY.get(sid)
     if not key:
         return None
+    from item_data import get_ddragon_version
     ver = get_ddragon_version()
     return f"https://ddragon.leagueoflegends.com/cdn/{ver}/img/spell/{key}.png"
 
@@ -329,23 +330,19 @@ def get_rune_icon_by_id(rune_id: int | str | None) -> str | None:
     if rid <= 0:
         return None
     if not _rune_id_to_icon_cache:
-        load_visual_icons()
-        if RUNES_ES_MX_PATH.exists():
-            try:
-                raw = json.loads(RUNES_ES_MX_PATH.read_text(encoding="utf-8"))
-                for tree in raw or []:
-                    tid = int(tree.get("id", 0) or 0)
-                    t_ico = str(tree.get("icon", "") or "").strip()
-                    if tid and t_ico:
-                        _rune_id_to_icon_cache[tid] = f"https://ddragon.leagueoflegends.com/cdn/img/{t_ico}"
-                    for sl in tree.get("slots", []) or []:
-                        for rn in sl.get("runes", []) or []:
-                            rn_id = int(rn.get("id", 0) or 0)
-                            rn_ico = str(rn.get("icon", "") or "").strip()
-                            if rn_id and rn_ico:
-                                _rune_id_to_icon_cache[rn_id] = f"https://ddragon.leagueoflegends.com/cdn/img/{rn_ico}"
-            except Exception:
-                pass
+        if not _loaded:
+            load_visual_icons()
+        for tree in _trees_by_id.values():
+            tid = int(tree.get("id", 0) or 0)
+            t_ico = str(tree.get("icon", "") or "").strip()
+            if tid and t_ico:
+                _rune_id_to_icon_cache[tid] = f"https://ddragon.leagueoflegends.com/cdn/img/{t_ico}"
+            for sl in tree.get("slots", []) or []:
+                for rn in sl.get("runes", []) or []:
+                    rn_id = int(rn.get("id", 0) or 0)
+                    rn_ico = str(rn.get("icon", "") or "").strip()
+                    if rn_id and rn_ico:
+                        _rune_id_to_icon_cache[rn_id] = f"https://ddragon.leagueoflegends.com/cdn/img/{rn_ico}"
     return _rune_id_to_icon_cache.get(rid)
 
 
