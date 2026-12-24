@@ -62,6 +62,35 @@ function initCompactMode() {
       btn.textContent = on ? 'Compacto: ON' : 'Compacto: OFF';
     }
   } catch (e) {}
+  initLiveDetailMode();
+}
+
+function toggleLiveDetailMode() {
+  const sec = document.getElementById('section-live-game');
+  if (!sec) return;
+  const minimal = sec.classList.toggle('live-minimal');
+  try { localStorage.setItem('eloforge_live_minimal', minimal ? '1' : '0'); } catch (e) {}
+  const btn = document.getElementById('btn-live-detail-toggle');
+  if (btn) btn.textContent = minimal ? '👁️ Ver detalles' : '👁️ Ver menos';
+}
+
+function initLiveDetailMode() {
+  try {
+    const minimal = localStorage.getItem('eloforge_live_minimal') === '1';
+    const sec = document.getElementById('section-live-game');
+    const btn = document.getElementById('btn-live-detail-toggle');
+    if (sec) sec.classList.toggle('live-minimal', minimal);
+    if (btn) btn.textContent = minimal ? '👁️ Ver detalles' : '👁️ Ver menos';
+  } catch (e) {}
+}
+
+function renderSupportEvoHtml(evo) {
+  if (!evo || !evo.name) return '';
+  const ico = evo.icon ? `<img class="sup-evo-ico" src="${evo.icon}" alt="${evo.name}" />` : '';
+  return `${ico}<div class="sup-evo-body">
+    <div class="sup-evo-title">🛡️ Evolución Soporte: <strong>${evo.name}</strong></div>
+    <div class="sup-evo-reason">${evo.reason || ''}</div>
+  </div>`;
 }
 
 async function selectDashQueue(q) {
@@ -844,6 +873,16 @@ function renderChampSelect(data) {
     sumEl.textContent = adv.summoner.hechizo;
   }
   document.getElementById('cs-summoner-reason').textContent = adv.summoner.razon;
+  const csSupEvo = document.getElementById('cs-support-evo');
+  if (csSupEvo) {
+    if (adv.support_evolution) {
+      csSupEvo.classList.remove('hidden');
+      csSupEvo.innerHTML = renderSupportEvoHtml(adv.support_evolution);
+    } else {
+      csSupEvo.classList.add('hidden');
+      csSupEvo.innerHTML = '';
+    }
+  }
   setList('cs-plan', adv.plan_lvl_1_3);
 
   if (adv.skill_order) {
@@ -972,7 +1011,33 @@ function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0) {
   }
   let recipeHtml = '';
   const rec = itemObj.recipe;
-  if (rec && Array.isArray(rec.components) && rec.components.length > 0 && st !== 'bought') {
+  const bp = itemObj.buy_plan;
+  if (st === 'next' && bp) {
+    if (bp.can_complete_full) {
+      recipeHtml = `<div class="sub-prio-row is-next">
+        <span class="gold-ready-pill">💰 Oro listo para completar (${bp.remaining_total}g)</span>
+      </div>`;
+    } else {
+      const aff = Array.isArray(bp.affordable_now) ? bp.affordable_now : [];
+      const chips = aff.map(c => {
+        const ico = c.icon ? `<img class="sub-comp-ico" src="${c.icon}" alt="${c.name}" />` : '';
+        return `<span class="sub-comp-chip">${ico}<span class="sub-comp-name">${c.name}</span><span class="sub-comp-gold">${c.gold}g</span></span>`;
+      }).join('');
+      const buyNowPart = chips
+        ? `<span class="sub-prio-lbl">🛍️ Compra ahora:</span>${chips}`
+        : (rec && Array.isArray(rec.components) && rec.components.find(c => !c.owned)
+          ? (() => {
+            const nc = rec.components.find(c => !c.owned);
+            const ico = nc.icon ? `<img class="sub-comp-ico" src="${nc.icon}" alt="${nc.name}" />` : '';
+            return `<span class="sub-prio-lbl">1º comprar:</span><span class="sub-comp-chip">${ico}<span class="sub-comp-name">${nc.name}</span><span class="sub-comp-gold">${nc.gold}g</span></span>`;
+          })()
+          : '');
+      const missTxt = bp.missing_gold > 0
+        ? `<span class="missing-gold-tag">Faltan ${bp.missing_gold}g para completar</span>`
+        : '';
+      recipeHtml = `<div class="sub-prio-row is-next buy-now-row">${buyNowPart}${missTxt}</div>`;
+    }
+  } else if (rec && Array.isArray(rec.components) && rec.components.length > 0 && st !== 'bought') {
     const ownedCount = rec.components.filter(c => c.owned).length;
     const totalComps = rec.components.length;
     const nextComp = rec.components.find(c => !c.owned);
@@ -1002,7 +1067,10 @@ function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0) {
       </div>`;
     }
   }
-  el.innerHTML = `<div class="build-item-main">${iconHtml}<span class="build-item-title">${itemObj.name}${tagHtml}</span><span class="item-status ${stClass}">${stLabel}</span></div>${recipeHtml}`;
+  const passiveNoteHtml = itemObj.passive_note
+    ? `<div class="passive-res-note">🛡️ ${itemObj.passive_note}</div>`
+    : '';
+  el.innerHTML = `<div class="build-item-main">${iconHtml}<span class="build-item-title">${itemObj.name}${tagHtml}</span><span class="item-status ${stClass}">${stLabel}</span></div>${recipeHtml}${passiveNoteHtml}`;
 }
 
 function renderLiveChecklist(checklist) {
@@ -1044,19 +1112,46 @@ function renderLiveGame(data) {
     ].filter(Boolean);
     const nextSlot = allSlots.find(s => s.status === 'next') || allSlots.find(s => s.status !== 'bought');
     let buyHtml = `<div class="glance-cell buy"><div class="glance-body"><div class="glance-lbl">🛒 Siguiente compra</div><div class="glance-main">Build completa</div></div></div>`;
-    if (nextSlot) {
+    if (build.full_build_advice && build.full_build_advice.elixir) {
+      const elx = build.full_build_advice.elixir;
+      const eIco = elx.icon ? `<img class="glance-ico" src="${elx.icon}" alt="${elx.name}" />` : '';
+      const goldElx = myGoldNow >= 500 ? '<span class="gold-ready-pill">💰 500g listo</span>' : '';
+      buyHtml = `<div class="glance-cell buy">${eIco}<div class="glance-body"><div class="glance-lbl">🧪 Build Completa · Elixir</div><div class="glance-main">${elx.name} ${goldElx}</div><div class="glance-sub">Revisa abajo los swaps opcionales de Late Game</div></div></div>`;
+    } else if (nextSlot) {
       const nIco = nextSlot.icon ? `<img class="glance-ico" src="${nextSlot.icon}" alt="${nextSlot.name}" />` : '';
+      const bp = nextSlot.buy_plan;
       const rec = nextSlot.recipe;
-      const nextComp = rec && Array.isArray(rec.components) ? rec.components.find(c => !c.owned) : null;
-      const readyFull = rec && rec.total_gold > 0 && myGoldNow >= rec.total_gold;
-      const readyComp = nextComp && nextComp.gold > 0 && myGoldNow >= nextComp.gold;
-      const goldPill = readyFull
-        ? '<span class="gold-ready-pill">💰 Oro listo (ítem)</span>'
-        : (readyComp ? '<span class="gold-ready-pill">💰 Oro listo</span>' : '');
-      const subCompTxt = nextComp
-        ? `1º: <strong>${nextComp.name}</strong> (${nextComp.gold}g)`
-        : (rec && rec.combine_gold > 0 ? `Combinar: +${rec.combine_gold}g` : '');
-      buyHtml = `<div class="glance-cell buy">${nIco}<div class="glance-body"><div class="glance-lbl">🛒 Siguiente compra</div><div class="glance-main">${nextSlot.name} ${goldPill}</div><div class="glance-sub">${subCompTxt}</div></div></div>`;
+      if (bp) {
+        const goldPill = bp.can_complete_full
+          ? '<span class="gold-ready-pill">💰 Oro listo (ítem)</span>'
+          : (bp.affordable_now && bp.affordable_now.length
+            ? '<span class="gold-ready-pill">🛍️ Compra ahora</span>'
+            : '');
+        let subCompTxt = '';
+        if (bp.can_complete_full) {
+          subCompTxt = `Completa el ítem ahora (${bp.remaining_total}g)`;
+        } else if (bp.affordable_now && bp.affordable_now.length) {
+          const names = bp.affordable_now.map(c => `<strong>${c.name}</strong> (${c.gold}g)`).join(' + ');
+          subCompTxt = `${names} · Faltan ${bp.missing_gold}g`;
+        } else {
+          const nextComp = rec && Array.isArray(rec.components) ? rec.components.find(c => !c.owned) : null;
+          subCompTxt = nextComp
+            ? `1º: <strong>${nextComp.name}</strong> (${nextComp.gold}g) · Faltan ${bp.missing_gold}g`
+            : `Faltan ${bp.missing_gold}g para completar`;
+        }
+        buyHtml = `<div class="glance-cell buy">${nIco}<div class="glance-body"><div class="glance-lbl">🛒 Siguiente compra</div><div class="glance-main">${nextSlot.name} ${goldPill}</div><div class="glance-sub">${subCompTxt}</div></div></div>`;
+      } else {
+        const nextComp = rec && Array.isArray(rec.components) ? rec.components.find(c => !c.owned) : null;
+        const readyFull = rec && rec.total_gold > 0 && myGoldNow >= rec.total_gold;
+        const readyComp = nextComp && nextComp.gold > 0 && myGoldNow >= nextComp.gold;
+        const goldPill = readyFull
+          ? '<span class="gold-ready-pill">💰 Oro listo (ítem)</span>'
+          : (readyComp ? '<span class="gold-ready-pill">💰 Oro listo</span>' : '');
+        const subCompTxt = nextComp
+          ? `1º: <strong>${nextComp.name}</strong> (${nextComp.gold}g)`
+          : (rec && rec.combine_gold > 0 ? `Combinar: +${rec.combine_gold}g` : '');
+        buyHtml = `<div class="glance-cell buy">${nIco}<div class="glance-body"><div class="glance-lbl">🛒 Siguiente compra</div><div class="glance-main">${nextSlot.name} ${goldPill}</div><div class="glance-sub">${subCompTxt}</div></div></div>`;
+      }
     }
 
     const sortedEn = [...(live.enemies || [])].sort((a, b) => (b.threat_score || 0) - (a.threat_score || 0));
@@ -1113,6 +1208,67 @@ function renderLiveGame(data) {
     liveQuest.innerHTML = `<strong>${build.role_quest.badge}:</strong> ${build.role_quest.reward}`;
   } else if (liveQuest) {
     liveQuest.classList.add('hidden');
+  }
+
+  const liveSupEvo = document.getElementById('live-support-evo');
+  if (liveSupEvo) {
+    if (build.support_evolution) {
+      liveSupEvo.classList.remove('hidden');
+      liveSupEvo.innerHTML = renderSupportEvoHtml(build.support_evolution);
+    } else {
+      liveSupEvo.classList.add('hidden');
+      liveSupEvo.innerHTML = '';
+    }
+  }
+
+  const fbBox = document.getElementById('live-full-build-box');
+  if (fbBox) {
+    if (build.full_build_advice && build.full_build_advice.elixir) {
+      const elx = build.full_build_advice.elixir;
+      const elxIco = elx.icon ? `<img class="sup-evo-ico" src="${elx.icon}" alt="${elx.name}" />` : '';
+      const swapsHtml = (build.full_build_advice.swaps || []).map(sw => {
+        const oIco = sw.old_icon ? `<img class="sub-comp-ico" src="${sw.old_icon}" alt="${sw.old_name}" />` : '';
+        const nIco = sw.new_icon ? `<img class="sub-comp-ico" src="${sw.new_icon}" alt="${sw.new_name}" />` : '';
+        return `<div class="fb-swap-row">
+          <span class="fb-swap-tag">${sw.label}</span>
+          <span class="fb-swap-items">${oIco}${sw.old_name} → ${nIco}<strong>${sw.new_name}</strong></span>
+          <span class="fb-swap-cost">~${sw.net_gold}g netos</span>
+        </div>`;
+      }).join('');
+      fbBox.classList.remove('hidden');
+      fbBox.innerHTML = `
+        <div class="fb-hdr">🧪 Modo Build Completa · Late Game</div>
+        <div class="fb-elixir-row">${elxIco}<div><strong>${elx.name} (${elx.gold}g)</strong><div class="muted" style="font-size:0.75rem;">${elx.reason}</div></div></div>
+        ${swapsHtml ? `<div class="fb-swaps-list">${swapsHtml}</div>` : ''}
+      `;
+    } else {
+      fbBox.classList.add('hidden');
+      fbBox.innerHTML = '';
+    }
+  }
+
+  const dmgBar = document.getElementById('enemy-dmg-profile-bar');
+  if (dmgBar) {
+    const dp = build.threats && build.threats.damage_profile;
+    if (dp) {
+      dmgBar.classList.remove('hidden');
+      const resNote = build.threats.resistance_note_ad || build.threats.resistance_note_ap || '';
+      dmgBar.innerHTML = `
+        <div class="dmg-prof-top">
+          <span class="dmg-ap-lbl">✨ ${dp.ap_pct}% Mágico</span>
+          <span class="muted" style="font-size:0.7rem;">Balance de daño rival</span>
+          <span class="dmg-ad-lbl">⚔️ ${dp.ad_pct}% Físico</span>
+        </div>
+        <div class="dmg-prof-track">
+          <div class="dmg-prof-ap" style="width:${dp.ap_pct}%;"></div>
+          <div class="dmg-prof-ad" style="width:${dp.ad_pct}%;"></div>
+        </div>
+        ${resNote ? `<div class="passive-res-note" style="margin-top:6px;">🛡️ ${resNote}</div>` : ''}
+      `;
+    } else {
+      dmgBar.classList.add('hidden');
+      dmgBar.innerHTML = '';
+    }
   }
 
   const myGold = Number(me.gold) || 0;
@@ -2322,6 +2478,8 @@ async function openSettingsModal() {
     document.getElementById('pref-anti-tilt').checked = p.anti_tilt !== false;
     const aoEl = document.getElementById('pref-auto-open-cs');
     if (aoEl) aoEl.checked = p.auto_open_champ_select !== false;
+    const swEl = document.getElementById('pref-start-windows');
+    if (swEl) swEl.checked = Boolean(p.start_with_windows);
     const fkEl = document.getElementById('pref-flash-key');
     if (fkEl) fkEl.value = (p.flash_key === 'D') ? 'D' : 'F';
   } catch (e) {}
@@ -2377,6 +2535,7 @@ async function saveSettings() {
       micro_challenge: document.getElementById('pref-micro-challenge').checked,
       anti_tilt: document.getElementById('pref-anti-tilt').checked,
       auto_open_champ_select: document.getElementById('pref-auto-open-cs') ? document.getElementById('pref-auto-open-cs').checked : true,
+      start_with_windows: document.getElementById('pref-start-windows') ? document.getElementById('pref-start-windows').checked : false,
       flash_key: document.getElementById('pref-flash-key') ? document.getElementById('pref-flash-key').value : 'F',
     },
   };

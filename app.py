@@ -293,6 +293,7 @@ def _build_demo_state(mode: str, demo_role: str = "bottom") -> dict:
             "CLASSIC",
             my_items=live["me"]["items"],
             my_item_ids=live["me"]["item_ids"],
+            current_gold=int(live["me"].get("gold", 0) or 0),
         )
         live_checklist = _build_live_checklist(live, pink_bought=True)
         prefs = load_preferences()
@@ -380,6 +381,7 @@ def _background_poller():
                 my_item_ids=me.get("item_ids", []),
                 locked_core=_locked_core_slots,
                 direct_opponent=_last_cs_direct_opponent,
+                current_gold=int(me.get("gold", 0) or 0),
             )
             live_checklist = _build_live_checklist(live_data, _game_pink_bought)
 

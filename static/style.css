@@ -1059,6 +1059,147 @@ tr:last-child td { border-bottom: none; }
   }
   .op-obj-side { justify-content: center; }
 }
+
+/* Evolución de Soporte, Compra ahora, Build Completa, Perfil de Daño y Vista Mínima Fase 2 */
+.sup-evo-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+.sup-evo-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  flex-shrink: 0;
+}
+.sup-evo-title { font-size: 0.84rem; color: #a7f3d0; }
+.sup-evo-reason { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+
+.buy-now-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.missing-gold-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.passive-res-note {
+  margin-top: 4px;
+  font-size: 0.73rem;
+  color: #93c5fd;
+  background: rgba(83, 131, 232, 0.1);
+  border-left: 2px solid #5383e8;
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+
+.full-build-box {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.12), rgba(83, 131, 232, 0.1));
+  border: 1px solid rgba(234, 179, 8, 0.38);
+}
+.fb-hdr {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #fde047;
+  margin-bottom: 8px;
+}
+.fb-elixir-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.84rem;
+}
+.fb-swaps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.fb-swap-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.78rem;
+  background: rgba(15, 23, 42, 0.55);
+  padding: 6px 8px;
+  border-radius: 7px;
+}
+.fb-swap-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #93c5fd;
+  background: rgba(83, 131, 232, 0.18);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+.fb-swap-items {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #e2e8f0;
+}
+.fb-swap-cost {
+  font-weight: 700;
+  color: #fbbf24;
+  font-size: 0.74rem;
+}
+
+.dmg-profile-wrap {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--border);
+}
+.dmg-prof-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+.dmg-ap-lbl { color: #c084fc; }
+.dmg-ad-lbl { color: #fb923c; }
+.dmg-prof-track {
+  display: flex;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #1e293b;
+}
+.dmg-prof-ap { background: linear-gradient(90deg, #9333ea, #c084fc); height: 100%; }
+.dmg-prof-ad { background: linear-gradient(90deg, #ea580c, #fb923c); height: 100%; }
+
+/* Modo vista limpia "Ver menos" en Fase 2 */
+#section-live-game.live-minimal .metrics-row,
+#section-live-game.live-minimal #live-checklist-bar,
+#section-live-game.live-minimal #build-reasons,
+#section-live-game.live-minimal #live-gemini-box,
+#section-live-game.live-minimal #voice-alerts-list {
+  display: none !important;
+}
 .htip-title {
   font-size: 0.9rem;
   font-weight: 700;

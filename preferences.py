@@ -1,4 +1,5 @@
 import json
+import sys
 from config import BASE_DIR
 
 PREFERENCES_PATH = BASE_DIR / "coach_preferences.json"
@@ -7,8 +8,32 @@ DEFAULT_PREFERENCES: dict[str, bool | str] = {
     "micro_challenge": True,          # Micro-Reto de 1 sola misión en Fase 2
     "anti_tilt": True,                # Detector Anti-Tilt (muertes rápidas / racha derrotas)
     "auto_open_champ_select": True,   # Abrir navegador automáticamente al entrar a Champ Select (nunca en IN_GAME)
+    "start_with_windows": False,      # Abrir EloForge al iniciar Windows (HKCU Run, solo cuando corre como .exe)
     "flash_key": "F",                 # Tecla preferida para Destello al aplicar Hechizos ("D" o "F")
 }
+
+
+def sync_windows_startup(enabled: bool) -> bool:
+    """
+    Gestiona HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\EloForge
+    únicamente cuando corre como .exe empaquetado (frozen=True).
+    """
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return False
+    try:
+        import winreg
+        run_key = r"Software\Microsoft\Windows\CurrentVersion\Run"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, run_key, 0, winreg.KEY_SET_VALUE) as key:
+            if enabled:
+                winreg.SetValueEx(key, "EloForge", 0, winreg.REG_SZ, f'"{sys.executable}"')
+            else:
+                try:
+                    winreg.DeleteValue(key, "EloForge")
+                except FileNotFoundError:
+                    pass
+        return True
+    except Exception:
+        return False
 
 
 def _coerce_pref(key: str, val):
@@ -47,4 +72,6 @@ def save_preferences(updates: dict) -> dict[str, bool | str]:
         )
     except Exception:
         pass
+    if isinstance(updates, dict) and "start_with_windows" in updates:
+        sync_windows_startup(bool(prefs.get("start_with_windows", False)))
     return prefs

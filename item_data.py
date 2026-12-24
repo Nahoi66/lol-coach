@@ -262,6 +262,51 @@ def get_item_components(item_id: str | None, map_id: str = "11", owned_ids: list
     }
 
 
+def compute_affordable_buy_plan(
+    item_id: str | None,
+    current_gold: int,
+    map_id: str = "11",
+    owned_ids: list[str] | set[str] | None = None,
+) -> dict | None:
+    """
+    Calcula con la receta oficial de Data Dragon todos los componentes pendientes que alcanzan
+    con el oro actual (respetando componentes ya en inventario) + el oro faltante para completar el ítem.
+    """
+    rec = get_item_components(item_id, map_id=map_id, owned_ids=owned_ids)
+    if not rec:
+        return None
+    gold_now = max(0, int(current_gold or 0))
+    pending = [c for c in rec["components"] if not c.get("owned")]
+    combine_gold = int(rec.get("combine_gold", 0) or 0)
+    remaining_total = sum(int(c.get("gold", 0) or 0) for c in pending) + combine_gold
+    can_complete_full = remaining_total > 0 and gold_now >= remaining_total
+    missing_gold = max(0, remaining_total - gold_now)
+
+    affordable_now = []
+    budget = gold_now
+    if not can_complete_full:
+        for c in pending:
+            cg = int(c.get("gold", 0) or 0)
+            if cg > 0 and cg <= budget:
+                affordable_now.append(
+                    {
+                        "id": c["id"],
+                        "name": c["name"],
+                        "icon": c["icon"],
+                        "gold": cg,
+                    }
+                )
+                budget -= cg
+
+    return {
+        "can_complete_full": can_complete_full,
+        "remaining_total": remaining_total,
+        "missing_gold": missing_gold,
+        "affordable_now": affordable_now,
+        "spend_now": sum(x["gold"] for x in affordable_now),
+    }
+
+
 def get_item_total_gold(item_id: str | None, map_id: str = "11") -> int:
     """Devuelve el precio total en oro del ítem en Data Dragon para el mapa indicado."""
     if not item_id:

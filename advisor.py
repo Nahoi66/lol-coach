@@ -19,8 +19,11 @@ from visual_icons import (
     get_summoner_icons,
 )
 from item_data import (
+    compute_affordable_buy_plan,
     get_ddragon_version,
     get_item_components,
+    get_item_icon_url,
+    get_item_total_gold,
     get_owned_completed_item_ids,
     get_owned_tier2_boot_id,
     get_valid_items_for_archetype,
@@ -1425,6 +1428,12 @@ def get_champ_select_advice(
         "direct_opponent": opp,
         "direct_opponent_icon": get_champion_icon(opp) if opp else None,
         "role_quest": get_role_quest_2026(role, game_mode),
+        "support_evolution": get_support_evolution_advice(
+            champ,
+            get_champion_archetype(champ, role),
+            clean_enemies,
+            map_id=map_id_for_mode(game_mode),
+        ) if (role == "Support" and (game_mode or "CLASSIC").upper() == "CLASSIC") else None,
         "skill_order": skill_order,
         "runes": runes,
         "rune_icons": rune_icons,
@@ -1694,10 +1703,154 @@ def _ensure_reasons_match_build(
     return filtered[:2]
 
 
+_BLOODSONG_SUPPORTS = {"Senna", "Poppy", "Pyke", "Pantheon", "Camille", "Ashe", "Bard"}
+_ZAZZAK_SUPPORTS = {"Lux", "Brand", "Zyra", "Xerath", "Vel'Koz", "Neeko", "Morgana", "Swain", "Hwei", "Mel", "Karma", "Teemo"}
+_DREAM_MAKER_SUPPORTS = {"Lulu", "Janna", "Nami", "Soraka", "Milio", "Sona", "Seraphine", "Yuumi", "Renata Glasc", "Ivern"}
+
+
+def get_support_evolution_advice(
+    champ: str,
+    archetype: str,
+    enemies: list[str] | list[dict],
+    map_id: str = "11",
+) -> dict | None:
+    """
+    Recomienda la evolución oficial del Atlas Mundial para Soporte según campeón y draft enemigo:
+    3876 Trineo del Solsticio | 3869 Oposición Celestial | 3877 Canto de Sangre |
+    3871 Reino de Zaz'Zak | 3870 Creador de Sueños.
+    """
+    if map_id != "11":
+        return None
+    cn = normalize_champ_name(champ)
+    enemy_names = [
+        normalize_champ_name(e.get("champion", "") if isinstance(e, dict) else str(e))
+        for e in (enemies or [])
+    ]
+    burst_enemies = sum(1 for en in enemy_names if en in AD_ASSASSIN_DIVE_CHAMPS)
+
+    if cn in _BLOODSONG_SUPPORTS:
+        iid, fallback_name = "3877", "Canto de Sangre"
+        reason = f"Activa Brillo tras tus habilidades con {cn} para amplificar el daño de tu equipo sobre el objetivo."
+    elif cn in _ZAZZAK_SUPPORTS:
+        iid, fallback_name = "3871", "Reino de Zaz'Zak"
+        reason = f"Añade daño mágico extra en área a tu poke de habilidades con {cn}."
+    elif cn in _DREAM_MAKER_SUPPORTS:
+        iid, fallback_name = "3870", "Creador de Sueños"
+        reason = f"Potencia tus escudos y curaciones con {cn} dando daño extra y reducción al aliado."
+    elif cn in SUPPORT_TANK_CHAMPS or archetype == "Tanque":
+        if burst_enemies >= 2 or cn in ("Blitzcrank", "Alistar"):
+            iid, fallback_name = "3869", "Oposición Celestial"
+            reason = "Escudo de reducción de daño al entrar frente a composición rival con alto burst/asesinos."
+        else:
+            iid, fallback_name = "3876", "Trineo del Solsticio"
+            reason = f"Tu CC con {cn} cura y da velocidad de movimiento al instante a ti y a tu aliado cercano."
+    else:
+        iid, fallback_name = "3870", "Creador de Sueños"
+        reason = "Opción segura de utilidad para potenciar a tu carry en peleas de equipo."
+
+    resolved = resolve_item(iid, map_id="11", archetype="Soporte")
+    name = resolved.get("name") if (resolved.get("valid") and not resolved.get("replaced")) else fallback_name
+    icon = resolved.get("icon") or get_item_icon_url(iid)
+    return {
+        "id": iid,
+        "name": name,
+        "icon": icon,
+        "reason": reason,
+    }
+
+
+def _build_full_build_advice(
+    champ: str,
+    archetype: str,
+    ordered_slots: list[dict],
+    threats: dict,
+    map_id: str = "11",
+) -> dict:
+    """Modo Build Completa: Elixir recomendado + 2–3 swaps opcionales de Late Game con costo neto estimado."""
+    if archetype in ("Mago AP",) or (archetype == "Soporte" and champ in _ZAZZAK_SUPPORTS):
+        elx_id, elx_name = "2139", "Elixir de Brujería"
+        elx_reason = "+50 PH y daño verdadero a campeones y torres para cerrar peleas decisivas."
+    elif archetype in ("Tanque",) or (archetype == "Soporte" and champ in SUPPORT_TANK_CHAMPS):
+        elx_id, elx_name = "2138", "Elixir de Hierro"
+        elx_reason = "+300 Vida, +25% Tenacidad y estela de velocidad para tu equipo al iniciar."
+    else:
+        elx_id, elx_name = "2140", "Elixir de Furia"
+        elx_reason = "+30 DA y curación por daño físico infligido en peleas de late game."
+
+    elx_res = resolve_item(elx_id, map_id=map_id, archetype=archetype)
+    elixir = {
+        "id": elx_id,
+        "name": elx_res.get("name") if (elx_res.get("valid") and not elx_res.get("replaced")) else elx_name,
+        "icon": elx_res.get("icon") or get_item_icon_url(elx_id),
+        "gold": 500,
+        "reason": elx_reason,
+    }
+
+    owned_ids = {str(s.get("id") or "") for s in ordered_slots if s.get("id")}
+    boots_slot = ordered_slots[0] if ordered_slots else None
+    last_sit = ordered_slots[-1] if len(ordered_slots) >= 4 else None
+
+    def _make_swap(label: str, old_slot: dict | None, new_raw: str, reason: str) -> dict | None:
+        if not old_slot or not old_slot.get("id"):
+            return None
+        new_obj = resolve_item(new_raw, map_id=map_id, archetype=archetype, exclude_ids=owned_ids)
+        if not new_obj.get("id") or str(new_obj["id"]) in owned_ids:
+            return None
+        old_g = get_item_total_gold(str(old_slot["id"]), map_id=map_id) or 2800
+        new_g = get_item_total_gold(str(new_obj["id"]), map_id=map_id) or 3000
+        sell_val = int(round(old_g * 0.70))
+        net_cost = max(0, new_g - sell_val)
+        return {
+            "label": label,
+            "old_name": old_slot.get("name", ""),
+            "old_icon": old_slot.get("icon", ""),
+            "new_name": new_obj.get("name", ""),
+            "new_icon": new_obj.get("icon", ""),
+            "net_gold": net_cost,
+            "reason": reason,
+        }
+
+    swaps: list[dict] = []
+    if archetype == "Tirador AD":
+        s1 = _make_swap("Para más daño", boots_slot, "Phantom Dancer", "Reemplaza Botas por Velocidad de Movimiento + Crítico si tienes oro de sobra.")
+        s2 = _make_swap(
+            "Para más aguante",
+            last_sit,
+            "Guardian Angel" if map_id == "11" else "Immortal Shieldbow",
+            "Seguro de vida en la última pelea por Barón o Dragón Anciano.",
+        )
+        s3 = _make_swap(
+            "Penetración / Anti-curación",
+            last_sit,
+            "Mortal Reminder" if threats.get("healers") else "Lord Dominik's Regards",
+            "Maximiza daño contra frontline con armadura o curación en late.",
+        )
+    elif archetype == "Mago AP":
+        s1 = _make_swap("Para más daño", boots_slot, "Shadowflame", "Maximiza tu burst final sacrificando botas si ya tienes buen posicionamiento.")
+        s2 = _make_swap("Para más aguante", last_sit, "Zhonya's Hourglass" if "3157" not in owned_ids else "Banshee's Veil", "Sobrevive al engage enemigo en la pelea decisiva.")
+        s3 = _make_swap("Penetración / Anti-curación", last_sit, "Void Staff" if "3135" not in owned_ids else "Morellonomicon", "Atraviesa la resistencia mágica acumulada en late game.")
+    elif archetype in ("Luchador AD", "Asesino AD"):
+        s1 = _make_swap("Para más daño", boots_slot, "Youmuu's Ghostblade", "Mantiene movilidad fuera de combate y añade DA/Letalidad final.")
+        s2 = _make_swap("Para más aguante", last_sit, "Guardian Angel" if map_id == "11" else "Sterak's Gage", "Te permite entrar primero y sobrevivir el foco.")
+        s3 = _make_swap("Penetración / Anti-curación", last_sit, "Serylda's Grudge" if "6694" not in owned_ids else "Chempunk Chainsword", "Corta armadura o curaciones clave en la pelea final.")
+    else:
+        s1 = _make_swap("Para más aguante", boots_slot, "Jak'Sho, The Protean", "Escala tus resistencias al máximo en peleas largas de late game.")
+        s2 = _make_swap("Anti-AP / Anti-AD", last_sit, "Kaenic Rookern" if threats.get("fed_ap") else "Randuin's Omen", "Ajuste defensivo final contra la amenaza #1 del rival.")
+        s3 = _make_swap("Anti-curación", last_sit, "Thornmail", "Aplica Heridas Graves constantes al recibir foco.")
+
+    for cand in (s1, s2, s3):
+        if cand and len(swaps) < 3:
+            swaps.append(cand)
+
+    return {"elixir": elixir, "swaps": swaps}
+
+
 def _analyze_live_threats(enemies_data: list[dict]) -> dict:
-    """Analiza los 5 enemigos en vivo: ítems de armadura/MR/curación, daño real AP/AD y ranking de feed."""
+    """Analiza los 5 enemigos en vivo: ítems de armadura/MR/curación, balance % Mágico/% Físico y ranking de feed."""
     armor_stackers = []
     mr_stackers = []
+    heavy_armor_items_champs = []
+    heavy_mr_items_champs = []
     healers = []
     cc_threats = []
     fed_scored = []
@@ -1705,6 +1858,8 @@ def _analyze_live_threats(enemies_data: list[dict]) -> dict:
     fed_ad_scored = []
     damage_types: dict[str, str] = {}
     ap_enemy_count = 0
+    ap_weight = 0.0
+    ad_weight = 0.0
 
     for e in enemies_data:
         cname = normalize_champ_name(e.get("champion", ""))
@@ -1716,8 +1871,13 @@ def _analyze_live_threats(enemies_data: list[dict]) -> dict:
         dmg_type = _detect_damage_type(cname, items_lower)
         damage_types[cname] = dmg_type
         e["damage_type"] = dmg_type
+        # Peso pasivo para estimar % Mágico vs % Físico (1.0 base + kills/ítems visibles)
+        w_dmg = 1.0 + max(0, kills) * 0.25 + len(items_lower) * 0.15
         if dmg_type == "AP":
             ap_enemy_count += 1
+            ap_weight += w_dmg
+        else:
+            ad_weight += w_dmg
 
         armor_items = sum(1 for it in items_lower if any(k in it for k in ARMOR_ITEM_KEYWORDS))
         mr_items = sum(1 for it in items_lower if any(k in it for k in MR_ITEM_KEYWORDS))
@@ -1725,8 +1885,11 @@ def _analyze_live_threats(enemies_data: list[dict]) -> dict:
 
         if cname in TANK_CHAMPS or armor_items >= 1:
             armor_stackers.append(cname)
+        if armor_items >= 1:
+            heavy_armor_items_champs.append(cname)
         if mr_items >= 1:
             mr_stackers.append(cname)
+            heavy_mr_items_champs.append(cname)
         if cname in HEALING_CHAMPS or heal_items >= 1:
             healers.append(cname)
         if cname in HEAVY_CC_CHAMPS:
@@ -1751,9 +1914,30 @@ def _analyze_live_threats(enemies_data: list[dict]) -> dict:
     fed_ap_scored.sort(key=lambda x: x[0], reverse=True)
     fed_ad_scored.sort(key=lambda x: x[0], reverse=True)
 
+    tot_w = max(0.01, ap_weight + ad_weight)
+    ap_pct = int(round((ap_weight / tot_w) * 100.0)) if enemies_data else 50
+    ad_pct = 100 - ap_pct
+
+    heavy_armor_u = list(dict.fromkeys(heavy_armor_items_champs))
+    heavy_mr_u = list(dict.fromkeys(heavy_mr_items_champs))
+    res_note_ad = (
+        f"Rivales con alta Armadura ({', '.join(heavy_armor_u[:3])}) → prioriza Penetración de Armadura."
+        if len(heavy_armor_u) >= 2
+        else None
+    )
+    res_note_ap = (
+        f"Rivales con alta RM ({', '.join(heavy_mr_u[:3])}) → prioriza Penetración Mágica."
+        if len(heavy_mr_u) >= 2
+        else None
+    )
+
     return {
         "armor_stackers": list(dict.fromkeys(armor_stackers)),
         "mr_stackers": list(dict.fromkeys(mr_stackers)),
+        "heavy_armor_enemies": heavy_armor_u,
+        "heavy_mr_enemies": heavy_mr_u,
+        "resistance_note_ad": res_note_ad,
+        "resistance_note_ap": res_note_ap,
         "healers": list(dict.fromkeys(healers)),
         "cc_threats": list(dict.fromkeys(cc_threats)),
         "fed_enemies": [x[1] for x in fed_scored],
@@ -1762,6 +1946,7 @@ def _analyze_live_threats(enemies_data: list[dict]) -> dict:
         "fed_ad": [x[1] for x in fed_ad_scored],
         "damage_types": damage_types,
         "ap_enemy_count": ap_enemy_count,
+        "damage_profile": {"ap_pct": ap_pct, "ad_pct": ad_pct},
     }
 
 
@@ -1775,6 +1960,7 @@ def get_live_build_advice(
     my_item_ids: list[str] | None = None,
     locked_core: list[dict] | None = None,
     direct_opponent: str | None = None,
+    current_gold: int = 0,
 ) -> dict:
     """FASE 2: Build dinámica en vivo (Botas + Núcleo 1/2 + 3/4/5 situacional)."""
     champ = normalize_champ_name(my_champ)
@@ -2398,9 +2584,18 @@ def get_live_build_advice(
     # Asegurar coherencia 100%: ninguna razón puede mencionar ítems que no estén en la build actual
     reasons = _ensure_reasons_match_build(reasons, ordered_slots, threats)
     next_assigned = False
+    pen_ad_keys = ("dominik", "recordatorio", "serylda", "terminus", "cuchilla oscura")
+    pen_ap_keys = ("vacío", "vacio", "cripta", "llamasombr")
     for slot in ordered_slots:
         sid = str(slot.get("id") or "").strip()
         sname = str(slot.get("name") or "").strip().lower()
+        # Nota pasiva discreta de resistencias sobre el ítem de penetración correspondiente
+        if threats.get("resistance_note_ad") and any(k in sname for k in pen_ad_keys):
+            slot["passive_note"] = threats["resistance_note_ad"]
+        elif threats.get("resistance_note_ap") and any(k in sname for k in pen_ap_keys):
+            slot["passive_note"] = threats["resistance_note_ap"]
+        else:
+            slot["passive_note"] = None
         # Coincidencia estricta: itemID exacto en inventario, o nombre completo exacto (sin fallbacks)
         is_bought = (bool(sid) and sid in owned_ids) or (
             not owned_ids and bool(sname) and sname in owned_exact_names
@@ -2409,15 +2604,30 @@ def get_live_build_advice(
             slot["status"] = "bought"
             slot["status_label"] = "✅ Comprado"
             slot["recipe"] = None
+            slot["buy_plan"] = None
         elif not next_assigned:
             slot["status"] = "next"
             slot["status_label"] = "➡️ Siguiente"
             slot["recipe"] = get_item_components(sid, map_id=map_id, owned_ids=my_item_ids)
+            slot["buy_plan"] = compute_affordable_buy_plan(sid, current_gold, map_id=map_id, owned_ids=my_item_ids)
             next_assigned = True
         else:
             slot["status"] = "pending"
             slot["status_label"] = "⏳ Pendiente"
             slot["recipe"] = get_item_components(sid, map_id=map_id, owned_ids=my_item_ids)
+            slot["buy_plan"] = None
+
+    is_full_build = bool(ordered_slots) and all(s.get("status") == "bought" for s in ordered_slots)
+    full_build_advice = (
+        _build_full_build_advice(champ, archetype, ordered_slots, threats, map_id=map_id)
+        if is_full_build
+        else None
+    )
+    support_evo = (
+        get_support_evolution_advice(champ, archetype, enemies_data, map_id=map_id)
+        if (role == "Support" and mode_upper == "CLASSIC")
+        else None
+    )
 
     return {
         "archetype": archetype,
@@ -2432,6 +2642,8 @@ def get_live_build_advice(
         "situational_items": sit_objs,
         "quest_item_6": quest_item_6,
         "role_quest": get_role_quest_2026(role, game_mode),
+        "support_evolution": support_evo,
+        "full_build_advice": full_build_advice,
         "reasons": reasons or ["Comp equilibrada: sigue el núcleo estándar y compra 1 Pink antes de objetivos."],
         "threats": threats,
         "gemini_tip": (gemini_note["tip"] if (gemini_note and len(str(gemini_note.get("tip", "")).strip()) >= 12) else None),
