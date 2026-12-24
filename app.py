@@ -794,7 +794,18 @@ def api_settings():
 @app.route("/api/analyze-profile", methods=["GET", "POST"])
 def api_analyze_profile():
     if request.method == "GET":
-        saved = get_saved_profile_analysis()
+        req_q = str(request.args.get("queue", "solo") or "solo").strip().lower()
+        saved = None
+        if req_q == "flex":
+            flex_path = config.BASE_DIR / "cache" / "profile_analysis_flex.json"
+            if flex_path.exists():
+                try:
+                    import json as _json
+                    saved = _json.loads(flex_path.read_text(encoding="utf-8"))
+                except Exception:
+                    saved = None
+        if not saved:
+            saved = get_saved_profile_analysis()
         if saved and isinstance(saved.get("champions"), list):
             from visual_icons import get_champion_icon
             for c_row in saved["champions"]:

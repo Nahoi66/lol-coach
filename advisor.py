@@ -2484,88 +2484,212 @@ def compute_player_style(analysis: dict) -> dict:
     }
 
 
+def _normalize_diag_role(raw_role: str) -> str:
+    r = str(raw_role or "").strip().lower()
+    if r in ("top",):
+        return "Top"
+    if r in ("jungla", "jungle", "jg"):
+        return "Jungla"
+    if r in ("mid", "middle"):
+        return "Mid"
+    if r in ("support", "soporte", "utility", "sup"):
+        return "Support"
+    return "ADC"
+
+
+def _role_display_es(role: str) -> str:
+    return {
+        "Top": "TOP",
+        "Jungla": "JUNGLA",
+        "Mid": "MID",
+        "ADC": "ADC",
+        "Support": "SOPORTE",
+    }.get(role, role.upper())
+
+
+def _rank_tier_offset(rank_label: str) -> float:
+    """Ajuste sutil de exigencia de metas según la liga actual del invocador."""
+    rl = str(rank_label or "").lower()
+    if any(k in rl for k in ("maestro", "gran maestro", "retador", "challenger", "master")):
+        return 0.8
+    if "diamante" in rl:
+        return 0.6
+    if "esmeralda" in rl:
+        return 0.4
+    if "platino" in rl:
+        return 0.2
+    if any(k in rl for k in ("hierro", "bronce")):
+        return -0.4
+    if "plata" in rl:
+        return -0.2
+    return 0.0
+
+
 def generate_profile_diagnosis(analysis: dict) -> dict:
     """
-    Genera un diagnóstico honesto + 3 errores + pool sugerido + 3 metas numéricas
-    usando SOLO los datos reales leídos de LCU (con Gemini si hay API key, o motor local).
+    Genera un diagnóstico honesto y 100% calibrado para los 5 roles (TOP, JUNGLA, MID, ADC, SOPORTE):
+    - Filtra estrictamente el Champion Pool por el rol principal real de cada partida.
+    - Ordena ✅ Deja fijos por WR%, KDA y consistencia (≥ 2p, WR ≥ 50%, muertes controladas).
+    - Clasifica ⚠️ Evita / En pausa para WR bajo (< 45%), 0% WR o muertes excesivas.
+    - Calibra errores y 3 metas numéricas según rol y liga (sin castigar CS/m a Soporte ni usar 6.8 en Jungla).
     """
-    role = analysis.get("main_role", "ADC")
-    avg_d = float(analysis.get("avg_deaths", 0.0))
-    avg_cs = float(analysis.get("avg_cs_min", 0.0))
-    avg_pinks = float(analysis.get("avg_pinks", 0.0))
-    wr = float(analysis.get("recent_wr", 0.0))
-    hot = analysis.get("hot_champs", [])
-    cold = analysis.get("cold_champs", [])
-    champs = analysis.get("champions", [])
+    role = _normalize_diag_role(analysis.get("main_role", "ADC"))
+    role_es = _role_display_es(role)
+    rank_label = str(analysis.get("rank_label") or "Sin clasificar")
+    tier_off = _rank_tier_offset(rank_label)
 
-    # Diagnóstico local de respaldo 100% basado en los números reales
-    errors = []
-    if avg_d > 5.0:
-        errors.append(f"Demasiadas muertes promedio ({avg_d}/p): te saca del mapa antes de objetivos clave.")
-    if role in ("ADC", "Mid", "Top") and avg_cs < 6.8:
-        errors.append(f"Farmeo mejorable ({avg_cs} CS/m): pierdes oro seguro en mid-game.")
-    if avg_pinks < 1.0:
-        errors.append(f"Poca inversión en visión ({avg_pinks} Pinks/p): compra al menos 1–2 Centinelas de Control.")
-    if cold:
-        errors.append(f"Fuga de LP en picks fríos ({', '.join(cold[:3])}): baja tu winrate general.")
-    if not errors:
-        errors.append(f"Base sólida ({wr}% WR reciente): enfócate en consistencia y cerrar partidas con ventaja.")
+    avg_d = float(analysis.get("avg_deaths", 0.0) or 0.0)
+    avg_a = float(analysis.get("avg_assists", 0.0) or 0.0)
+    avg_cs = float(analysis.get("avg_cs_min", 0.0) or 0.0)
+    avg_pinks = float(analysis.get("avg_pinks", 0.0) or 0.0)
+    avg_vis = float(analysis.get("avg_vision_score", 0.0) or 0.0)
+    avg_kp = float(analysis.get("avg_kp", 0.0) or 0.0)
+    wr = float(analysis.get("recent_wr", 0.0) or 0.0)
+    cold = analysis.get("cold_champs", []) or []
+    champs = analysis.get("champions", []) or []
 
-    # Filtrar campeones estrictamente al rol principal (nunca recomendar un Support como Braum en pool de ADC)
+    # 1) Filtrar campeones estrictamente al rol principal (jamás mezclar autofill en el pool del rol)
     def _champ_matches_main_role(c_row: dict) -> bool:
-        c_role = str(c_row.get("role") or "").strip()
-        if c_role:
-            return c_role.lower() == role.lower()
+        c_role_raw = str(c_row.get("role") or "").strip()
+        if c_role_raw:
+            return _normalize_diag_role(c_role_raw) == role
         c_name = str(c_row.get("champ") or "")
         c_cs = float(c_row.get("avg_cs", 0.0) or 0.0)
         if role in ("ADC", "Mid", "Top") and c_cs < 2.8:
             return False
-        return infer_role_from_champ(c_name, "").lower() == role.lower()
+        if role == "Support" and c_cs >= 4.5:
+            return False
+        return _normalize_diag_role(infer_role_from_champ(c_name, "")) == role
 
     role_champs = [c for c in champs if _champ_matches_main_role(c)]
-    solid_picks = [
-        c["champ"]
-        for c in sorted(role_champs, key=lambda x: (-float(x.get("wr_pct", 0)), -int(x.get("games", 0))))
-        if int(c.get("games", 0)) >= 2
-        and float(c.get("wr_pct", 0)) >= 50.0
-        and float(c.get("avg_deaths", 0)) <= 6.5
-    ]
-    avoid_picks = [
-        c["champ"]
-        for c in role_champs
-        if (
-            (int(c.get("games", 0)) >= 2 and float(c.get("wr_pct", 0)) < 45.0)
-            or (float(c.get("wr_pct", 0)) == 0.0 and float(c.get("avg_deaths", 0)) >= 8.0)
-            or float(c.get("avg_deaths", 0)) >= 9.0
-        )
-        and c["champ"] not in solid_picks
-    ]
-    # Incluir también picks fríos explícitos si pertenecen al rol principal
+    max_solid_deaths = 7.0 if role == "Support" else 6.5
+
+    # Ranking inteligente de ✅ Deja fijos: ≥ 2p, WR ≥ 50%, muertes controladas; ordenado por WR%, KDA, partidas y menos muertes
+    solid_rows = sorted(
+        [
+            c
+            for c in role_champs
+            if int(c.get("games", 0) or 0) >= 2
+            and float(c.get("wr_pct", 0) or 0) >= 50.0
+            and float(c.get("avg_deaths", 99) or 99) <= max_solid_deaths
+        ],
+        key=lambda x: (
+            -float(x.get("wr_pct", 0) or 0),
+            -float(x.get("kda", 0) or 0),
+            -int(x.get("games", 0) or 0),
+            float(x.get("avg_deaths", 99) or 99),
+        ),
+    )
+    solid_picks = [c["champ"] for c in solid_rows[:3]]
+
+    # ⚠️ Evita / En pausa: mismo rol con WR < 45% (≥ 2p), 0% WR o muertes excesivas
+    avoid_picks: list[str] = []
+    for c in role_champs:
+        cname = c["champ"]
+        if cname in solid_picks:
+            continue
+        g = int(c.get("games", 0) or 0)
+        c_wr = float(c.get("wr_pct", 0) or 0)
+        c_d = float(c.get("avg_deaths", 0) or 0)
+        if (g >= 2 and c_wr < 45.0) or (c_wr == 0.0 and (g >= 2 or c_d >= 7.0)) or c_d >= 9.0:
+            avoid_picks.append(cname)
     for c_name in cold:
         if c_name not in solid_picks and c_name not in avoid_picks:
-            c_obj = next((x for x in role_champs if x.get("champ") == c_name), None)
-            if c_obj:
+            if any(x.get("champ") == c_name for x in role_champs):
                 avoid_picks.append(c_name)
 
     if len(solid_picks) >= 2:
-        pool_line = f"Rol {role} · Deja fijos: {', '.join(solid_picks[:3])}."
+        pool_line = f"Rol {role_es} · ✅ Deja fijos: {', '.join(solid_picks[:3])}."
     elif len(solid_picks) == 1:
-        pool_line = f"Rol {role} · Base sólida: {solid_picks[0]} · Falta muestra (≥ 2–3p) para definir tu 2º pick fijo."
+        pool_line = f"Rol {role_es} · ✅ Base sólida: {solid_picks[0]} · Falta muestra (≥ 2–3p con ≥ 50% WR en {role_es}) para definir tu 2º pick fijo."
     else:
-        pool_line = f"Rol {role} · Aún sin muestra suficiente (≥ 2p con ≥ 50% WR) para fijar tu pool; prueba consolidar 2 campeones de {role}."
+        pool_line = f"Rol {role_es} · Falta muestra sólida (≥ 2p con ≥ 50% WR en {role_es}) para fijar tu pool; consolida 2 campeones cómodos en tu rol."
 
     if avoid_picks:
-        pool_line += f" Evitar / en observación: {', '.join(avoid_picks[:3])}."
-    goals = [
-        f"Muertes ≤ {round(max(3.5, min(4.8, avg_d - 1.0)), 1)} por partida",
-        f"Farmeo ≥ {round(max(6.8, avg_cs + 0.5), 1)} CS/m" if role in ("ADC", "Mid", "Top") else "Pinks ≥ 3 por partida y presencia en objetivos",
-        f"Al menos {'2' if role == 'Support' else '1'} Pink comprado en cada partida",
-    ]
+        pool_line += f" ⚠️ Evita / en pausa: {', '.join(avoid_picks[:3])}."
+
+    # 2) Metas y errores calibrados por rol y liga
+    if role == "Support":
+        death_cap = round(max(4.2, min(5.2, 5.0 - tier_off * 0.4)), 1)
+        vis_target = int(round(36 + tier_off * 12))
+        pink_target = 4 if tier_off >= 0.4 else 3
+        kp_target = int(round(60 + max(0.0, tier_off * 5)))
+        errors = []
+        if avg_d > death_cap + 0.5:
+            errors.append(f"Demasiadas muertes promedio ({avg_d}/p vs meta ≤ {death_cap}): evita morir al wardear sin cobertura.")
+        if avg_vis > 0 and avg_vis < vis_target:
+            errors.append(f"Visión mejorable para Soporte ({avg_vis} vis/p vs meta ≥ {vis_target}): rota a limpiar visión 45 s antes de objetivos.")
+        if avg_pinks < pink_target:
+            errors.append(f"Pocos Pinks para Soporte ({avg_pinks}/p vs meta ≥ {pink_target}): prioriza control de río y arbustos clave.")
+        if avg_kp > 0 and avg_kp < kp_target:
+            errors.append(f"Baja participación en peleas ({avg_kp}% KP vs meta ≥ {kp_target}%): acompaña los roams de tu jungla.")
+        if avoid_picks:
+            errors.append(f"Fuga de LP en picks de {role_es} en pausa ({', '.join(avoid_picks[:2])}).")
+        if not errors:
+            errors.append(f"Base sólida como Soporte ({wr}% WR reciente): mantén tu control de visión y presencia en objetivos.")
+        goals = [
+            f"Muertes ≤ {round(max(3.8, min(death_cap, avg_d - 0.8 if avg_d > death_cap else death_cap)), 1)} por partida",
+            f"Visión ≥ {max(vis_target, int(round(avg_vis + 4))) if avg_vis > 0 else vis_target}/p y al menos {pink_target} Pinks por partida",
+            f"KP% ≥ {kp_target}% (o ≥ {max(11, int(round(avg_a + 1)))} asistencias/p)",
+        ]
+        summary_line = f"{rank_label} · {role_es} · {wr}% WR en {analysis.get('games_analyzed')}p ({avg_d} muertes, {avg_vis} vis/p, {avg_pinks} Pinks/p)."
+
+    elif role == "Jungla":
+        death_cap = round(max(4.0, min(5.0, 4.8 - tier_off * 0.4)), 1)
+        cs_target = round(max(5.2, min(6.4, 5.6 + tier_off * 0.6)), 1)
+        kp_target = int(round(58 + max(0.0, tier_off * 5)))
+        pink_target = 2
+        errors = []
+        if avg_d > death_cap + 0.4:
+            errors.append(f"Demasiadas muertes en Jungla ({avg_d}/p vs meta ≤ {death_cap}): perder tempo antes de dragón/barón cuesta objetivos.")
+        if avg_cs > 0 and avg_cs < cs_target:
+            errors.append(f"Ritmo de campamentos bajo ({avg_cs} CS/m vs meta Jungla ≥ {cs_target}): limpia en secuencia entre ganks.")
+        if avg_kp > 0 and avg_kp < kp_target:
+            errors.append(f"Baja participación en mapa ({avg_kp}% KP vs meta ≥ {kp_target}%): coordina tus ganks con oleadas empujadas.")
+        if avg_pinks < 1.5:
+            errors.append(f"Poca visión en río/objetivos ({avg_pinks} Pinks/p vs meta ≥ {pink_target}): asegura control del foso antes de iniciar.")
+        if avoid_picks:
+            errors.append(f"Fuga de LP en picks de {role_es} en pausa ({', '.join(avoid_picks[:2])}).")
+        if not errors:
+            errors.append(f"Buen control de tempo en Jungla ({wr}% WR reciente): convierte ventajas tempranas en objetivos encadenados.")
+        goals = [
+            f"Muertes ≤ {round(max(3.6, min(death_cap, avg_d - 0.8 if avg_d > death_cap else death_cap)), 1)} por partida",
+            f"Farmeo de Jungla ≥ {round(max(cs_target, min(6.5, avg_cs + 0.4)), 1)} CS/m y KP% ≥ {kp_target}%",
+            f"Al menos {pink_target} Pinks comprados por partida para control de objetivos",
+        ]
+        summary_line = f"{rank_label} · {role_es} · {wr}% WR en {analysis.get('games_analyzed')}p ({avg_d} muertes, {avg_cs} CS/m, {avg_pinks} Pinks/p)."
+
+    else:
+        # Carrileros: TOP, MID, ADC
+        base_cs = {"Top": 6.4, "Mid": 6.6, "ADC": 6.8}[role]
+        cs_target = round(max(5.8, min(7.8, base_cs + tier_off * 0.7)), 1)
+        death_cap = round(max(3.8, min(4.8, (4.5 if role == "ADC" else 4.8) - tier_off * 0.3)), 1)
+        kp_target = 52 if role in ("ADC", "Mid") else 45
+        pink_target = 2 if tier_off >= 0.4 else 1
+        errors = []
+        if avg_d > death_cap + 0.4:
+            errors.append(f"Demasiadas muertes promedio ({avg_d}/p vs meta ≤ {death_cap}): te saca del mapa antes de objetivos clave.")
+        if avg_cs > 0 and avg_cs < cs_target:
+            errors.append(f"Farmeo mejorable para {role_es} ({avg_cs} CS/m vs meta ≥ {cs_target}): pierdes oro seguro en mid-game.")
+        if avg_kp > 0 and avg_kp < kp_target:
+            errors.append(f"Participación baja en peleas ({avg_kp}% KP vs meta ≥ {kp_target}%): rota tras empujar tu oleada.")
+        if avg_pinks < 1.0:
+            errors.append(f"Poca inversión en visión ({avg_pinks} Pinks/p): compra al menos {pink_target}–2 Centinelas de Control.")
+        if avoid_picks:
+            errors.append(f"Fuga de LP en picks de {role_es} en pausa ({', '.join(avoid_picks[:2])}).")
+        if not errors:
+            errors.append(f"Base sólida en {role_es} ({wr}% WR reciente): enfócate en consistencia y cerrar partidas con ventaja.")
+        goals = [
+            f"Muertes ≤ {round(max(3.5, min(death_cap, avg_d - 0.8 if avg_d > death_cap else death_cap)), 1)} por partida",
+            f"Farmeo ≥ {round(max(cs_target, min(8.0, avg_cs + 0.4)), 1)} CS/m en {role_es}",
+            f"KP% ≥ {kp_target}% y al menos {pink_target} Pink comprado en cada partida",
+        ]
+        summary_line = f"{rank_label} · {role_es} · {wr}% WR en {analysis.get('games_analyzed')}p ({avg_d} muertes, {avg_cs} CS/m, {avg_pinks} Pinks/p)."
 
     result = {
         "source": "local",
         "player_style": compute_player_style(analysis),
-        "summary": f"{analysis.get('rank_label')} · {wr}% WR en últimas {analysis.get('games_analyzed')}p ({avg_d} muertes, {avg_cs} CS/m, {avg_pinks} Pinks/p).",
+        "summary": summary_line,
         "errors": errors[:3],
         "pool_plan": pool_line,
         "goals": goals,
@@ -2574,19 +2698,27 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
     if config.GEMINI_API_KEY:
         try:
             champs_txt = ", ".join(
-                f"{c['champ']}[{c.get('role') or role}]({c['wins']}V-{c['losses']}D, {c['wr_pct']}%, {c['avg_deaths']}D, {c['avg_cs']}CS/m)"
-                for c in champs[:6]
+                f"{c['champ']}[{_role_display_es(_normalize_diag_role(c.get('role') or role))}]({c['wins']}V-{c['losses']}D, {c['wr_pct']}%, KDA {c.get('kda', 0)}, {c['avg_deaths']}D, {c['avg_cs']}CS/m)"
+                for c in champs[:8]
+            )
+            role_rule = (
+                "NUNCA menciones ni pongas metas de CS/m para SOPORTE (evalúa Visión/p, Pinks/p ≥ 3-4, KP%/Asistencias y muertes)."
+                if role == "Support"
+                else (
+                    "Para JUNGLA usa metas realistas de jungla (~5.4-6.2 CS/m, KP%, objetivos y Pinks), nunca 6.8 CS/m de carrilero."
+                    if role == "Jungla"
+                    else f"Evalúa CS/m, muertes, KP% y Pinks acordes a {role_es} en {rank_label}."
+                )
             )
             prompt = (
                 f'Eres coach de LoL en español Latinoamérica (LAS). Devuelve SOLO JSON con claves exactas: '
                 f'"summary" (1 frase directa), "errors" (lista de 3 errores estadísticos cortos), '
-                f'"pool_plan" (1 frase honesta de pool SOLO para el rol {role}: deja fijos únicamente campeones de {role} con ≥2p y ≥50% WR; si hay 0 o 1 sólido dilo explícitamente; pon en evitar/observación los de WR bajo o muchas muertes), '
-                f'"goals" (lista de 3 metas numéricas). '
-                f"Usa ÚNICAMENTE estos datos reales (prohibido inventar datos ni mezclar campeones de otro rol): "
-                f"Jugador: {analysis.get('riot_id')}. Rango: {analysis.get('rank_label')}. Record Solo/Duo: {analysis.get('ranked_record')}. "
+                f'"goals" (lista de 3 metas numéricas calibradas al rol {role_es}). '
+                f"REGLAS: {role_rule} Usa ÚNICAMENTE estos datos reales (prohibido inventar datos): "
+                f"Jugador: {analysis.get('riot_id')}. Rango: {rank_label}. Record: {analysis.get('ranked_record')}. "
                 f"Cola analizada: {analysis.get('queue_analyzed')} ({analysis.get('games_analyzed')}p, {wr}% WR). "
-                f"Rol principal: {role}. Promedios: {analysis.get('avg_kills')}/{avg_d}/{analysis.get('avg_assists')}, "
-                f"{avg_cs} CS/m, {avg_pinks} Pinks/p. Campeones: {champs_txt}."
+                f"Rol principal: {role_es}. Promedios: {analysis.get('avg_kills')}/{avg_d}/{avg_a}, "
+                f"{avg_cs} CS/m, {avg_vis} vis/p, {avg_pinks} Pinks/p, {avg_kp}% KP. Campeones: {champs_txt}."
             )
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
@@ -2614,13 +2746,20 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
                 )
                 parsed = _extract_json_object(raw)
                 if parsed and parsed.get("summary") and isinstance(parsed.get("errors"), list):
+                    g_errors = [str(e).strip() for e in parsed["errors"][:3] if str(e).strip()]
+                    g_goals = [str(g).strip() for g in parsed.get("goals", goals)[:3] if str(g).strip()]
+                    # Blindaje Support: jamás colar metas/errores de CS/m en Soporte
+                    if role == "Support":
+                        g_errors = [e for e in g_errors if "cs/m" not in e.lower() and "farmeo" not in e.lower()] or errors[:3]
+                        g_goals = [g for g in g_goals if "cs/m" not in g.lower() and "farmeo" not in g.lower()] or goals
                     result = {
                         "source": "gemini",
                         "player_style": result["player_style"],
                         "summary": str(parsed["summary"]).strip(),
-                        "errors": [str(e).strip() for e in parsed["errors"][:3] if str(e).strip()],
-                        "pool_plan": str(parsed.get("pool_plan", pool_line)).strip(),
-                        "goals": [str(g).strip() for g in parsed.get("goals", goals)[:3] if str(g).strip()],
+                        "errors": g_errors[:3],
+                        # Mantener SIEMPRE pool_plan determinista 100% verificado por rol y WR/KDA
+                        "pool_plan": pool_line,
+                        "goals": g_goals[:3] if len(g_goals) >= 2 else goals,
                     }
         except Exception:
             pass

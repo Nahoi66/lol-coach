@@ -1971,8 +1971,11 @@ function renderProfileAnalysis(a) {
     const tag = c.tier === 'hot' ? '🔥 ' : (c.tier === 'cold' ? '⚠️ ' : '');
     const cIcon = c.icon ? `<img class="champ-icon-xs" src="${c.icon}" alt="${c.champ}" />` : '';
     const wrCls = c.wr_pct >= 55 ? 'k-num' : (c.wr_pct <= 45 ? 'd-num' : '');
+    const rBadge = c.role
+      ? ` <span class="pill pill-subtle" style="font-size:0.68rem;padding:1px 6px;margin-left:4px;">${formatRoleLabel(c.role)}</span>`
+      : '';
     return `<tr>
-      <td>${cIcon}<strong>${tag}${c.champ}</strong></td>
+      <td>${cIcon}<strong>${tag}${c.champ}</strong>${rBadge}</td>
       <td>${c.wins}V ${c.losses}D (${c.games})</td>
       <td class="${wrCls}">${c.wr_pct}%</td>
       <td>${c.kda}</td>
@@ -1985,14 +1988,15 @@ function renderProfileAnalysis(a) {
 async function openProfileAnalysisModal() {
   document.getElementById('modal-profile-analysis').classList.remove('hidden');
   const statusEl = document.getElementById('pa-status');
+  const q = (typeof activeProfileQueue !== 'undefined' && activeProfileQueue === 'flex') ? 'flex' : 'solo';
   try {
-    const res = await fetch('/api/analyze-profile');
+    const res = await fetch(`/api/analyze-profile?queue=${encodeURIComponent(q)}`);
     const data = await res.json();
     if (data.ok && data.analysis) {
-      statusEl.textContent = `Último análisis: ${data.analysis.analyzed_at || 'reciente'} (Memoria del Coach sincronizada).`;
+      statusEl.textContent = `Último análisis (${q === 'flex' ? 'Flexible' : 'Solo/Dúo'}): ${data.analysis.analyzed_at || 'reciente'} · ${data.analysis.games_analyzed || 0} partidas.`;
       renderProfileAnalysis(data.analysis);
     } else {
-      statusEl.textContent = 'Con tu cliente de LoL abierto, haz clic en "Analizar ahora desde LoL" para leer tus últimas 20 partidas y entrenar el coach.';
+      statusEl.textContent = 'Haz clic en "Analizar ahora" para leer tus últimas 20 partidas y entrenar el coach.';
     }
   } catch (e) {}
 }
@@ -2000,16 +2004,21 @@ async function openProfileAnalysisModal() {
 async function runProfileAnalysis() {
   const statusEl = document.getElementById('pa-status');
   const btn = document.getElementById('btn-run-analysis');
+  const q = (typeof activeProfileQueue !== 'undefined' && activeProfileQueue === 'flex') ? 'flex' : 'solo';
   if (btn) btn.disabled = true;
-  statusEl.textContent = 'Leyendo tus últimas 20 partidas desde el cliente de LoL y generando diagnóstico...';
+  statusEl.textContent = `Analizando tus últimas 20 partidas (${q === 'flex' ? 'Flexible' : 'Solo/Dúo'}) y generando diagnóstico...`;
   try {
-    const res = await fetch('/api/analyze-profile', { method: 'POST' });
+    const res = await fetch('/api/analyze-profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ queue: q }),
+    });
     const data = await res.json();
     if (!res.ok || !data.ok) {
       statusEl.textContent = `❌ ${data.error || 'No se pudo analizar el perfil.'}`;
       return;
     }
-    statusEl.textContent = `✅ Análisis completado (${data.analysis.analyzed_at}) y guardado en tu Memoria del Coach.`;
+    statusEl.textContent = `✅ Análisis completado (${data.analysis.analyzed_at}) · ${data.analysis.games_analyzed || 0} partidas guardadas.`;
     renderProfileAnalysis(data.analysis);
     fetchState();
   } catch (e) {
