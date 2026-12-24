@@ -18,7 +18,10 @@ _map_item_meta: dict[str, dict[str, dict]] = {"11": {}, "12": {}}
 
 # Alias de nombres comunes (es_ES / coloquiales) -> nombre oficial en_US
 COMMON_ALIASES_TO_EN = {
+    "grebas glotonas": "gluttonous greaves",
+    "botas de succion": "gluttonous greaves",
     "grebas de berserker": "berserker's greaves",
+    "grebas del berserker": "berserker's greaves",
     "botas de mercurio": "mercury's treads",
     "punteras de acero revestidas": "plated steelcaps",
     "botas blindadas": "plated steelcaps",
@@ -418,6 +421,7 @@ def resolve_item(
         tag = ""
         if is_boots:
             candidates = [
+                "Gluttonous Greaves",
                 "Berserker's Greaves",
                 "Mercury's Treads",
                 "Plated Steelcaps",

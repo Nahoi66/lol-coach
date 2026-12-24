@@ -2,11 +2,11 @@
   "schema_version": 1,
   "patch": "26.24",
   "ddragon_version": "16.24.1",
-  "updated_at": "2026-12-24T04:27:25Z",
+  "updated_at": "2026-12-24T21:35:00Z",
   "expert_profiles": {
     "Xayah": {
       "style": "Estilo: Crítico / Plumas (Navori)",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Essence Reaver",
         "Navori Flickerblade"
@@ -41,7 +41,7 @@
     },
     "Caitlyn": {
       "style": "Estilo: Crítico / Rango & Trampas",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "The Collector",
         "Infinity Edge"
@@ -59,7 +59,7 @@
     },
     "Jinx": {
       "style": "Estilo: Hipercarry Crítico / Área",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Yun Tal Wildarrows",
         "Runaan's Hurricane"
@@ -109,7 +109,7 @@
     },
     "Draven": {
       "style": "Estilo: AD Puro / Snowball",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Bloodthirster",
         "The Collector"
@@ -127,7 +127,7 @@
     },
     "Tristana": {
       "style": "Estilo: Crítico / Reset W",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Yun Tal Wildarrows",
         "Navori Flickerblade"
@@ -143,7 +143,7 @@
     },
     "Sivir": {
       "style": "Estilo: Waveclear Crítico (Navori)",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Essence Reaver",
         "Navori Flickerblade"
@@ -196,7 +196,7 @@
     },
     "Twitch": {
       "style": "Estilo: Emboscada / Área (R)",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Blade of the Ruined King",
         "Runaan's Hurricane"
@@ -212,7 +212,7 @@
     },
     "Aphelios": {
       "style": "Estilo: Hipercarry Crítico",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "The Collector",
         "Infinity Edge"
@@ -230,7 +230,7 @@
     },
     "Zeri": {
       "style": "Estilo: Movilidad Crítico / Área",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Yun Tal Wildarrows",
         "Runaan's Hurricane"
@@ -246,7 +246,7 @@
     },
     "Kalista": {
       "style": "Estilo: On-Hit / Lanzas (E)",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Blade of the Ruined King",
         "Guinsoo's Rageblade"
@@ -440,7 +440,7 @@
     },
     "Yasuo": {
       "style": "Estilo: Crítico Melee / Duelo",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Blade of the Ruined King",
         "Immortal Shieldbow"
@@ -456,7 +456,7 @@
     },
     "Yone": {
       "style": "Estilo: Crítico Melee / Engage",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Blade of the Ruined King",
         "Immortal Shieldbow"
@@ -1026,7 +1026,7 @@
     },
     "Master Yi": {
       "style": "Estilo: Hipercarry On-Hit",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Blade of the Ruined King",
         "Guinsoo's Rageblade"
@@ -1242,7 +1242,7 @@
     },
     "Akshan": {
       "style": "Estilo: Tirador On-Hit / Roam",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Kraken Slayer",
         "The Collector"
@@ -1832,7 +1832,7 @@
     },
     "Kindred": {
       "style": "Estilo: Tirador Jungla / Marcas",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Trinity Force",
         "The Collector"
@@ -2546,7 +2546,7 @@
     },
     "Tryndamere": {
       "style": "Estilo: Duelista Crítico / Splitpush",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Ravenous Hydra",
         "Phantom Dancer"
@@ -2760,7 +2760,7 @@
     },
     "Yunara": {
       "style": "Estilo: Tirador Crítico / DPS",
-      "boots": "Berserker's Greaves",
+      "boots": "Gluttonous Greaves",
       "core": [
         "Yun Tal Wildarrows",
         "Infinity Edge"

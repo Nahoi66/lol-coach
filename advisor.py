@@ -833,7 +833,9 @@ def get_draft_counterpick(
     }
     valid_role_champs = {normalize_champ_name(x).lower() for x in role_champ_sets.get(role, set())}
 
-    # 2) Tarjeta ⚔️ Counter (Anti-Rival si hay rival/enemigos; ✨ Meta / Blind si aún no hay enemigos)
+    frontline_allies = [a for a in clean_allies if a in TANK_CHAMPS or a in SUPPORT_TANK_CHAMPS]
+
+    # 2) Tarjeta 👑 Carrileo Independiente (1v9 / Counter) — autosuficiencia, ganar línea y escalar sin depender de peel
     def _build_counter_option(excluded: set[str]) -> dict:
         if opp:
             opp_entry = _lookup_champ_matchups(opp, role)
@@ -842,45 +844,45 @@ def get_draft_counterpick(
                 if cn.lower() not in excluded and cn.lower() != opp.lower() and (not valid_role_champs or cn.lower() in valid_role_champs):
                     return {
                         "pick": cn,
-                        "reason": f"Counter directo contra {opp}: castiga su patrón de línea y peleas.",
+                        "reason": f"Contrarresta a {opp} sin depender de peel: gana intercambios y escala por cuenta propia.",
                         "is_blind": False,
-                        "tag": "⚔️ Counter (Anti-Rival)",
+                        "tag": "👑 Carrileo Independiente (1v9 / Counter)",
                     }
-        # Si no hay rival directo pero sí enemigos revelados -> mejor respuesta al draft enemigo
+        # Si no hay rival directo pero sí enemigos revelados -> pick autosuficiente / carry contra el draft enemigo
         if clean_enemies:
             if role == "ADC":
                 cands = (
-                    [("Vayne", f"Derrite tanques ({', '.join(tanks[:2])}) con daño verdadero (W)."), ("Varus", f"Daño por % vida (W) y anti-curación (E) contra {', '.join(tanks[:2])}.")]
+                    [("Vayne", f"Carrileo 1v9 contra tanques ({', '.join(tanks[:2])}) con daño verdadero (W) y autopeel (E/Q)."), ("Varus", f"Derrite a {', '.join(tanks[:2])} con % vida (W) y presión propia en línea.")]
                     if len(tanks) >= 2
                     else (
-                        [("Xayah", f"Tu R neutraliza el dive de {', '.join(divers[:2])} y castiga con E."), ("Ezreal", f"Kiteo seguro con E frente al dive de {', '.join(divers[:2])}.")]
+                        [("Xayah", f"Autosuficiente ante el dive de {', '.join(divers[:2])} gracias a tu R + root en área (E)."), ("Ezreal", f"Carrileo seguro sin depender de peel frente a {', '.join(divers[:2])} gracias a tu E.")]
                         if len(divers) >= 2
-                        else [("Caitlyn", "Presión de rango desde nivel 1 para controlar la línea y dragones."), ("Jinx", "Escala con resets en peleas contra este draft enemigo.")]
+                        else [("Caitlyn", f"Domina línea por rango contra {', '.join(clean_enemies[:2])} y genera ventaja individual."), ("Jinx", "Escalado individual 1v9 con resets de pasiva en peleas.")]
                     )
                 )
             elif role == "Support":
                 cands = (
-                    [("Braum", f"Escudo (E) y pasiva para frenar el dive de {', '.join(divers[:2])}."), ("Lulu", f"Polimorfia (W) y R para anular a {', '.join(divers[:2])}.")]
+                    [("Braum", f"Anula por sí solo el dive de {', '.join(divers[:2])} con E + pasiva."), ("Lulu", f"Neutraliza a {', '.join(divers[:2])} con Polimorfia (W) y R.")]
                     if len(divers) >= 2
-                    else [("Nautilus", "CC confiable (Q + R) para castigar al carry enemigo en línea."), ("Morgana", "Escudo Negro (E) para bloquear iniciaciones y CC rivales.")]
+                    else [("Nautilus", f"Iniciación propia para castigar a {', '.join(clean_enemies[:2])} desde nivel 2."), ("Morgana", "Escudo Negro (E) para anular CC enemigo y controlar línea solo.")]
                 )
             elif role == "Mid":
                 cands = (
-                    [("Vex", f"Tu pasiva y W cortan los dashes de {', '.join(divers[:2])}."), ("Lissandra", f"Congela el dive de {', '.join(divers[:2])} con W + R.")]
+                    [("Vex", f"Corta en seco los dashes de {', '.join(divers[:2])} y snowball en solitario con R."), ("Lissandra", f"Congela el dive de {', '.join(divers[:2])} y decide peleas con W + R.")]
                     if len(divers) >= 2
-                    else [("Syndra", "Presión de rango y burst directo sobre el carry enemigo."), ("Galio", f"Aguanta el daño AP de {', '.join(ap_enemies[:2]) or 'Mid'} y rota con R.")]
+                    else [("Syndra", f"Presión de línea y burst individual sobre {', '.join(clean_enemies[:2])}."), ("Ahri", "Movilidad propia con R para carrear escaramuzas sin depender de peel.")]
                 )
             elif role == "Top":
                 cands = (
-                    [("Malphite", "Escala con armadura y domina teamfights contra mucho daño AD."), ("Poppy", "Bloquea dashes enemigos con W y controla peleas.")]
+                    [("Malphite", "Escala en armadura y domina teamfights por cuenta propia contra daño AD."), ("Poppy", "Bloquea dashes enemigos con W y gana duelos cortos.")]
                     if ad_enemy_count >= 3 or len(divers) >= 2
-                    else [("Mordekaiser", "Aísla al carry/tanque rival con R y domina duelos 1v1."), ("Dr. Mundo", "Ignora CC con pasiva y aguanta fácil el daño mágico rival.")]
+                    else [("Mordekaiser", "Aísla 1v1 al carry o tanque rival con R sin depender del equipo."), ("Aatrox", "Sustain individual en peleas y presión dominante en línea.")]
                 )
             else:
                 cands = (
-                    [("Poppy", f"Corta los dashes de {', '.join(divers[:2])} con W y protege a tus carries."), ("Amumu", "CC en área con Q + R para castigar el dive enemigo.")]
+                    [("Poppy", f"Frena los dashes de {', '.join(divers[:2])} con W y controla objetivos solo."), ("Viego", "Carrileo individual con resets en escaramuzas y buen escalado.")]
                     if len(divers) >= 2
-                    else [("Vi", "Engage directo con R sobre el carry enemigo más peligroso."), ("Jarvan IV", "Presión temprana y encierro en área con R.")]
+                    else [("Vi", f"Engage directo con R sobre {', '.join(clean_enemies[:2])} para cerrar peleas."), ("Jarvan IV", "Presión temprana de mapa y encierro en área con R.")]
                 )
             for cn_raw, creason in cands:
                 cn = normalize_champ_name(cn_raw)
@@ -889,9 +891,9 @@ def get_draft_counterpick(
                         "pick": cn,
                         "reason": creason,
                         "is_blind": False,
-                        "tag": "⚔️ Counter (Anti-Rival)",
+                        "tag": "👑 Carrileo Independiente (1v9 / Counter)",
                     }
-        # Sin enemigos revelados (o sin match previo) -> mejor Meta / Blind del rol
+        # Sin enemigos revelados -> mejor pick autosuficiente / blind del rol
         for cn_raw, ctag, creason in role_meta_pools.get(role, role_meta_pools["ADC"]):
             cn = normalize_champ_name(cn_raw)
             if cn.lower() not in excluded:
@@ -899,20 +901,20 @@ def get_draft_counterpick(
                 return {
                     "pick": cn,
                     "reason": (
-                        f"Blind-pick sólido en {role} mientras se revela el draft rival: {creason[0].lower() + creason[1:]}"
+                        f"Autosuficiente como blind-pick en {role} mientras se revela el draft rival: {creason[0].lower() + creason[1:]}"
                         if is_bl
                         else creason
                     ),
                     "is_blind": is_bl,
-                    "tag": "✨ Meta / Blind" if is_bl else "⚔️ Counter (Anti-Rival)",
+                    "tag": "👑 Carrileo Independiente (Blind)" if is_bl else "👑 Carrileo Independiente (1v9 / Counter)",
                 }
         fallback_p = role_meta_pools.get(role, role_meta_pools["ADC"])[0]
-        return {"pick": fallback_p[0], "reason": fallback_p[2], "is_blind": True, "tag": "✨ Meta / Blind"}
+        return {"pick": fallback_p[0], "reason": fallback_p[2], "is_blind": True, "tag": "👑 Carrileo Independiente (Blind)"}
 
     counter_opt = _build_counter_option(unavailable | {safe_lower})
     counter_lower = normalize_champ_name(counter_opt["pick"]).lower()
 
-    # 3) Tarjeta 🔀 Flex (Equipo) — nunca repite ni Segura ni Counter
+    # 3) Tarjeta 🤝 Sinergia de Equipo — potencia a tus aliados y cubre huecos de comp
     used_main_2 = unavailable | {safe_lower, counter_lower}
     if normalize_champ_name(flex_opt["pick"]).lower() in used_main_2:
         flex_opt = _build_flex_option(role, comp, used_main_2, divers, tanks)
@@ -924,7 +926,7 @@ def get_draft_counterpick(
                 flex_opt = {"pick": cn, "reason": creason}
                 break
 
-    # Enriquecimiento opcional con Gemini para Opción Flex si hay enemigos revelados
+    # Enriquecimiento opcional con Gemini para Sinergia de Equipo si hay enemigos revelados
     if allow_gemini and config.GEMINI_API_KEY and clean_enemies:
         c_key = f"flex_v2:{role}:{opp or ''}:{comp['summary']}:{','.join(sorted(clean_enemies))}"
         with _gemini_lock:
@@ -934,13 +936,28 @@ def get_draft_counterpick(
         elif not g_cp:
             prompt = (
                 f'Devuelve SOLO JSON con claves exactas "pick", "reason" (1 frase corta en español LAS). '
-                f"Eres coach de LoL. Mi rol es {role}. Necesidades de mi equipo: {comp['summary']}. "
-                f"Rival directo: {opp or 'no revelado'}. Enemigos: {', '.join(clean_enemies)}. "
+                f"Eres coach de LoL. Mi rol es {role}. Aliados: {', '.join(clean_allies) or 'por revelar'}. "
+                f"Necesidades de mi equipo: {comp['summary']}. Rival directo: {opp or 'no revelado'}. "
+                f"Enemigos: {', '.join(clean_enemies)}. "
                 f"No repitas {safe['pick']} ni {counter_opt['pick']} ni uses ninguno de [{', '.join(unavailable)}]. "
-                f"Recomienda 1 campeón flexible del meta actual que tape el hueco de mi equipo o haga hard-counter, "
-                f"explicando en 1 línea por qué el equipo lo necesita (usa Q, W, E, R o pasiva)."
+                f"Recomienda 1 campeón de alta sinergia con el equipo que tape el hueco de mi comp, "
+                f"explicando en 1 línea cómo potencia a mis aliados (usa Q, W, E, R o pasiva)."
             )
             _request_gemini_counterpick_async(c_key, prompt)
+
+    # Enriquecer frases cortas de Aliados vs. Enemigos en Tarjeta 1 (Punto Medio) y Tarjeta 3 (Sinergia)
+    safe_reason = safe["reason"]
+    if frontline_allies and clean_enemies:
+        safe_reason = f"Con tu frontline de {'/'.join(frontline_allies[:2])} frente a {', '.join(clean_enemies[:2])}: {safe_reason[0].lower() + safe_reason[1:]}"
+    elif clean_allies and opp:
+        safe_reason = f"Equilibrio sólido junto a {', '.join(clean_allies[:2])} contra {opp}: {safe_reason[0].lower() + safe_reason[1:]}"
+
+    flex_reason = str(flex_opt.get("reason") or "")
+    if frontline_allies and not flex_reason.lower().startswith("con tu frontline"):
+        flex_reason = f"Con tu frontline de {'/'.join(frontline_allies[:2])}: {flex_reason[0].lower() + flex_reason[1:]}" if flex_reason else f"Acompaña la frontline de {'/'.join(frontline_allies[:2])}."
+    elif clean_allies and not any(a.lower() in flex_reason.lower() for a in clean_allies[:2]):
+        flex_reason = f"Potencia a {'/'.join(clean_allies[:2])}: {flex_reason[0].lower() + flex_reason[1:]}" if flex_reason else f"Complementa a {'/'.join(clean_allies[:2])}."
+    flex_opt = {**flex_opt, "reason": flex_reason}
 
     flex_lower = normalize_champ_name(flex_opt.get("pick", "")).lower()
 
@@ -949,20 +966,25 @@ def get_draft_counterpick(
         pn = normalize_champ_name(pick_name)
         in_hot = pn in set(memory.get("hot_pool", []))
         in_cold = pn in set(memory.get("cold_picks", []))
-        mastery = 88 if in_hot else (42 if in_cold else (76 if kind == "safe" else (70 if kind == "counter" else 68)))
-        counter = 89 if (kind == "counter" and (opp or clean_enemies)) else (84 if len(clean_enemies) >= 2 else 77)
+        mastery = 88 if in_hot else (42 if in_cold else (78 if kind == "safe" else (72 if kind == "counter" else 69)))
+        counter = 90 if (kind == "counter" and (opp or clean_enemies)) else (84 if len(clean_enemies) >= 2 else 77)
         if pn in ("Varus", "Kog'Maw", "Vayne") and len(tanks) >= 2:
             counter = 94
         elif pn in ("Vex", "Braum", "Poppy") and len(divers) >= 2:
             counter = 93
         elif pn in ("Malphite", "Rammus") and ad_enemy_count >= 3:
             counter = 95
-        synergy = 88 if (kind == "flex" and comp.get("needs")) else 80
+        synergy = 90 if (kind == "flex" and (comp.get("needs") or clean_allies)) else (83 if kind == "safe" else 78)
         if comp.get("need_ap") and pn in AP_THREAT_CHAMPS:
-            synergy = 94
+            synergy = 95
         elif comp.get("need_frontline") and (pn in TANK_CHAMPS or pn in SUPPORT_TANK_CHAMPS):
-            synergy = 94
-        total = int(round(mastery * 0.36 + counter * 0.36 + synergy * 0.28))
+            synergy = 95
+        if kind == "counter":
+            total = int(round(counter * 0.50 + mastery * 0.30 + synergy * 0.20))
+        elif kind == "flex":
+            total = int(round(synergy * 0.50 + counter * 0.25 + mastery * 0.25))
+        else:
+            total = int(round(mastery * 0.36 + counter * 0.32 + synergy * 0.32))
         grade = "S+" if total >= 90 else ("S" if total >= 84 else ("A" if total >= 76 else "B"))
         return {
             "score": total,
@@ -1049,12 +1071,12 @@ def get_draft_counterpick(
         "role": safe["role"],
         "pick": safe["pick"],
         "alt": safe["alt"],
-        "reason": safe["reason"],
+        "reason": safe_reason,
         "safe_option": {
             "pick": safe["pick"],
             "alt": safe["alt"],
-            "reason": safe["reason"],
-            "tag": "🛡️ Segura (Tu Main)",
+            "reason": safe_reason,
+            "tag": "⚖️ Punto Medio / Segura",
             "icon": get_champion_icon(safe["pick"]),
             **safe_sc,
         },
@@ -1065,7 +1087,7 @@ def get_draft_counterpick(
         },
         "flex_option": {
             **flex_opt,
-            "tag": "🔀 Flex (Equipo)",
+            "tag": "🤝 Sinergia de Equipo",
             "icon": get_champion_icon(flex_opt.get("pick")),
             **flex_sc,
         },
@@ -2273,7 +2295,7 @@ def get_live_build_advice(
         elif fed_ad and len(threats["fed_ad"]) >= 2:
             boots = "Botas Blindadas"
         else:
-            boots = "Grebas del Berserker"
+            boots = "Grebas Glotonas (Omnivampirismo + sustain)"
         if need_antiheal:
             item_3 = "Recordatorio Mortal (Anti-curación + Pen)"
         elif need_pen or len(threats["armor_stackers"]) >= 1:
@@ -2299,7 +2321,7 @@ def get_live_build_advice(
         forbidden_ids = {"3031"}  # Jamás Filo del Infinito en Varus On-Hit ni Letalidad
         if len(threats["armor_stackers"]) >= 2:
             build_style = "Estilo: On-Hit Anti-Tanques"
-            boots = "Botas de Mercurio" if (heavy_cc and fed_ap) else "Grebas del Berserker"
+            boots = "Botas de Mercurio" if (heavy_cc and fed_ap) else "Grebas Glotonas (Omnivampirismo + sustain)"
             core_1 = "Espada del Rey Arruinado"
             core_2 = "Espadafuria de Guinsoo"
             item_3 = "Terminus"
@@ -2325,7 +2347,7 @@ def get_live_build_advice(
     elif champ == "Kog'Maw":
         build_style = "Estilo: On-Hit Hipercarry"
         forbidden_ids = {"3031"}
-        boots = "Botas de Mercurio" if (heavy_cc and fed_ap) else "Grebas del Berserker"
+        boots = "Botas de Mercurio" if (heavy_cc and fed_ap) else "Grebas Glotonas (Omnivampirismo + sustain)"
         core_1 = "Espada del Rey Arruinado"
         core_2 = "Espadafuria de Guinsoo"
         item_3 = "Huracán de Runaan"
@@ -2339,7 +2361,7 @@ def get_live_build_advice(
     elif champ == "Vayne":
         build_style = "Estilo: On-Hit Anti-Tanques"
         forbidden_ids = {"3031"}
-        boots = "Botas de Mercurio" if heavy_cc else "Grebas del Berserker"
+        boots = "Botas de Mercurio" if heavy_cc else "Grebas Glotonas (Omnivampirismo + sustain)"
         core_1 = "Espada del Rey Arruinado"
         core_2 = "Espadafuria de Guinsoo"
         item_3 = "Terminus"
@@ -2354,7 +2376,7 @@ def get_live_build_advice(
         forbidden_ids = {"3031"}
         if len(threats["armor_stackers"]) >= 2:
             build_style = "Estilo: Híbrida / AP"
-            boots = "Grebas del Berserker"
+            boots = "Grebas Glotonas (Omnivampirismo + sustain)"
             core_1 = "Matakrakens"
             core_2 = "Espadafuria de Guinsoo"
             item_3 = "Diente de Nashor"
@@ -2366,7 +2388,7 @@ def get_live_build_advice(
             ]
         else:
             build_style = "Estilo: On-Hit / DPS"
-            boots = "Grebas del Berserker"
+            boots = "Grebas Glotonas (Omnivampirismo + sustain)"
             core_1 = "Matakrakens"
             core_2 = "Espadafuria de Guinsoo"
             item_3 = "Terminus"
@@ -2504,7 +2526,7 @@ def get_live_build_advice(
             boots = (
                 "Botas de Mercurio"
                 if (heavy_cc and fed_ap)
-                else ("Punteras de Acero Revestidas" if len(threats["fed_ad"]) >= 2 else "Grebas de Berserker")
+                else ("Punteras de Acero Revestidas" if len(threats["fed_ad"]) >= 2 else "Grebas Glotonas (Omnivampirismo + sustain)")
             )
             core_1 = "La Recaudadora" if champ in ("Graves", "Jhin", "Draven", "Samira", "Nilah", "Miss Fortune") else "Verdugo de Krakens"
             core_2 = "Filo Infinito" if core_1 == "La Recaudadora" else "Bailarín Espectral"

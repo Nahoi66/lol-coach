@@ -937,11 +937,11 @@ function renderChampSelect(data) {
     renderScore('cp-flex-score', 'cp-flex-bars', flex);
 
     const safeLbl = document.getElementById('cp-safe-label');
-    if (safeLbl) safeLbl.textContent = safe.tag || '🛡️ Segura (Tu Main)';
+    if (safeLbl) safeLbl.textContent = safe.tag || '⚖️ Punto Medio / Segura';
     const cntLbl = document.getElementById('cp-counter-label');
-    if (cntLbl) cntLbl.textContent = counter.tag || (counter.is_blind ? '✨ Meta / Blind' : '⚔️ Counter (Anti-Rival)');
+    if (cntLbl) cntLbl.textContent = counter.tag || (counter.is_blind ? '👑 Carrileo Independiente (Blind)' : '👑 Carrileo Independiente (1v9 / Counter)');
     const flexLbl = document.getElementById('cp-flex-label');
-    if (flexLbl) flexLbl.textContent = flex.tag || '🔀 Flex (Equipo)';
+    if (flexLbl) flexLbl.textContent = flex.tag || '🤝 Sinergia de Equipo';
 
     const safeImg = safe.icon ? `<img class="champ-icon-sm" src="${safe.icon}" alt="${safe.pick}" /> ` : '';
     const cntImg = counter.icon ? `<img class="champ-icon-sm" src="${counter.icon}" alt="${counter.pick}" /> ` : '';
@@ -2626,7 +2626,7 @@ let _fbImageBlob = null;
 let _fbImageMime = 'image/webp';
 let _fbImageName = 'feedback.webp';
 let _fbPreviewUrl = null;
-let _cachedAppVersion = '1.0.5';
+let _cachedAppVersion = '1.0.6';
 
 function clearFeedbackImage() {
   _fbImageBlob = null;
