@@ -647,16 +647,16 @@ tr:last-child td { border-bottom: none; }
   transform: translateX(-50%) translateY(4px);
   min-width: 220px;
   max-width: 280px;
-  background: #18181d;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #14141a;
+  border: 1px solid #475569;
   border-radius: 10px;
   padding: 12px 14px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
-  z-index: 60;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.85);
+  z-index: 999;
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  transition: opacity 0.14s ease, transform 0.14s ease;
   text-align: left;
   font-weight: 400;
 }
@@ -665,6 +665,45 @@ tr:last-child td { border-bottom: none; }
   visibility: visible;
   transform: translateX(-50%) translateY(0);
 }
+#dash-player-tags .htip-card {
+  bottom: auto;
+  top: calc(100% + 8px);
+  left: 0;
+  transform: translateY(-4px);
+}
+#dash-player-tags .htip-wrap:hover > .htip-card {
+  transform: translateY(0);
+}
+.champ-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.champ-role-pill {
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #cbd5e1;
+  flex-shrink: 0;
+}
+.champ-acc-detail {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  margin: -2px 0 6px 0;
+  border-radius: 0 0 8px 8px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(83, 131, 232, 0.25);
+  border-top: none;
+  font-size: 0.76rem;
+  color: #94a3b8;
+}
+.champ-acc-detail strong { color: #e2e8f0; }
 .htip-title {
   font-size: 0.9rem;
   font-weight: 700;

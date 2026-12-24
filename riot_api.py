@@ -473,7 +473,14 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
                 tm_entry["losses"] += 1
 
         cm = champ_map.setdefault(
-            cname, {"champ": cname, "games": 0, "wins": 0, "losses": 0, "k": 0, "d": 0, "a": 0, "cs_m_sum": 0.0, "roles": {}}
+            cname,
+            {
+                "champ": cname, "games": 0, "wins": 0, "losses": 0,
+                "k": 0, "d": 0, "a": 0, "cs_m_sum": 0.0,
+                "dpm_sum": 0.0, "gpm_sum": 0.0, "dmg_sh_sum": 0.0,
+                "kp_sum": 0.0, "pinks_sum": 0.0, "vis_sum": 0.0,
+                "roles": {},
+            },
         )
         cm["games"] += 1
         cm["roles"][role_lbl] = cm["roles"].get(role_lbl, 0) + 1
@@ -485,6 +492,12 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         cm["d"] += d
         cm["a"] += a
         cm["cs_m_sum"] += cs_m
+        cm["dpm_sum"] += my_dmg / dur_min
+        cm["gpm_sum"] += my_gold / dur_min
+        cm["dmg_sh_sum"] += dmg_sh_val
+        cm["kp_sum"] += kp_val
+        cm["pinks_sum"] += pinks
+        cm["vis_sum"] += vis_score
         match_chron.append(
             {
                 "champ": cname,
@@ -583,6 +596,12 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
                 "kda": kda,
                 "avg_deaths": avg_d,
                 "avg_cs": avg_cs,
+                "avg_dpm": int(round(cm.get("dpm_sum", 0.0) / n)),
+                "avg_gpm": int(round(cm.get("gpm_sum", 0.0) / n)),
+                "avg_dmg_share": round(cm.get("dmg_sh_sum", 0.0) / n, 1),
+                "avg_kp": round(cm.get("kp_sum", 0.0) / n, 1),
+                "avg_pinks": round(cm.get("pinks_sum", 0.0) / n, 1),
+                "avg_vision": round(cm.get("vis_sum", 0.0) / n, 1),
                 "tier": tier,
             }
         )

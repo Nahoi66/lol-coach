@@ -288,9 +288,10 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
         existing_sigs.add(sig)
         added += 1
 
-        # Guardar también detalle 5v5 si viene incluido desde Match-V5/Worker
+        # Guardar también detalle 5v5 indexado por Match_ID (con fallback a Fecha|Champ)
         if isinstance(ent.get("detail_snapshot"), dict):
-            _save_match_detail(f"{fecha_str}|{champ}", ent["detail_snapshot"])
+            detail_key = mid if mid else f"{fecha_str}|{champ}"
+            _save_match_detail(detail_key, ent["detail_snapshot"])
 
     if added > 0:
         existing.sort(key=lambda r: str(r.get("Fecha", "")))
@@ -814,14 +815,15 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
                 total_tk = 4
                 tk_icons = "".join("✅" if ok else "❌" for ok in (g_pool, g_deaths, g_cs, g_kp))
             grade, verdict = _grade_match(g, g_deaths, g_cs, g_kp)
-            mkey = f"{g.get('Fecha', '')}|{c}"
+            legacy_key = f"{g.get('Fecha', '')}|{c}"
+            mkey = str(g.get("Match_ID") or "").strip() or legacy_key
             out.append(
                 {
                     **g,
                     "match_key": mkey,
                     "champion_icon": get_champion_icon(c),
-                    "detail": all_details.get(mkey),
-                    "note": all_notes.get(mkey),
+                    "detail": all_details.get(mkey) or all_details.get(legacy_key),
+                    "note": all_notes.get(mkey) or all_notes.get(legacy_key),
                     "grade": grade,
                     "verdict": verdict,
                     "tickets": {

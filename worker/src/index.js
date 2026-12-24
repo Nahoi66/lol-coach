@@ -129,7 +129,11 @@ async function getCachedMatch(env, regHost, matchId, ttlSec) {
     .first();
   if (cached && now - cached.cached_at < ttlSec) {
     try {
-      return JSON.parse(cached.payload_json);
+      const parsed = JSON.parse(cached.payload_json);
+      const p0 = parsed?.info?.participants?.[0];
+      if (parsed?.info?.gameEndTimestamp && p0 && "item0" in p0) {
+        return parsed;
+      }
     } catch (_) {}
   }
   const { status, data } = await riotGet(
@@ -142,6 +146,8 @@ async function getCachedMatch(env, regHost, matchId, ttlSec) {
   const compact = {
     metadata: { matchId },
     info: {
+      gameCreation: data.info.gameCreation || 0,
+      gameEndTimestamp: data.info.gameEndTimestamp || 0,
       gameDuration: data.info.gameDuration || 0,
       queueId: data.info.queueId || 0,
       participants: (data.info.participants || []).map((p) => ({
@@ -166,6 +172,13 @@ async function getCachedMatch(env, regHost, matchId, ttlSec) {
         totalDamageDealtToChampions: p.totalDamageDealtToChampions || 0,
         damageDealtToTurrets: p.damageDealtToTurrets || 0,
         goldEarned: p.goldEarned || 0,
+        item0: p.item0 || 0,
+        item1: p.item1 || 0,
+        item2: p.item2 || 0,
+        item3: p.item3 || 0,
+        item4: p.item4 || 0,
+        item5: p.item5 || 0,
+        item6: p.item6 || 0,
         challenges: {
           laneMinionsFirst10Minutes: p.challenges?.laneMinionsFirst10Minutes ?? null,
           jungleCsBefore10Minutes: p.challenges?.jungleCsBefore10Minutes ?? null,

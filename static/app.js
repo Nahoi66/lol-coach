@@ -436,15 +436,40 @@ function formatRoleLabel(role) {
 }
 
 function toggleMatchDetail(matchId) {
-  if (expandedMatches.has(matchId)) {
-    expandedMatches.delete(matchId);
-  } else {
+  const wasOpen = expandedMatches.has(matchId);
+  // Modo Acordeón: cerrar cualquier otra partida abierta antes de abrir la seleccionada
+  expandedMatches.forEach(prevId => {
+    if (prevId !== matchId) {
+      const prevEl = document.getElementById(`md-row-${prevId}`);
+      const prevArr = document.getElementById(`md-arr-${prevId}`);
+      if (prevEl) prevEl.classList.add('hidden');
+      if (prevArr) prevArr.textContent = '▾';
+    }
+  });
+  expandedMatches.clear();
+  if (!wasOpen) {
     expandedMatches.add(matchId);
   }
   const el = document.getElementById(`md-row-${matchId}`);
   const arrow = document.getElementById(`md-arr-${matchId}`);
   if (el) el.classList.toggle('hidden', !expandedMatches.has(matchId));
   if (arrow) arrow.textContent = expandedMatches.has(matchId) ? '▴' : '▾';
+}
+
+let _openTopChampIdx = null;
+function toggleTopChampDetail(idx) {
+  const same = (_openTopChampIdx === idx);
+  document.querySelectorAll('.champ-acc-detail').forEach(el => el.classList.add('hidden'));
+  document.querySelectorAll('.champ-acc-arr').forEach(el => { el.textContent = '▾'; });
+  if (same) {
+    _openTopChampIdx = null;
+    return;
+  }
+  _openTopChampIdx = idx;
+  const det = document.getElementById(`top-champ-det-${idx}`);
+  const arr = document.getElementById(`top-champ-arr-${idx}`);
+  if (det) det.classList.remove('hidden');
+  if (arr) arr.textContent = '▴';
 }
 
 const QUICK_NOTE_TAGS = ['Buen early', 'Mal posicionamiento', 'Tilt', 'Gankeado', 'Carreé late', 'Draft difícil'];
@@ -1642,8 +1667,9 @@ function renderIdleDashboard(prof) {
     .map(t => `<span class="htip-wrap ${t.cls}">${t.txt}<div class="htip-card"><div class="htip-title">${t.txt}</div><div class="htip-line">${t.tip}</div></div></span>`)
     .join('');
 
-  // Barras visuales de Top Campeones con tarjeta detallada al pasar el mouse
-  document.getElementById('dash-champ-bars').innerHTML = champs.slice(0, 5).map(c => {
+  // Barras visuales de Top Campeones con rol, métrica clave por rol y acordeón desplegable (1 a la vez)
+  _openTopChampIdx = null;
+  document.getElementById('dash-champ-bars').innerHTML = champs.slice(0, 5).map((c, idx) => {
     const img = c.icon ? `<img class="champ-icon-sm" src="${c.icon}" alt="${c.champ}" />` : '';
     const wr = Math.max(0, Math.min(100, Number(c.wr_pct) || 0));
     const barColor = wr >= 55 ? '#2ecc71' : (wr >= 48 ? '#5383e8' : '#e84057');
@@ -1651,25 +1677,42 @@ function renderIdleDashboard(prof) {
     const estLp = c.est_lp !== undefined ? Number(c.est_lp) : ((Number(c.wins) || 0) - (Number(c.losses) || 0)) * 20;
     const lpSign = estLp > 0 ? `+${estLp}` : `${estLp}`;
     const lpCls = estLp > 0 ? 'lp-plus' : (estLp < 0 ? 'lp-minus' : 'muted');
-    return `<div class="champ-bar-row htip-wrap htip-block">
-      <div class="champ-bar-left">
-        ${img}
-        <div style="overflow:hidden;">
-          <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.champ}</div>
-          <div class="muted" style="font-size:0.76rem;">${c.games}p · ${c.kda} KDA</div>
+    const rawRole = c.role || prof.main_role || 'ADC';
+    const rShort = formatRoleLabel(rawRole) === 'JUNGLA' ? 'JG' : formatRoleLabel(rawRole);
+    const isSup = rShort === 'SUP';
+    const keyMetric = isSup
+      ? `${c.avg_vision ?? '--'} vis · ${c.avg_deaths}D`
+      : `${c.avg_cs} CS/m · ${c.avg_deaths}D`;
+    const dpmTxt = c.avg_dpm ? `${c.avg_dpm}` : '--';
+    const gpmTxt = c.avg_gpm ? `${c.avg_gpm}` : '--';
+    const dmgTxt = c.avg_dmg_share ? `${c.avg_dmg_share}%` : '--';
+    const kpTxt = c.avg_kp ? `${c.avg_kp}%` : '--';
+    const pinksTxt = c.avg_pinks !== undefined ? `${c.avg_pinks}` : '--';
+    return `<div class="champ-bar-wrap">
+      <div class="champ-bar-row" style="cursor:pointer;" onclick="toggleTopChampDetail(${idx})" title="Clic para ver DPM, GPM, % Daño, KP% y Pinks/p">
+        <div class="champ-bar-left">
+          ${img}
+          <div style="overflow:hidden;">
+            <div style="display:flex;align-items:center;gap:5px;">
+              <span style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.champ}</span>
+              <span class="champ-role-pill">${rShort}</span>
+            </div>
+            <div class="muted" style="font-size:0.74rem;">${c.games}p · ${c.kda} KDA · ${keyMetric}</div>
+          </div>
+        </div>
+        <div class="wr-bar-track"><div class="wr-bar-fill" style="width:${wr}%;background:${barColor};"></div></div>
+        <div class="champ-bar-right" style="min-width:122px;">
+          <span class="${txtColor}">${wr}%</span>
+          <span class="champ-lp-tag ${lpCls}">${lpSign} PL</span>
+          <span id="top-champ-arr-${idx}" class="champ-acc-arr muted" style="font-size:0.74rem;margin-left:2px;">▾</span>
         </div>
       </div>
-      <div class="wr-bar-track"><div class="wr-bar-fill" style="width:${wr}%;background:${barColor};"></div></div>
-      <div class="champ-bar-right" style="min-width:115px;">
-        <span class="${txtColor}">${wr}%</span>
-        <span class="champ-lp-tag ${lpCls}">${lpSign} PL</span>
-      </div>
-      <div class="htip-card">
-        <div class="htip-title">${c.champ} · ${wr}% WR (${lpSign} PL est.)</div>
-        <div class="htip-line">Récord: <strong>${c.wins}V - ${c.losses}D</strong> (${c.games} partidas)</div>
-        <div class="htip-sep"></div>
-        <div class="htip-line">KDA promedio: <strong>${c.kda}</strong></div>
-        <div class="htip-line">Muertes/p: <strong>${c.avg_deaths}</strong> · Farmeo: <strong>${c.avg_cs} CS/m</strong></div>
+      <div id="top-champ-det-${idx}" class="champ-acc-detail hidden">
+        <span><strong>${dpmTxt}</strong> DPM</span>
+        <span><strong>${gpmTxt}</strong> GPM</span>
+        <span><strong>${dmgTxt}</strong> Daño</span>
+        <span><strong>${kpTxt}</strong> KP%</span>
+        <span><strong>${pinksTxt}</strong> Pinks/p</span>
       </div>
     </div>`;
   }).join('');
