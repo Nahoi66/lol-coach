@@ -232,6 +232,10 @@ function setHistoryScope(scope) {
   fetchState();
 }
 
+let selectedRuneVariant = 'standard';
+let _latestRuneVariants = [];
+let _lastCsChamp = '';
+
 async function applyRunesToLoL() {
   const btn = document.getElementById('btn-apply-runes');
   const st = document.getElementById('apply-runes-status');
@@ -241,7 +245,11 @@ async function applyRunesToLoL() {
     st.textContent = 'Aplicando página de runas en tu cliente de LoL...';
   }
   try {
-    const res = await fetch('/api/apply-runes', { method: 'POST' });
+    const res = await fetch('/api/apply-runes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ variant: selectedRuneVariant }),
+    });
     const data = await res.json();
     if (st) {
       st.textContent = data.ok ? `✅ ${data.message}` : `❌ ${data.error || 'No se pudo aplicar.'}`;
@@ -281,7 +289,11 @@ async function applyItemSetToLoL(statusElId = 'apply-itemset-status', btnId = 'b
     st.textContent = 'Exportando Item Set [EloForge] Build actual a LoL...';
   }
   try {
-    const res = await fetch('/api/apply-item-set', { method: 'POST' });
+    const res = await fetch('/api/apply-item-set', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ variant: selectedRuneVariant }),
+    });
     const data = await res.json();
     if (st) st.textContent = data.ok ? `✅ ${data.message}` : `⚠️ ${data.error || 'No se pudo exportar.'}`;
   } catch (e) {
@@ -375,8 +387,64 @@ function toggleMatchDetail(matchId) {
   if (arrow) arrow.textContent = expandedMatches.has(matchId) ? '▴' : '▾';
 }
 
-function renderMatchDetailHtml(g) {
+const QUICK_NOTE_TAGS = ['Buen early', 'Mal posicionamiento', 'Tilt', 'Gankeado', 'Carreé late', 'Draft difícil'];
+
+function toggleNoteTag(btn) {
+  if (!btn) return;
+  btn.classList.toggle('active');
+}
+
+async function saveMatchNoteUI(matchKey, boxId) {
+  const box = document.getElementById(boxId);
+  if (!box) return;
+  const tags = Array.from(box.querySelectorAll('.ntag-btn.active')).map(b => b.dataset.tag);
+  const input = box.querySelector('.note-text-input');
+  const st = box.querySelector('.note-save-status');
+  const text = input ? input.value.trim() : '';
+  if (st) st.textContent = 'Guardando...';
+  try {
+    const res = await fetch('/api/match-note', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ match_key: matchKey, tags, text }),
+    });
+    const data = await res.json();
+    if (st) st.textContent = data.ok ? '✅ Nota guardada' : `❌ ${data.error || 'Error'}`;
+    if (data.ok) {
+      _lastBlockSig = '';
+      fetchState();
+    }
+  } catch (e) {
+    if (st) st.textContent = '❌ Error de conexión.';
+  }
+}
+
+function renderMatchNoteEditor(g, matchId) {
+  const mkey = g.match_key || `${g.Fecha}|${g.Champ}`;
+  const note = g.note || {};
+  const savedTags = new Set(Array.isArray(note.tags) ? note.tags : []);
+  const savedText = String(note.text || '').replace(/"/g, '&quot;');
+  const boxId = `mnote-${matchId}`;
+  const safeKey = String(mkey).replace(/'/g, "\\'");
+  const tagBtns = QUICK_NOTE_TAGS.map(t =>
+    `<button type="button" class="ntag-btn ${savedTags.has(t) ? 'active' : ''}" data-tag="${t}" onclick="toggleNoteTag(this)">${t}</button>`
+  ).join('');
+  return `<div id="${boxId}" class="note-box" onclick="event.stopPropagation()">
+    <div class="note-box-hdr">
+      <span>📝 <strong>Mi Nota Post-Partida</strong></span>
+      <span class="note-save-status muted" style="font-size:0.74rem;">${note.updated_at ? `Guardada: ${note.updated_at}` : ''}</span>
+    </div>
+    <div class="note-tags-row">${tagBtns}</div>
+    <div class="note-input-row">
+      <input type="text" class="input-field note-text-input" value="${savedText}" placeholder="Ej: Morí por facecheck antes del Dragón / gané nivel 2..." maxlength="400" />
+      <button type="button" class="btn btn-primary" style="padding:6px 12px;font-size:0.8rem;" onclick="saveMatchNoteUI('${safeKey}', '${boxId}')">💾 Guardar nota</button>
+    </div>
+  </div>`;
+}
+
+function renderMatchDetailHtml(g, matchId) {
   const det = g.detail;
+  const noteEditor = renderMatchNoteEditor(g, matchId);
   const verdictBanner = g.verdict
     ? `<div style="margin-bottom:10px;padding:8px 12px;border-radius:7px;background:rgba(83,131,232,0.1);border:1px solid rgba(83,131,232,0.3);font-size:0.84rem;">
         <strong>Revisión Post-Partida (${g.grade || 'B'}):</strong> ${g.verdict}
@@ -387,6 +455,7 @@ function renderMatchDetailHtml(g) {
       ${verdictBanner}
       Detalle 5v5 (ítems y jugadores) se guarda automáticamente a partir de tus próximas partidas.
       Resumen guardado: <strong>${g.Champ}</strong> (${formatRoleLabel(g.Rol)}) · ${g.K}/${g.D}/${g.A} · ${g.CS_min} CS/m · ${g.KP}% KP · ${g.Duracion_min} min.
+      ${noteEditor}
     </div>`;
   }
   const renderTeam = (players, title, titleColor) => {
@@ -416,6 +485,7 @@ function renderMatchDetailHtml(g) {
       ${renderTeam(det.allies, 'Tu Equipo', '#8ab4f8')}
       ${renderTeam(det.enemies, 'Equipo Rival', '#f87171')}
     </div>
+    ${noteEditor}
   </div>`;
 }
 
@@ -575,35 +645,12 @@ function renderChampSelect(data) {
   }
 
   const r = adv.runes;
-  const rm = adv.rune_matrix;
-  const boardEl = document.getElementById('rune-matrix-wrap');
-  if (boardEl && rm && rm.primary && rm.secondary) {
-    const renderTreeCol = (tree, isSec) => {
-      const head = `<div class="rb-head">${tree.icon ? `<img src="${tree.icon}" alt="${tree.name}" />` : ''}<span>${tree.name}</span></div>`;
-      const activeNames = [];
-      const rowsHtml = (tree.rows || []).map((row, rIdx) => {
-        const isKey = (!isSec && rIdx === 0);
-        const nodes = row.map(n => {
-          if (n.active) activeNames.push(n.name);
-          const cls = `rb-node ${isKey ? 'key' : ''} ${n.active ? (isSec ? 'active sec' : 'active') : 'dim'}`;
-          return `<div class="${cls}" title="${n.name}">${n.icon ? `<img src="${n.icon}" alt="${n.name}" loading="lazy" />` : ''}</div>`;
-        }).join('');
-        return `<div class="rb-row">${nodes}</div>`;
-      }).join('');
-      return `<div class="rb-col">${head}${rowsHtml}<div class="rb-summary">${activeNames.join(' · ')}</div></div>`;
-    };
-    const shardNames = [];
-    const shardRowsHtml = (rm.shards || []).map(row => {
-      const nodes = row.map(n => {
-        if (n.active) shardNames.push(n.name);
-        const cls = `rb-node shard ${n.active ? 'active' : 'dim'}`;
-        return `<div class="${cls}" title="${n.name}">${n.icon ? `<img src="${n.icon}" alt="${n.name}" loading="lazy" />` : ''}</div>`;
-      }).join('');
-      return `<div class="rb-row">${nodes}</div>`;
-    }).join('');
-    const shardsCol = `<div class="rb-col"><div class="rb-head"><span>Fragmentos</span></div>${shardRowsHtml}<div class="rb-summary">${shardNames.join(' · ')}</div></div>`;
-    boardEl.innerHTML = `${renderTreeCol(rm.primary, false)}${renderTreeCol(rm.secondary, true)}${shardsCol}`;
+  if (_lastCsChamp !== (adv.champ || '')) {
+    _lastCsChamp = adv.champ || '';
+    selectedRuneVariant = 'standard';
   }
+  _latestRuneVariants = Array.isArray(adv.rune_variants) ? adv.rune_variants : [];
+  renderRuneVariantBarAndBoard(adv.rune_matrix);
 
   const ri = adv.rune_icons || {};
   document.getElementById('rune-primary-tree').innerHTML = ri.primaria
@@ -1156,10 +1203,12 @@ function renderBlock(block) {
     const lpHtml = lpRaw ? ` <span class="${lpRaw.startsWith('-') ? 'lp-minus' : 'lp-plus'}">(${lpRaw} PL)</span>` : '';
     const gr = g.grade || 'B';
     const grCls = gr.startsWith('S') ? 'mgrade-s' : (gr === 'A' ? 'mgrade-a' : (gr === 'C' ? 'mgrade-c' : 'mgrade-b'));
+    const hasNote = Boolean(g.note && (g.note.text || (Array.isArray(g.note.tags) && g.note.tags.length)));
+    const noteBadge = hasNote ? ' <span class="note-badge-ico" title="Partida con nota en tu bitácora">📝</span>' : '';
     return `
-      <tr class="match-row-click" onclick="toggleMatchDetail('${matchId}')" title="Clic para ver la revisión post-partida y el detalle 5v5">
+      <tr class="match-row-click" onclick="toggleMatchDetail('${matchId}')" title="Clic para ver la revisión post-partida, nota y detalle 5v5">
         <td>${g.Fecha}</td>
-        <td>${cIcon}<strong>${g.Champ}</strong></td>
+        <td>${cIcon}<strong>${g.Champ}</strong>${noteBadge}</td>
         <td><span class="role-tag">${formatRoleLabel(g.Rol)}</span></td>
         <td><span class="mgrade ${grCls}">${gr}</span></td>
         <td>${resTxt}${lpHtml}</td>
@@ -1171,7 +1220,7 @@ function renderBlock(block) {
         <td class="muted" id="md-arr-${matchId}">${isOpen ? '▴' : '▾'}</td>
       </tr>
       <tr id="md-row-${matchId}" class="match-detail-row ${isOpen ? '' : 'hidden'}">
-        <td colspan="11">${renderMatchDetailHtml(g)}</td>
+        <td colspan="11">${renderMatchDetailHtml(g, matchId)}</td>
       </tr>
     `;
   }).join('');
@@ -2069,6 +2118,64 @@ async function shutdownCoach() {
 
 initVoiceSelector();
 initCompactMode();
+function selectRuneVariant(variantId) {
+  selectedRuneVariant = variantId === 'alt' ? 'alt' : 'standard';
+  renderRuneVariantBarAndBoard(null);
+}
+
+function renderRuneVariantBarAndBoard(fallbackMatrix) {
+  const swEl = document.getElementById('rune-variant-switcher');
+  const subEl = document.getElementById('rune-variant-sub');
+  const boardEl = document.getElementById('rune-matrix-wrap');
+  const variants = _latestRuneVariants || [];
+  const activeVar = variants.find(v => v.id === selectedRuneVariant) || variants[0] || null;
+
+  if (swEl && variants.length >= 2) {
+    swEl.classList.remove('hidden');
+    swEl.innerHTML = variants.map(v =>
+      `<button type="button" class="rvar-pill ${v.id === (activeVar && activeVar.id) ? 'active' : ''}" onclick="selectRuneVariant('${v.id}')">${v.label}</button>`
+    ).join('');
+  } else if (swEl) {
+    swEl.classList.add('hidden');
+  }
+
+  if (subEl && activeVar && activeVar.subtitle) {
+    subEl.classList.remove('hidden');
+    subEl.textContent = activeVar.subtitle;
+  } else if (subEl) {
+    subEl.classList.add('hidden');
+  }
+
+  const rm = (activeVar && activeVar.rune_matrix) ? activeVar.rune_matrix : fallbackMatrix;
+  if (boardEl && rm && rm.primary && rm.secondary) {
+    const renderTreeCol = (tree, isSec) => {
+      const head = `<div class="rb-head">${tree.icon ? `<img src="${tree.icon}" alt="${tree.name}" />` : ''}<span>${tree.name}</span></div>`;
+      const activeNames = [];
+      const rowsHtml = (tree.rows || []).map((row, rIdx) => {
+        const isKey = (!isSec && rIdx === 0);
+        const nodes = row.map(n => {
+          if (n.active) activeNames.push(n.name);
+          const cls = `rb-node ${isKey ? 'key' : ''} ${n.active ? (isSec ? 'active sec' : 'active') : 'dim'}`;
+          return `<div class="${cls}" title="${n.name}">${n.icon ? `<img src="${n.icon}" alt="${n.name}" loading="lazy" />` : ''}</div>`;
+        }).join('');
+        return `<div class="rb-row">${nodes}</div>`;
+      }).join('');
+      return `<div class="rb-col">${head}${rowsHtml}<div class="rb-summary">${activeNames.join(' · ')}</div></div>`;
+    };
+    const shardNames = [];
+    const shardRowsHtml = (rm.shards || []).map(row => {
+      const nodes = row.map(n => {
+        if (n.active) shardNames.push(n.name);
+        const cls = `rb-node shard ${n.active ? 'active' : 'dim'}`;
+        return `<div class="${cls}" title="${n.name}">${n.icon ? `<img src="${n.icon}" alt="${n.name}" loading="lazy" />` : ''}</div>`;
+      }).join('');
+      return `<div class="rb-row">${nodes}</div>`;
+    }).join('');
+    const shardsCol = `<div class="rb-col"><div class="rb-head"><span>Fragmentos</span></div>${shardRowsHtml}<div class="rb-summary">${shardNames.join(' · ')}</div></div>`;
+    boardEl.innerHTML = `${renderTreeCol(rm.primary, false)}${renderTreeCol(rm.secondary, true)}${shardsCol}`;
+  }
+}
+
 function setMobileHomeTab(tab) {
   const valid = ['perfil', 'micromacro', 'historial'];
   const t = valid.includes(tab) ? tab : 'perfil';

@@ -45,6 +45,7 @@ from history import (
     read_history,
     rebuild_coach_memory,
     save_game_snapshot,
+    save_match_note,
 )
 from preferences import load_preferences, save_preferences
 from lcu_client import (
@@ -901,9 +902,23 @@ def api_mute():
     return jsonify({"muted": muted})
 
 
+@app.route("/api/match-note", methods=["POST"])
+def api_match_note():
+    """Guarda nota personal y tags rápidos en la bitácora post-partida (%APPDATA%\\EloForge\\match_notes.json)."""
+    body = request.get_json(silent=True) or {}
+    res = save_match_note(
+        match_key=str(body.get("match_key", "")),
+        tags=body.get("tags") if isinstance(body.get("tags"), list) else [],
+        text=str(body.get("text", "")),
+    )
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
 @app.route("/api/apply-runes", methods=["POST"])
 def api_apply_runes():
-    """Aplica la página de runas recomendada en 1 clic directo al cliente de LoL."""
+    """Aplica la página de runas recomendada (o variante Alternativa elegida) en 1 clic directo al cliente de LoL."""
+    body = request.get_json(silent=True) or {}
+    variant_id = str(body.get("variant") or "standard").strip().lower()
     with state_lock:
         snapshot = dict(app_state)
     if snapshot.get("demo_mode") == "champ_select":
@@ -913,13 +928,21 @@ def api_apply_runes():
     if not adv or not adv.get("runes"):
         return jsonify({"ok": False, "error": "Primero pre-selecciona un campeón en Selección de Campeones."}), 400
 
-    resolved = resolve_rune_page_ids(adv["runes"])
+    chosen_runes = adv["runes"]
+    suffix = ""
+    if variant_id == "alt":
+        alt_v = next((v for v in (adv.get("rune_variants") or []) if v.get("id") == "alt"), None)
+        if alt_v and alt_v.get("runes"):
+            chosen_runes = alt_v["runes"]
+            suffix = " (Alt)"
+
+    resolved = resolve_rune_page_ids(chosen_runes)
     if not resolved:
         return jsonify({"ok": False, "error": "No se pudieron resolver los IDs de runas."}), 400
 
     champ = adv.get("champ") or "LoL"
     res = apply_rune_page_to_lcu(
-        page_name=f"EloForge: {champ}",
+        page_name=f"EloForge: {champ}{suffix}",
         primary_style_id=resolved["primaryStyleId"],
         sub_style_id=resolved["subStyleId"],
         selected_perk_ids=resolved["selectedPerkIds"],
@@ -947,7 +970,9 @@ def api_apply_spells():
 
 @app.route("/api/apply-item-set", methods=["POST"])
 def api_apply_item_set():
-    """Exporta la build actual (desde Fase 1 Champ Select o Fase 2 En Partida) como único Item Set '[EloForge] Build actual'."""
+    """Exporta la build actual (o variante Alternativa elegida en Fase 1) como único Item Set '[EloForge] Build actual'."""
+    body = request.get_json(silent=True) or {}
+    variant_id = str(body.get("variant") or "standard").strip().lower()
     with state_lock:
         snapshot = dict(app_state)
     demo_mode = snapshot.get("demo_mode")
@@ -958,6 +983,20 @@ def api_apply_item_set():
 
     live = snapshot.get("live_game") or {}
     build = snapshot.get("live_build") or {}
+
+    cs_adv = snapshot.get("champ_select_advice") or {}
+    if variant_id == "alt" and cs_adv.get("rune_variants"):
+        alt_v = next((v for v in cs_adv["rune_variants"] if v.get("id") == "alt"), None)
+        alt_raw_items = (alt_v or {}).get("alt_items") or []
+        if alt_raw_items:
+            from item_data import resolve_item
+            resolved_alt = [resolve_item(x, map_id="11") for x in alt_raw_items]
+            boots_id = resolved_alt[0].get("id") if resolved_alt else None
+            core_ids = [x.get("id") for x in resolved_alt[1:3] if x.get("id")]
+            sit_ids = [x.get("id") for x in resolved_alt[3:] if x.get("id")]
+            champ = cs_adv.get("champ") or "Campeón"
+            res = apply_item_set_to_lcu(f"{champ} (Alt)", boots_id, core_ids, sit_ids)
+            return jsonify(res), (200 if res.get("ok") else 400)
 
     # Soporte para exportar desde Fase 1 (Champ Select) antes de entrar a la pantalla de carga
     if not build or not build.get("core_items"):

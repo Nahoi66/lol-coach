@@ -4338,5 +4338,157 @@
         "Karma"
       ]
     }
+  },
+  "alt_presets": {
+    "Ashe": {
+      "label": "🔀 Alternativa: Poke / Utilidad",
+      "subtitle": "Cometa Arcano + Aceleración de R para líneas difíciles o spam de W",
+      "runes": {
+        "primaria": "Brujería",
+        "clave": "Cometa Arcano",
+        "menores_primarias": [
+          "Banda de Maná",
+          "Trascendencia",
+          "Quemadura"
+        ],
+        "secundaria": "Inspiración",
+        "menores_secundarias": [
+          "Entrega de Galletas",
+          "Perspicacia Cósmica"
+        ],
+        "fragmentos": [
+          "Velocidad de Habilidad",
+          "Fuerza Adaptable",
+          "Vida Fija"
+        ]
+      },
+      "items": [
+        "Ionian Boots of Lucidity",
+        "Essence Reaver",
+        "Runaan's Hurricane",
+        "Mortal Reminder",
+        "Infinity Edge"
+      ]
+    },
+    "Varus": {
+      "label": "🔀 Alternativa: Letalidad / Poke",
+      "subtitle": "Cometa Arcano + Q de largo alcance contra equipos blandos sin tanques",
+      "runes": {
+        "primaria": "Brujería",
+        "clave": "Cometa Arcano",
+        "menores_primarias": [
+          "Banda de Maná",
+          "Trascendencia",
+          "Quemadura"
+        ],
+        "secundaria": "Inspiración",
+        "menores_secundarias": [
+          "Entrega de Galletas",
+          "Perspicacia Cósmica"
+        ],
+        "fragmentos": [
+          "Velocidad de Habilidad",
+          "Fuerza Adaptable",
+          "Vida Progresiva"
+        ]
+      },
+      "items": [
+        "Ionian Boots of Lucidity",
+        "Opportunity",
+        "Edge of Night",
+        "Serylda's Grudge",
+        "Youmuu's Ghostblade"
+      ]
+    },
+    "Kai'Sa": {
+      "label": "🔀 Alternativa: Burst / Lluvia de Espadas",
+      "subtitle": "Lluvia de Espadas para explotar pasiva rápido en trades cortos nivel 2–6",
+      "runes": {
+        "primaria": "Dominación",
+        "clave": "Lluvia de Espadas",
+        "menores_primarias": [
+          "Golpe Bajo",
+          "Recuerdo Siniestro",
+          "Cazador Definitivo"
+        ],
+        "secundaria": "Inspiración",
+        "menores_secundarias": [
+          "Calzado Mágico",
+          "Entrega de Galletas"
+        ],
+        "fragmentos": [
+          "Velocidad de Ataque",
+          "Fuerza Adaptable",
+          "Vida Fija"
+        ]
+      },
+      "items": [
+        "Berserker's Greaves",
+        "Kraken Slayer",
+        "Guinsoo's Rageblade",
+        "Nashor's Tooth",
+        "Zhonya's Hourglass"
+      ]
+    },
+    "Malphite": {
+      "label": "🔀 Alternativa: Tanque Puro (Valor)",
+      "subtitle": "Aliento del Agónico + Demolición para duelos cuerpo a cuerpo contra AD",
+      "runes": {
+        "primaria": "Valor",
+        "clave": "Aliento del Agónico",
+        "menores_primarias": [
+          "Demoler",
+          "Revestimiento de Huesos",
+          "Sobrecrecimiento"
+        ],
+        "secundaria": "Inspiración",
+        "menores_secundarias": [
+          "Entrega de Galletas",
+          "Perspicacia Cósmica"
+        ],
+        "fragmentos": [
+          "Velocidad de Habilidad",
+          "Vida Progresiva",
+          "Vida Fija"
+        ]
+      },
+      "items": [
+        "Plated Steelcaps",
+        "Sunfire Aegis",
+        "Frozen Heart",
+        "Thornmail",
+        "Jak'Sho, The Protean"
+      ]
+    },
+    "Vex": {
+      "label": "🔀 Alternativa: Poke Seguro (Cometa)",
+      "subtitle": "Cometa Arcano + Valor para sobrevivir líneas de largo alcance",
+      "runes": {
+        "primaria": "Brujería",
+        "clave": "Cometa Arcano",
+        "menores_primarias": [
+          "Banda de Maná",
+          "Trascendencia",
+          "Quemadura"
+        ],
+        "secundaria": "Valor",
+        "menores_secundarias": [
+          "Revestimiento de Huesos",
+          "Sobrecrecimiento"
+        ],
+        "fragmentos": [
+          "Velocidad de Habilidad",
+          "Fuerza Adaptable",
+          "Vida Fija"
+        ]
+      },
+      "items": [
+        "Sorcerer's Shoes",
+        "Luden's Companion",
+        "Shadowflame",
+        "Zhonya's Hourglass",
+        "Rabadon's Deathcap"
+      ]
+    }
   }
 }

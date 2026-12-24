@@ -1314,6 +1314,108 @@ def get_champ_select_advice(
         ],
     }
 
+    def _build_alt_variant(cn: str | None, rl: str, base_runes: dict) -> dict:
+        """Genera una variante alternativa/situacional válida (desde meta_patch.json o inteligente por arquetipo)."""
+        from meta_loader import get_meta_section
+        alt_presets = get_meta_section("alt_presets", {})
+        if cn and cn in alt_presets:
+            ap = alt_presets[cn]
+            alt_r = dict(ap["runes"])
+            return {
+                "id": "alt",
+                "label": ap.get("label", "🔀 Alternativa / Situacional"),
+                "subtitle": ap.get("subtitle", "Estilo alternativo para matchups difíciles"),
+                "runes": alt_r,
+                "rune_matrix": build_visual_rune_matrix(alt_r),
+                "alt_items": ap.get("items") or [],
+            }
+        # Fallback inteligente por arquetipo/rama (sin hardcodear listas por campeón)
+        prim = str(base_runes.get("primaria") or "Precisión")
+        if rl == "ADC" or prim == "Precisión":
+            if base_runes.get("clave") == "Pies Veloces":
+                alt_r = {
+                    "primaria": "Precisión",
+                    "clave": "Cadencia Letal",
+                    "menores_primarias": ["Presencia de Mente", "Leyenda: Celeridad", "Golpe de Gracia"],
+                    "secundaria": "Valor",
+                    "menores_secundarias": ["Revestimiento de Huesos", "Sobrecrecimiento"],
+                    "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
+                }
+                sub = "Máximo DPS sostenido contra composiciones con frontline"
+            else:
+                alt_r = {
+                    "primaria": "Precisión",
+                    "clave": "Pies Veloces",
+                    "menores_primarias": ["Presencia de Mente", "Leyenda: Linaje", "Golpe de Gracia"],
+                    "secundaria": "Valor",
+                    "menores_secundarias": ["Segundo Aire", "Sobrecrecimiento"],
+                    "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Fija"],
+                }
+                sub = "Sustain y movilidad segura para líneas de poke o matchups difíciles"
+        elif prim == "Brujería":
+            alt_r = {
+                "primaria": "Dominación",
+                "clave": "Electrocutar",
+                "menores_primarias": ["Golpe Bajo", "Recuerdo Siniestro", "Cazador Definitivo"],
+                "secundaria": "Brujería",
+                "menores_secundarias": ["Banda de Maná", "Trascendencia"],
+                "fragmentos": ["Velocidad de Habilidad", "Fuerza Adaptable", "Vida Progresiva"],
+            }
+            sub = "Mayor daño explosivo (burst) para trades cortos y snowball"
+        elif prim == "Dominación":
+            alt_r = {
+                "primaria": "Brujería",
+                "clave": "Cometa Arcano",
+                "menores_primarias": ["Banda de Maná", "Trascendencia", "Quemadura"],
+                "secundaria": "Valor",
+                "menores_secundarias": ["Revestimiento de Huesos", "Sobrecrecimiento"],
+                "fragmentos": ["Velocidad de Habilidad", "Fuerza Adaptable", "Vida Fija"],
+            }
+            sub = "Poke seguro a distancia + aguante extra en línea difícil"
+        elif prim == "Valor":
+            alt_key = "Réplica" if (rl == "Support" and base_runes.get("clave") == "Guardián") else ("Guardián" if rl == "Support" else "Aliento del Agónico")
+            alt_r = {
+                "primaria": "Valor",
+                "clave": alt_key,
+                "menores_primarias": ["Demoler" if rl != "Support" else "Fuente de Vida", "Segundo Aire", "Sobrecrecimiento"],
+                "secundaria": "Inspiración",
+                "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
+                "fragmentos": ["Velocidad de Habilidad", "Vida Progresiva", "Vida Fija"],
+            }
+            sub = "Aguante y sustain prolongado para sobrevivir línea y escalar"
+        else:
+            alt_r = {
+                "primaria": "Valor",
+                "clave": "Aliento del Agónico",
+                "menores_primarias": ["Demoler", "Revestimiento de Huesos", "Sobrecrecimiento"],
+                "secundaria": "Precisión",
+                "menores_secundarias": ["Triunfo", "Leyenda: Celeridad"],
+                "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Fija"],
+            }
+            sub = "Estilo seguro con mayor durabilidad en intercambios"
+        return {
+            "id": "alt",
+            "label": "🔀 Alternativa / Situacional",
+            "subtitle": sub,
+            "runes": alt_r,
+            "rune_matrix": build_visual_rune_matrix(alt_r),
+            "alt_items": [],
+        }
+
+    std_matrix = build_visual_rune_matrix(runes)
+    alt_variant = _build_alt_variant(champ, role, runes)
+    rune_variants = [
+        {
+            "id": "standard",
+            "label": "⭐ Estándar (Recomendada)",
+            "subtitle": f"Óptima para {champ or role} según el draft actual",
+            "runes": runes,
+            "rune_matrix": std_matrix,
+            "alt_items": [],
+        },
+        alt_variant,
+    ]
+
     return {
         "champ": champ,
         "champ_icon": get_champion_icon(champ),
@@ -1324,7 +1426,8 @@ def get_champ_select_advice(
         "skill_order": skill_order,
         "runes": runes,
         "rune_icons": rune_icons,
-        "rune_matrix": build_visual_rune_matrix(runes),
+        "rune_matrix": std_matrix,
+        "rune_variants": rune_variants,
         "counters": get_champion_counters(champ, role, clean_enemies, direct_opponent=opp),
         "summoner": summoner,
         "summoner_icons": get_summoner_icons(summoner.get("hechizo")),

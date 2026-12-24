@@ -11,6 +11,44 @@ VALID_QUEUES = ("Solo/Dúo", "Flexible", "Normal", "ARAM")
 COACH_MEMORY_PATH = BASE_DIR / "coach_memory.json"
 PROFILE_ANALYSIS_PATH = BASE_DIR / "cache" / "profile_analysis.json"
 MATCH_DETAILS_PATH = BASE_DIR / "cache" / "match_details.json"
+MATCH_NOTES_PATH = BASE_DIR / "match_notes.json"
+
+
+def load_match_notes() -> dict[str, dict]:
+    """Lee la bitácora personal de notas post-partida (en %APPDATA%\\EloForge cuando corre como .exe)."""
+    if not MATCH_NOTES_PATH.exists():
+        return {}
+    try:
+        raw = json.loads(MATCH_NOTES_PATH.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_match_note(match_key: str, tags: list[str] | None, text: str) -> dict:
+    """Guarda o actualiza la nota personal y tags rápidos para una partida específica."""
+    mk = str(match_key or "").strip()
+    if not mk:
+        return {"ok": False, "error": "Identificador de partida inválido."}
+    clean_tags = [str(t).strip()[:32] for t in (tags or []) if str(t).strip()][:8]
+    clean_text = str(text or "").strip()[:400]
+    notes = load_match_notes()
+    if not clean_tags and not clean_text:
+        notes.pop(mk, None)
+        saved_entry = None
+    else:
+        saved_entry = {
+            "tags": clean_tags,
+            "text": clean_text,
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        }
+        notes[mk] = saved_entry
+    try:
+        MATCH_NOTES_PATH.parent.mkdir(parents=True, exist_ok=True)
+        MATCH_NOTES_PATH.write_text(json.dumps(notes, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception as exc:
+        return {"ok": False, "error": f"No se pudo guardar la nota ({exc})."}
+    return {"ok": True, "match_key": mk, "note": saved_entry}
 
 # 4 niveles adaptativos de metas (arranca según el rango real del perfil y sube al cumplir 2 bloques seguidos)
 ADAPTIVE_LEVELS = [
@@ -678,6 +716,8 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
 
     all_details = _load_match_details()
 
+    all_notes = load_match_notes()
+
     def _enrich_rows(row_list: list[dict]) -> list[dict]:
         out = []
         for g in reversed(row_list):
@@ -699,8 +739,10 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
             out.append(
                 {
                     **g,
+                    "match_key": mkey,
                     "champion_icon": get_champion_icon(c),
                     "detail": all_details.get(mkey),
+                    "note": all_notes.get(mkey),
                     "grade": grade,
                     "verdict": verdict,
                     "tickets": {

@@ -3,6 +3,7 @@
 historial.csv
 coach_memory.json
 coach_preferences.json
+match_notes.json
 cache/
 feedback/
 ddragon_cache.json

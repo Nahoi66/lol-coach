@@ -1604,6 +1604,87 @@ body.compact-mode .glance-bar { grid-template-columns: 1fr; }
     display: none !important;
   }
 }
+
+/* ===== FASE 1: SELECTOR DE VARIANTES DE RUNAS / BUILD ===== */
+.rune-var-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 6px 0;
+}
+.rvar-pill {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.rvar-pill:hover {
+  color: #fff;
+  border-color: rgba(83, 131, 232, 0.5);
+}
+.rvar-pill.active {
+  background: rgba(83, 131, 232, 0.22);
+  border-color: #5383e8;
+  color: #dbeafe;
+}
+
+/* ===== FASE 3: BITÁCORA PERSONAL DE NOTAS POST-PARTIDA ===== */
+.note-badge-ico {
+  font-size: 0.85rem;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.note-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(15, 16, 22, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.note-box-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 0.84rem;
+  color: #e6e9f2;
+}
+.note-tags-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.ntag-btn {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.ntag-btn.active {
+  background: rgba(217, 168, 78, 0.22);
+  border-color: #d9a84e;
+  color: #fde68a;
+}
+.note-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.note-input-row .note-text-input {
+  flex: 1;
+  min-width: 180px;
+}
 .sub-recipe-list {
   display: flex;
   flex-wrap: wrap;
