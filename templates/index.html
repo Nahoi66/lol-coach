@@ -45,6 +45,18 @@
   </header>
 
   <main class="container">
+    <!-- Banner discreto de Auto-Actualización (solo visible cuando hay nueva versión) -->
+    <div id="update-banner" class="update-banner hidden">
+      <div class="update-banner-info">
+        <span id="update-banner-text">✨ Nueva versión disponible</span>
+      </div>
+      <div class="update-banner-actions">
+        <button id="btn-apply-update" class="btn btn-primary hidden" type="button" style="padding:5px 12px;font-size:0.78rem;" onclick="applyAppUpdate()">⚡ Actualizar ahora</button>
+        <a id="btn-github-update" class="btn btn-secondary hidden" style="padding:5px 12px;font-size:0.78rem;text-decoration:none;" href="https://github.com/Nahoi66/lol-coach/releases/latest" target="_blank" rel="noopener">⬇️ Ver en GitHub</a>
+        <button class="btn-chip" type="button" onclick="dismissUpdateBanner()" aria-label="Cerrar aviso">✕</button>
+      </div>
+    </div>
+
     <!-- Barra de navegación principal (4 pestañas limpias estilo Porofessor) -->
     <nav id="main-nav-tabs" class="main-nav-bar">
       <div class="main-nav-pills">
@@ -575,10 +587,15 @@
           <span>📐 Vista Compacta (para 1 solo monitor):</span>
           <button id="btn-compact" class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:0.78rem;" onclick="toggleCompactMode()">Compacto: OFF</button>
         </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);font-size:0.84rem;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);font-size:0.84rem;margin-bottom:6px;">
           <span>📱 Segunda pantalla en tu celular (Wi-Fi):</span>
           <button class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:0.78rem;" onclick="openMobileQrModal()">Ver código QR</button>
         </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);font-size:0.84rem;">
+          <span>⚒️ Versión actual: <strong id="set-app-version" style="color:#e5c07b;">v1.0.3</strong></span>
+          <button id="btn-check-updates" class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:0.78rem;" onclick="checkAppUpdates(true)">🔄 Buscar actualizaciones</button>
+        </div>
+        <div id="set-update-status" class="muted hidden" style="margin-top:6px;font-size:0.8rem;"></div>
       </div>
       <details class="mt-12" style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;">
         <summary class="muted" style="cursor:pointer;font-weight:600;font-size:0.8rem;">🔧 Configuración avanzada</summary>

@@ -48,6 +48,7 @@ from history import (
     save_match_note,
 )
 from preferences import load_preferences, save_preferences
+from updater import apply_release_update, check_release_update
 from lcu_client import (
     apply_item_set_to_lcu,
     apply_rune_page_to_lcu,
@@ -757,6 +758,7 @@ def api_settings():
                 "gemini_configured": bool(config.GEMINI_API_KEY),
                 "riot_api_configured": bool(config.RIOT_API_KEY),
                 "discord_configured": bool(config.DISCORD_WEBHOOK_URL),
+                "app_version": config.APP_VERSION,
                 "preferences": load_preferences(),
             }
         )
@@ -1163,6 +1165,29 @@ def api_mobile_qr():
     img.save(buf, format="PNG")
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
     return jsonify({"ok": True, "ip": ip, "url": url, "qr_data_uri": f"data:image/png;base64,{b64}"})
+
+
+@app.route("/api/update-check", methods=["GET"])
+def api_update_check():
+    force = request.args.get("force") == "1"
+    res = check_release_update(force=force)
+    return jsonify(res)
+
+
+@app.route("/api/apply-update", methods=["POST"])
+def api_apply_update():
+    body = request.get_json(silent=True) or {}
+    dl_url = str(body.get("download_url") or "").strip() or None
+    res = apply_release_update(download_url=dl_url)
+    if not res.get("ok"):
+        return jsonify(res), 400
+
+    def _delayed_exit():
+        time.sleep(1.2)
+        os._exit(0)
+
+    threading.Thread(target=_delayed_exit, daemon=True).start()
+    return jsonify(res)
 
 
 @app.route("/api/shutdown", methods=["POST"])

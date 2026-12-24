@@ -2472,3 +2472,32 @@ body.compact-mode .glance-bar { grid-template-columns: 1fr; }
   color: #e5c07b;
   font-weight: 600;
 }
+
+/* Banner discreto de Auto-Actualización */
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 14px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(226, 177, 91, 0.16) 0%, rgba(56, 189, 248, 0.10) 100%);
+  border: 1px solid rgba(226, 177, 91, 0.48);
+  box-shadow: 0 6px 18px rgba(2, 6, 23, 0.38);
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #fef3c7;
+}
+.update-banner-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.update-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

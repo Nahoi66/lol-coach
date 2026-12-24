@@ -2545,6 +2545,13 @@ async function openSettingsModal() {
     if (swEl) swEl.checked = Boolean(p.start_with_windows);
     const fkEl = document.getElementById('pref-flash-key');
     if (fkEl) fkEl.value = (p.flash_key === 'D') ? 'D' : 'F';
+    const verEl = document.getElementById('set-app-version');
+    if (verEl) verEl.textContent = `v${s.app_version || '1.0.3'}`;
+    const upSt = document.getElementById('set-update-status');
+    if (upSt) {
+      upSt.textContent = '';
+      upSt.classList.add('hidden');
+    }
   } catch (e) {}
   document.getElementById('modal-settings').classList.remove('hidden');
 }
@@ -2721,8 +2728,134 @@ function setMobileHomeTab(tab) {
   });
 }
 
+let _latestUpdateInfo = null;
+let _updateBannerDismissed = false;
+
+function renderUpdateBanner(info) {
+  const banner = document.getElementById('update-banner');
+  const textEl = document.getElementById('update-banner-text');
+  const applyBtn = document.getElementById('btn-apply-update');
+  const ghBtn = document.getElementById('btn-github-update');
+  if (!banner || !textEl) return;
+
+  if (!info || !info.update_available || _updateBannerDismissed) {
+    banner.classList.add('hidden');
+    return;
+  }
+  const latestVer = info.latest_version ? `v${info.latest_version}` : 'nueva versión';
+  textEl.textContent = `✨ Nueva versión ${latestVer} disponible`;
+  if (applyBtn) {
+    const canAuto = Boolean(info.can_auto_update && info.download_url);
+    applyBtn.classList.toggle('hidden', !canAuto);
+    applyBtn.disabled = false;
+  }
+  if (ghBtn) {
+    ghBtn.href = info.release_url || 'https://github.com/Nahoi66/lol-coach/releases/latest';
+    const canAuto = Boolean(info.can_auto_update && info.download_url);
+    ghBtn.classList.toggle('hidden', canAuto);
+  }
+  banner.classList.remove('hidden');
+}
+
+function dismissUpdateBanner() {
+  _updateBannerDismissed = true;
+  const banner = document.getElementById('update-banner');
+  if (banner) banner.classList.add('hidden');
+}
+
+async function checkAppUpdates(force = false) {
+  const statusEl = document.getElementById('set-update-status');
+  const btn = document.getElementById('btn-check-updates');
+  if (force) {
+    _updateBannerDismissed = false;
+    if (btn) btn.disabled = true;
+    if (statusEl) {
+      statusEl.textContent = '⏳ Buscando actualizaciones en GitHub...';
+      statusEl.style.color = '#93c5fd';
+      statusEl.classList.remove('hidden');
+    }
+  }
+  try {
+    const url = force ? '/api/update-check?force=1' : '/api/update-check';
+    const res = await fetch(url);
+    const data = await res.json().catch(() => ({}));
+    if (data && data.ok) {
+      _latestUpdateInfo = data;
+      renderUpdateBanner(data);
+      if (force && statusEl) {
+        if (data.update_available) {
+          const v = data.latest_version ? `v${data.latest_version}` : 'nueva versión';
+          statusEl.textContent = data.can_auto_update
+            ? `✨ Nueva versión ${v} disponible. Usa "⚡ Actualizar ahora" arriba.`
+            : `✨ Nueva versión ${v} disponible en GitHub Releases.`;
+          statusEl.style.color = '#fde047';
+        } else {
+          statusEl.textContent = `✅ Estás en la última versión (v${data.current_version || '1.0.3'}).`;
+          statusEl.style.color = '#6ee7b7';
+        }
+      }
+    } else if (force && statusEl) {
+      statusEl.textContent = `⚠️ ${data.error || 'No se pudo consultar actualizaciones.'}`;
+      statusEl.style.color = '#fca5a5';
+    }
+  } catch (e) {
+    if (force && statusEl) {
+      statusEl.textContent = '⚠️ Error de red al buscar actualizaciones.';
+      statusEl.style.color = '#fca5a5';
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function applyAppUpdate() {
+  if (!_latestUpdateInfo || !_latestUpdateInfo.download_url) return;
+  const textEl = document.getElementById('update-banner-text');
+  const applyBtn = document.getElementById('btn-apply-update');
+  if (applyBtn) applyBtn.disabled = true;
+  if (textEl) {
+    textEl.textContent = '⬇️ Descargando actualización... EloForge se reiniciará solo en unos segundos.';
+  }
+  try {
+    const res = await fetch('/api/apply-update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ download_url: _latestUpdateInfo.download_url }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      if (textEl) textEl.textContent = `❌ ${data.error || 'No se pudo aplicar la actualización.'}`;
+      if (applyBtn) applyBtn.disabled = false;
+      return;
+    }
+    if (textEl) {
+      textEl.textContent = '✅ Actualización descargada. Reiniciando EloForge automáticamente...';
+    }
+    // Intentar recargar la pestaña cuando la nueva versión vuelva a levantar en :5000
+    let tries = 0;
+    const pollReload = setInterval(async () => {
+      tries += 1;
+      if (tries > 25) {
+        clearInterval(pollReload);
+        return;
+      }
+      try {
+        const ping = await fetch('/api/settings', { cache: 'no-store' });
+        if (ping.ok) {
+          clearInterval(pollReload);
+          window.location.reload();
+        }
+      } catch (err) {}
+    }, 1500);
+  } catch (e) {
+    if (textEl) textEl.textContent = '❌ Error de conexión al descargar la actualización.';
+    if (applyBtn) applyBtn.disabled = false;
+  }
+}
+
 setMobileHomeTab('perfil');
 fetchState();
+setTimeout(() => checkAppUpdates(false), 1200);
 setInterval(fetchState, 2000);
 if (new URLSearchParams(window.location.search).get('qr') === '1') {
   setTimeout(() => openMobileQrModal(), 350);

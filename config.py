@@ -5,6 +5,8 @@ from pathlib import Path
 from urllib.parse import quote
 from dotenv import load_dotenv
 
+APP_VERSION = "1.0.3"
+
 
 def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
