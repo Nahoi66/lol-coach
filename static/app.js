@@ -2578,6 +2578,66 @@ function renderProfileAnalysis(a) {
   }).join('');
 }
 
+let _profileRefreshRunning = false;
+
+async function refreshProfileInline() {
+  if (_profileRefreshRunning) return;
+  _profileRefreshRunning = true;
+  if (activeMainTab !== 'perfil') {
+    activeMainTab = 'perfil';
+  }
+  const btn = document.getElementById('btn-topbar-analyze');
+  const txt = document.getElementById('btn-topbar-analyze-txt');
+  const atEl = document.getElementById('dash-analyzed-at');
+  const q = (selectedDashQueue === 'flex') ? 'flex' : 'solo';
+
+  if (btn) btn.disabled = true;
+  if (txt) txt.textContent = '🔄 Analizando...';
+  if (atEl) {
+    atEl.textContent = `🔄 Analizando ${q === 'flex' ? 'Flexible' : 'Solo/Dúo'}...`;
+    atEl.style.color = '#93c5fd';
+  }
+  try {
+    const res = await fetch('/api/analyze-profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ queue: q }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      const errMsg = data.error || `Error HTTP ${res.status}`;
+      if (txt) txt.textContent = '⚠️ Error al analizar';
+      if (atEl) {
+        atEl.textContent = `⚠️ ${errMsg}`;
+        atEl.style.color = '#fca5a5';
+      }
+      setTimeout(() => { if (txt) txt.textContent = 'Analizar perfil'; }, 2800);
+      return;
+    }
+    if (txt) txt.textContent = '✅ Perfil actualizado';
+    if (atEl) {
+      atEl.textContent = `✅ Actualizado (${data.analysis?.analyzed_at || 'ahora'})`;
+      atEl.style.color = '#6ee7b7';
+    }
+    _lastIdleDashSig = '';
+    fetchState();
+    setTimeout(() => {
+      if (txt) txt.textContent = 'Analizar perfil';
+      if (atEl) atEl.style.color = '';
+    }, 2600);
+  } catch (e) {
+    if (txt) txt.textContent = '⚠️ Sin conexión';
+    if (atEl) {
+      atEl.textContent = '⚠️ Error de conexión local.';
+      atEl.style.color = '#fca5a5';
+    }
+    setTimeout(() => { if (txt) txt.textContent = 'Analizar perfil'; }, 2600);
+  } finally {
+    if (btn) btn.disabled = false;
+    _profileRefreshRunning = false;
+  }
+}
+
 async function openProfileAnalysisModal() {
   document.getElementById('modal-profile-analysis').classList.remove('hidden');
   syncBodyModalLock();

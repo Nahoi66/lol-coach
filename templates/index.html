@@ -21,9 +21,9 @@
       <span id="phase-pill" class="pill pill-idle">Esperando cliente...</span>
       <span id="mode-pill" class="pill pill-warn hidden">Modo Prueba/ARAM</span>
       <span id="patch-pill" class="pill pill-subtle">Parche -- · LAS</span>
-      <button class="btn btn-primary" onclick="openProfileAnalysisModal()">
+      <button id="btn-topbar-analyze" class="btn btn-primary" type="button" onclick="refreshProfileInline()">
         <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
-        <span>Analizar perfil</span>
+        <span id="btn-topbar-analyze-txt">Analizar perfil</span>
       </button>
       <button class="btn btn-secondary" onclick="openMobileQrModal()" title="Abrir EloForge en tu celular por Wi-Fi (código QR)">
         <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="#a7f3d0" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
@@ -105,6 +105,9 @@
             <div id="dash-flex-row" class="dash-flex-row hidden mt-12"></div>
             <div id="dash-gpi-row" class="dash-gpi-row mt-12"></div>
             <div id="dash-style-line" class="mt-12"></div>
+            <div style="margin-top:12px;display:flex;justify-content:flex-end;">
+              <button type="button" class="btn btn-secondary" style="padding:5px 12px;font-size:0.78rem;" onclick="openProfileAnalysisModal()">📋 Ver diagnóstico completo</button>
+            </div>
           </div>
         </div>
 
@@ -161,7 +164,7 @@
         <div class="idle-box">
           <h2>Analiza tu perfil para activar tu Dashboard Visual</h2>
           <p>Lee tu rango, etiquetas de jugador y barras de winrate por campeón en 3 segundos.</p>
-          <button class="btn btn-primary" onclick="openProfileAnalysisModal()">🔍 Analizar mi perfil ahora</button>
+          <button class="btn btn-primary" type="button" onclick="refreshProfileInline()">🔍 Analizar mi perfil ahora</button>
           <div id="idle-pool-badges" class="pool-badges mt-12"></div>
         </div>
       </div>
