@@ -355,8 +355,8 @@ def _background_poller():
             )
             live_checklist = _build_live_checklist(live_data, _game_pink_bought)
 
-            # Scouting en vivo de los 5 enemigos usando Riot API oficial (1 sola vez por partida, asíncrono)
-            if config.RIOT_API_KEY and live_data.get("enemies"):
+            # Scouting en vivo de los 5 enemigos usando Worker o Riot API oficial (1 sola vez por partida, asíncrono)
+            if (config.RIOT_API_KEY or config.WORKER_URL) and live_data.get("enemies"):
                 match_sig = f"{me['champion']}:" + ",".join(sorted(str(e.get("name", "")) for e in live_data["enemies"]))
                 scout_enemies_async(live_data["enemies"], config.ACCOUNT_REGION, config.RIOT_API_KEY, match_sig)
                 scout_map = get_cached_scouting(match_sig)
@@ -775,8 +775,8 @@ def api_analyze_profile():
     req_queue = str(body.get("queue", "solo") or "solo").strip().lower()
 
     if req_queue == "flex":
-        if not config.RIOT_API_KEY:
-            return jsonify({"ok": False, "error": "Configura tu Clave Riot API en ⚙️ Configuración para analizar Flexible."}), 400
+        if not (config.RIOT_API_KEY or config.WORKER_URL):
+            return jsonify({"ok": False, "error": "Configura tu Clave Riot API en ⚙️ Configuración (o WORKER_URL) para analizar Flexible."}), 400
         analysis = fetch_riot_api_profile_analysis(config.ACCOUNT_NAME, config.ACCOUNT_REGION, config.RIOT_API_KEY, queue_type="flex")
         if not analysis.get("ok"):
             return jsonify(analysis), 400
@@ -813,7 +813,7 @@ def api_analyze_profile():
         else config.ACCOUNT_NAME
     )
 
-    if config.RIOT_API_KEY and ((not lcu_ok) or lcu_games < 15):
+    if (config.RIOT_API_KEY or config.WORKER_URL) and ((not lcu_ok) or lcu_games < 15):
         riot_analysis = fetch_riot_api_profile_analysis(target_id, config.ACCOUNT_REGION, config.RIOT_API_KEY)
         if riot_analysis.get("ok"):
             riot_games = int(riot_analysis.get("games_analyzed", 0) or 0)
@@ -865,6 +865,29 @@ def api_feedback():
         state_snapshot=snapshot,
         webhook_url=config.DISCORD_WEBHOOK_URL,
     )
+    if not res.get("discord_sent") and config.WORKER_URL:
+        try:
+            import requests as _req
+            headers = {"Content-Type": "application/json"}
+            if config.WORKER_CLIENT_TOKEN:
+                headers["X-EloForge-Client"] = config.WORKER_CLIENT_TOKEN
+            wr = _req.post(
+                f"{config.WORKER_URL}/v1/feedback",
+                json={
+                    "category": category,
+                    "comment": comment,
+                    "account": f"{config.ACCOUNT_NAME} ({config.ACCOUNT_REGION})",
+                    "patch": snapshot.get("patch", {}).get("label", "--"),
+                    "phase": snapshot.get("phase", "IDLE"),
+                },
+                headers=headers,
+                timeout=8.0,
+            )
+            if wr.status_code == 200 and wr.json().get("discord_sent"):
+                res["discord_sent"] = True
+                res["discord_configured"] = True
+        except Exception as exc:
+            res["discord_error"] = str(exc)
     return jsonify({"ok": True, **res})
 
 

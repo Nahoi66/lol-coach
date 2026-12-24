@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Política de Privacidad — EloForge</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="./index.html">
+        <img src="./logo.svg" alt="EloForge" />
+        <span>EloForge</span>
+      </a>
+      <div class="nav-links">
+        <a href="./index.html">Inicio</a>
+        <a href="./privacy.html">Privacidad</a>
+        <a href="./terms.html">Términos</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container legal-doc">
+    <div class="card">
+      <h1>Política de Privacidad</h1>
+      <p><strong>Última actualización:</strong> Diciembre 2026</p>
+
+      <h2>1. Ejecución local en tu PC (LCU y Live Client Data)</h2>
+      <p>
+        EloForge se ejecuta localmente en tu equipo. Las lecturas del cliente de League of Legends (LCU API) y de la partida activa (Live Client Data API en <code>127.0.0.1:2999</code>) ocurren <strong>exclusivamente en tu computadora</strong> y no se envían en tiempo real a servidores de terceros.
+      </p>
+
+      <h2>2. Qué datos pasan por el servidor seguro de EloForge</h2>
+      <ul>
+        <li><strong>Consultas de perfil y scouting:</strong> cuando solicitas analizar tu perfil o consultar rangos públicos, se envía únicamente el <strong>Riot ID (Nombre#TAG)</strong> y la <strong>región</strong> (ej. LAS) a nuestro backend en Cloudflare Workers para consultar la API oficial de Riot Games.</li>
+        <li><strong>Modo Streamer:</strong> EloForge respeta la privacidad del Modo Streamer y omite automáticamente jugadores sin Riot ID público visible.</li>
+        <li><strong>Feedback voluntario:</strong> solo si decides enviar un comentario desde el botón Feedback, se transmite tu texto, categoría, parche y Riot ID opcional al canal de soporte.</li>
+      </ul>
+
+      <h2>3. Cero contraseñas y cero venta de datos</h2>
+      <p>
+        EloForge <strong>nunca</strong> solicita ni almacena tu contraseña de Riot Games, tokens de inicio de sesión ni datos bancarios. Tu historial local (<code>historial.csv</code>) y preferencias (<code>coach_preferences.json</code>) se guardan únicamente en tu PC.
+      </p>
+
+      <h2>4. Caché técnica y eliminación</h2>
+      <p>
+        Para respetar los límites de la API de Riot Games, los datos públicos de partidas ya finalizadas (<code>Match-V5</code> y resúmenes de <code>Timeline</code>) pueden permanecer en caché técnica temporal. No creamos perfiles publicitarios ni vendemos información a terceros.
+      </p>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-links">
+        <a href="./index.html">Inicio</a>
+        <a href="./privacy.html">Política de Privacidad</a>
+        <a href="./terms.html">Términos de Servicio</a>
+      </div>
+      <div class="riot-disclaimer">
+        EloForge isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

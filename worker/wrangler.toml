@@ -1,0 +1,26 @@
+name = "eloforge-api"
+main = "src/index.js"
+compatibility_date = "2025-12-01"
+
+# Base de datos D1 (Plan gratuito: 5M lecturas/día y 100K escrituras/día)
+# Crear con: npx wrangler d1 create eloforge-cache
+# Luego pegar el database_id real aquí:
+[[d1_databases]]
+binding = "DB"
+database_name = "eloforge-cache"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[vars]
+APP_NAME = "EloForge"
+GEMINI_MODEL = "gemini-2.5-flash"
+MATCH_CACHE_TTL_DAYS = "21"
+PROFILE_CACHE_TTL_SEC = "480"
+SCOUT_CACHE_TTL_SEC = "1800"
+COACH_TIP_DAILY_LIMIT = "25"
+FEEDBACK_HOURLY_LIMIT = "6"
+
+# SECRETOS (NUNCA escribirlos aquí; cargarlos con `npx wrangler secret put`):
+# - RIOT_API_KEY
+# - GEMINI_API_KEY
+# - DISCORD_WEBHOOK_URL
+# - CLIENT_APP_TOKEN (opcional: header X-EloForge-Client para filtrar bots básicos)

@@ -176,11 +176,22 @@ def _build_rank_benchmarks(rank_label: str | None, main_role: str) -> dict:
     }
 
 
+def _worker_headers() -> dict[str, str]:
+    import config
+    h = {"Accept": "application/json"}
+    tok = getattr(config, "WORKER_CLIENT_TOKEN", "").strip()
+    if tok:
+        h["X-EloForge-Client"] = tok
+    return h
+
+
 def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, queue_type: str = "solo") -> dict:
-    """Consulta oficial a Riot API (Account-V1 + League-V4 + Match-V5) para Solo/Dúo o Flexible."""
+    """Consulta oficial a Riot API (directa o vía Cloudflare Worker en Modo Dual) para Solo/Dúo o Flexible."""
+    import config
+    worker_url = getattr(config, "WORKER_URL", "").strip().rstrip("/")
     key = (api_key or "").strip()
-    if not key:
-        return {"ok": False, "error": "RIOT_API_KEY no configurada."}
+    if not worker_url and not key:
+        return {"ok": False, "error": "RIOT_API_KEY no configurada (ni WORKER_URL activo)."}
 
     if "#" not in (riot_id or ""):
         return {"ok": False, "error": "El Riot ID debe incluir #TAG (ej: Nombre#LAS)."}
@@ -189,89 +200,120 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
     reg = (region or "LAS").strip().upper()
     plat_host = PLATFORM_HOSTS.get(reg, "la2.api.riotgames.com")
     reg_host = REGIONAL_HOSTS.get(reg, "americas.api.riotgames.com")
-
-    # 1) Account-V1: Riot ID -> PUUID
-    acc_url = (
-        f"https://{reg_host}/riot/account/v1/accounts/by-riot-id/"
-        f"{quote(game_name, safe='')}/{quote(tag_line, safe='')}"
-    )
-    st, acc_data = _riot_get(acc_url, key)
-    if st == 401 or st == 403:
-        return {"ok": False, "error": "Tu clave Riot API expiró o no es válida (las claves de desarrollo duran 24h)."}
-    if st != 200 or not isinstance(acc_data, dict) or not acc_data.get("puuid"):
-        return {"ok": False, "error": f"No se encontró la cuenta {riot_id} en la API de Riot (HTTP {st})."}
-
-    puuid = acc_data["puuid"]
-    canonical_id = f"{acc_data.get('gameName', game_name)}#{acc_data.get('tagLine', tag_line)}"
-
-    # 2) Summoner-V4 (Foto de invocador + Nivel) + League-V4 (Solo/Dúo + Flexible)
-    dd_ver = get_ddragon_version()
-    profile_icon_url = None
-    summoner_level = None
-    st_sum, sum_data = _riot_get(f"https://{plat_host}/lol/summoner/v4/summoners/by-puuid/{puuid}", key)
-    if st_sum == 200 and isinstance(sum_data, dict):
-        icon_id = sum_data.get("profileIconId")
-        if icon_id is not None:
-            profile_icon_url = f"https://ddragon.leagueoflegends.com/cdn/{dd_ver}/img/profileicon/{icon_id}.png"
-        if sum_data.get("summonerLevel") is not None:
-            summoner_level = int(sum_data["summonerLevel"])
-
-    rank_label = "Sin clasificar"
-    ranked_record = "Sin partidas Solo/Dúo"
-    flex_rank_label = None
-    flex_record = None
-    st_lg, entries = _riot_get(f"https://{plat_host}/lol/league/v4/entries/by-puuid/{puuid}", key)
-    if (st_lg != 200 or not isinstance(entries, list)) and isinstance(sum_data, dict) and sum_data.get("id"):
-        st_lg, entries = _riot_get(
-            f"https://{plat_host}/lol/league/v4/entries/by-summoner/{sum_data['id']}", key
-        )
-
-    def _fmt_entry(ent: dict) -> tuple[str, str]:
-        tier_es = TIER_ES.get(str(ent.get("tier", "")).upper(), str(ent.get("tier", "")))
-        div = str(ent.get("rank", "")).strip()
-        lp = int(ent.get("leaguePoints", 0) or 0)
-        rw = int(ent.get("wins", 0) or 0)
-        rl = int(ent.get("losses", 0) or 0)
-        rt = rw + rl
-        rwr = round((rw / rt) * 100.0, 1) if rt > 0 else 0.0
-        return f"{tier_es} {div} ({lp} LP)".strip(), f"{rw}V {rl}D ({rwr}%)"
-
-    if isinstance(entries, list):
-        solo_e = next((e for e in entries if e.get("queueType") == "RANKED_SOLO_5x5"), None)
-        flex_e = next((e for e in entries if e.get("queueType") == "RANKED_FLEX_SR"), None)
-        if solo_e:
-            rank_label, ranked_record = _fmt_entry(solo_e)
-        elif entries:
-            rank_label, ranked_record = _fmt_entry(entries[0])
-        if flex_e:
-            flex_rank_label, flex_record = _fmt_entry(flex_e)
-
-    # 3) Match-V5: IDs de las últimas 20 partidas de la cola elegida (420 = Solo/Dúo, 440 = Flexible)
     is_flex = (queue_type or "solo").strip().lower() == "flex"
-    q_id = 440 if is_flex else 420
-    queue_label = "Clasificatoria Flexible" if is_flex else "Clasificatoria Solo/Dúo"
-    st_ids, match_ids = _riot_get(
-        f"https://{reg_host}/lol/match/v5/matches/by-puuid/{puuid}/ids?queue={q_id}&start=0&count=20",
-        key,
-    )
-    if (not is_flex) and (st_ids != 200 or not isinstance(match_ids, list) or len(match_ids) < 5):
-        st_ids2, match_ids2 = _riot_get(
-            f"https://{reg_host}/lol/match/v5/matches/by-puuid/{puuid}/ids?start=0&count=20",
+    dd_ver = get_ddragon_version()
+    worker_timelines: dict[str, dict] | None = None
+
+    if worker_url:
+        # Modo Dual (Producción): consultar Worker seguro con caché D1 (sin RIOT_API_KEY local)
+        try:
+            q_param = "flex" if is_flex else "solo"
+            w_resp = requests.get(
+                f"{worker_url}/v1/profile",
+                params={"riot_id": riot_id, "region": reg, "queue": q_param},
+                headers=_worker_headers(),
+                timeout=18.0,
+            )
+            w_data = w_resp.json() if w_resp.content else {}
+            if w_resp.status_code != 200 or not w_data.get("ok"):
+                return {"ok": False, "error": w_data.get("error") or f"Error del servidor remoto (HTTP {w_resp.status_code})."}
+            puuid = str(w_data["puuid"])
+            canonical_id = str(w_data.get("riot_id") or riot_id)
+            icon_id = w_data.get("profile_icon_id")
+            profile_icon_url = (
+                f"https://ddragon.leagueoflegends.com/cdn/{dd_ver}/img/profileicon/{icon_id}.png"
+                if icon_id is not None
+                else None
+            )
+            summoner_level = int(w_data["summoner_level"]) if w_data.get("summoner_level") is not None else None
+            rank_label = str(w_data.get("rank_label") or "Sin clasificar")
+            ranked_record = str(w_data.get("ranked_record") or "Sin partidas Solo/Dúo")
+            flex_rank_label = w_data.get("flex_rank_label")
+            flex_record = w_data.get("flex_record")
+            queue_label = str(w_data.get("queue_analyzed") or ("Clasificatoria Flexible" if is_flex else "Clasificatoria Solo/Dúo"))
+            matches = [m for m in (w_data.get("matches") or []) if isinstance(m, dict)]
+            worker_timelines = w_data.get("timelines") if isinstance(w_data.get("timelines"), dict) else {}
+        except Exception as exc:
+            return {"ok": False, "error": f"No se pudo conectar al servidor EloForge ({exc})."}
+    else:
+        # Modo Local (Desarrollo): consulta directa a Riot API usando RIOT_API_KEY local
+        acc_url = (
+            f"https://{reg_host}/riot/account/v1/accounts/by-riot-id/"
+            f"{quote(game_name, safe='')}/{quote(tag_line, safe='')}"
+        )
+        st, acc_data = _riot_get(acc_url, key)
+        if st == 401 or st == 403:
+            return {"ok": False, "error": "Tu clave Riot API expiró o no es válida (las claves de desarrollo duran 24h)."}
+        if st != 200 or not isinstance(acc_data, dict) or not acc_data.get("puuid"):
+            return {"ok": False, "error": f"No se encontró la cuenta {riot_id} en la API de Riot (HTTP {st})."}
+
+        puuid = acc_data["puuid"]
+        canonical_id = f"{acc_data.get('gameName', game_name)}#{acc_data.get('tagLine', tag_line)}"
+
+        profile_icon_url = None
+        summoner_level = None
+        st_sum, sum_data = _riot_get(f"https://{plat_host}/lol/summoner/v4/summoners/by-puuid/{puuid}", key)
+        if st_sum == 200 and isinstance(sum_data, dict):
+            icon_id = sum_data.get("profileIconId")
+            if icon_id is not None:
+                profile_icon_url = f"https://ddragon.leagueoflegends.com/cdn/{dd_ver}/img/profileicon/{icon_id}.png"
+            if sum_data.get("summonerLevel") is not None:
+                summoner_level = int(sum_data["summonerLevel"])
+
+        rank_label = "Sin clasificar"
+        ranked_record = "Sin partidas Solo/Dúo"
+        flex_rank_label = None
+        flex_record = None
+        st_lg, entries = _riot_get(f"https://{plat_host}/lol/league/v4/entries/by-puuid/{puuid}", key)
+        if (st_lg != 200 or not isinstance(entries, list)) and isinstance(sum_data, dict) and sum_data.get("id"):
+            st_lg, entries = _riot_get(
+                f"https://{plat_host}/lol/league/v4/entries/by-summoner/{sum_data['id']}", key
+            )
+
+        def _fmt_entry(ent: dict) -> tuple[str, str]:
+            tier_es = TIER_ES.get(str(ent.get("tier", "")).upper(), str(ent.get("tier", "")))
+            div = str(ent.get("rank", "")).strip()
+            lp = int(ent.get("leaguePoints", 0) or 0)
+            rw = int(ent.get("wins", 0) or 0)
+            rl = int(ent.get("losses", 0) or 0)
+            rt = rw + rl
+            rwr = round((rw / rt) * 100.0, 1) if rt > 0 else 0.0
+            return f"{tier_es} {div} ({lp} LP)".strip(), f"{rw}V {rl}D ({rwr}%)"
+
+        if isinstance(entries, list):
+            solo_e = next((e for e in entries if e.get("queueType") == "RANKED_SOLO_5x5"), None)
+            flex_e = next((e for e in entries if e.get("queueType") == "RANKED_FLEX_SR"), None)
+            if solo_e:
+                rank_label, ranked_record = _fmt_entry(solo_e)
+            elif entries:
+                rank_label, ranked_record = _fmt_entry(entries[0])
+            if flex_e:
+                flex_rank_label, flex_record = _fmt_entry(flex_e)
+
+        q_id = 440 if is_flex else 420
+        queue_label = "Clasificatoria Flexible" if is_flex else "Clasificatoria Solo/Dúo"
+        st_ids, match_ids = _riot_get(
+            f"https://{reg_host}/lol/match/v5/matches/by-puuid/{puuid}/ids?queue={q_id}&start=0&count=20",
             key,
         )
-        if st_ids2 == 200 and isinstance(match_ids2, list) and len(match_ids2) > len(match_ids or []):
-            match_ids = match_ids2
-            queue_label = "Partidas recientes"
+        if (not is_flex) and (st_ids != 200 or not isinstance(match_ids, list) or len(match_ids) < 5):
+            st_ids2, match_ids2 = _riot_get(
+                f"https://{reg_host}/lol/match/v5/matches/by-puuid/{puuid}/ids?start=0&count=20",
+                key,
+            )
+            if st_ids2 == 200 and isinstance(match_ids2, list) and len(match_ids2) > len(match_ids or []):
+                match_ids = match_ids2
+                queue_label = "Partidas recientes"
 
-    if not match_ids:
-        return {"ok": False, "error": "No se encontraron partidas recientes en Riot API."}
+        if not match_ids:
+            return {"ok": False, "error": "No se encontraron partidas recientes en Riot API."}
 
-    def _fetch_one(mid: str) -> dict | None:
-        code, mdata = _riot_get(f"https://{reg_host}/lol/match/v5/matches/{mid}", key, timeout=8.0)
-        return mdata if code == 200 and isinstance(mdata, dict) else None
+        def _fetch_one(mid: str) -> dict | None:
+            code, mdata = _riot_get(f"https://{reg_host}/lol/match/v5/matches/{mid}", key, timeout=8.0)
+            return mdata if code == 200 and isinstance(mdata, dict) else None
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        matches = [m for m in pool.map(_fetch_one, match_ids[:20]) if m]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            matches = [m for m in pool.map(_fetch_one, match_ids[:20]) if m]
 
     total_g = 0
     wins = 0
@@ -542,7 +584,25 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
     chosen_tl_targets = (main_tl_targets + [t for t in tl_targets if t[3] != main_role])[:8]
 
     tl_results = []
-    if chosen_tl_targets:
+    if worker_timelines is not None:
+        # En Modo Worker, el Worker ya nos entregó los resúmenes de Timeline cacheados en D1
+        for mid_s, m_pid, o_pid, r_lbl in chosen_tl_targets:
+            tsum = worker_timelines.get(mid_s)
+            if not isinstance(tsum, dict):
+                continue
+            g15 = tsum.get("gold15") or {}
+            gd15 = None
+            if o_pid is not None and str(m_pid) in g15 and str(o_pid) in g15:
+                gd15 = int(g15[str(m_pid)]) - int(g15[str(o_pid)])
+            d_info = (tsum.get("deathsByPid") or {}).get(str(m_pid)) or {}
+            tl_results.append({
+                "gd15": gd15,
+                "early_deaths": int(d_info.get("early", 0) or 0),
+                "late_deaths": int(d_info.get("late", 0) or 0),
+                "solo_deaths": int(d_info.get("solo", 0) or 0),
+                "role": r_lbl,
+            })
+    elif chosen_tl_targets:
         with ThreadPoolExecutor(max_workers=4) as pool:
             tl_results = [r for r in pool.map(_fetch_tl, chosen_tl_targets) if r]
 
@@ -711,10 +771,12 @@ def get_cached_scouting(match_sig: str) -> dict[str, dict]:
 def scout_enemies_async(enemies: list[dict], region: str, api_key: str, match_sig: str):
     """
     Consulta en segundo plano (1 sola vez por partida) el rango real y winrate de los 5 enemigos
-    usando Account-V1 + League-V4 de Riot Games API. Cero lag y respetando rate limits.
+    usando el Cloudflare Worker (si WORKER_URL está configurado) o Riot API directa.
     """
+    import config
+    worker_url = getattr(config, "WORKER_URL", "").strip().rstrip("/")
     key = (api_key or "").strip()
-    if not key or not match_sig or not enemies:
+    if (not worker_url and not key) or not match_sig or not enemies:
         return
     with _scout_lock:
         if match_sig in _scout_cache or match_sig in _scout_in_flight:
@@ -736,6 +798,18 @@ def scout_enemies_async(enemies: list[dict], region: str, api_key: str, match_si
     def _worker():
         result_map: dict[str, dict] = {}
         try:
+            if worker_url and targets:
+                resp = requests.post(
+                    f"{worker_url}/v1/scout",
+                    json={"region": reg, "riot_ids": targets[:5]},
+                    headers=_worker_headers(),
+                    timeout=10.0,
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    if isinstance(data.get("results"), dict):
+                        result_map = data["results"]
+                return
             for riot_id in targets[:5]:
                 gname, tag = [p.strip() for p in riot_id.split("#", 1)]
                 if not gname or not tag:

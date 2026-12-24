@@ -47,7 +47,11 @@ FEEDBACK_DIR = BASE_DIR / "feedback"
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
 
-# Opcional: Clave oficial de Riot Games Developer API (https://developer.riotgames.com/)
+# Opcional: Cloudflare Worker backend seguro (si está definido, no se requieren claves locales)
+WORKER_URL = os.getenv("WORKER_URL", "").strip().rstrip("/")
+WORKER_CLIENT_TOKEN = os.getenv("WORKER_CLIENT_TOKEN", "").strip()
+
+# Opcional: Clave oficial de Riot Games Developer API (solo para desarrollo local sin WORKER_URL)
 RIOT_API_KEY = os.getenv("RIOT_API_KEY", "").strip()
 
 # Auto-actualización por GitHub, Meta remoto por parche y Feedback instantáneo a Discord

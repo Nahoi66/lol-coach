@@ -83,6 +83,38 @@ def _count_matches(enemies: list[str], group: set[str]) -> list[str]:
     return [c for c in enemies if normalize_champ_name(c) in group]
 
 
+def _request_worker_tip_async(cache_key: str, payload: dict):
+    """Pide consejo corto al Cloudflare Worker (/v1/coach-tip) con datos estructurados (sin prompt libre ni clave local)."""
+    worker_url = getattr(config, "WORKER_URL", "").strip().rstrip("/")
+    if not worker_url:
+        return
+    with _gemini_lock:
+        if cache_key in _gemini_cache or cache_key in _gemini_in_flight:
+            return
+        _gemini_in_flight.add(cache_key)
+
+    def _worker():
+        try:
+            headers = {"Content-Type": "application/json", "Accept": "application/json"}
+            tok = getattr(config, "WORKER_CLIENT_TOKEN", "").strip()
+            if tok:
+                headers["X-EloForge-Client"] = tok
+            resp = requests.post(f"{worker_url}/v1/coach-tip", json=payload, headers=headers, timeout=10)
+            if resp.status_code == 200:
+                data = resp.json()
+                tip = str(data.get("tip") or "").strip()
+                if len(tip) >= 12:
+                    with _gemini_lock:
+                        _gemini_cache[cache_key] = {"tip": tip, "model": data.get("model", "worker")}
+        except Exception:
+            pass
+        finally:
+            with _gemini_lock:
+                _gemini_in_flight.discard(cache_key)
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
 def _request_gemini_async(cache_key: str, prompt: str):
     """Llama a Gemini de forma asíncrona SOLO si GEMINI_API_KEY está configurada (nota corta)."""
     if not config.GEMINI_API_KEY:
@@ -1245,21 +1277,27 @@ def get_champ_select_advice(
     # Enriquecimiento opcional con Gemini si GEMINI_API_KEY está configurada (respeta debounce allow_gemini)
     gemini_note = None
     player_profile = get_recent_5_profile()
-    if config.GEMINI_API_KEY and champ and champ != "Sin elegir" and clean_enemies:
+    if (config.GEMINI_API_KEY or config.WORKER_URL) and champ and champ != "Sin elegir" and clean_enemies:
         cache_key = f"cs_v2:{champ}:{role}:{opp or ''}:{','.join(sorted(clean_enemies))}:{player_profile.get('weakness', '')}"
         with _gemini_lock:
             gemini_note = _gemini_cache.get(cache_key)
         if not gemini_note and allow_gemini:
-            prompt = (
-                f"Eres coach de League of Legends en español Latinoamérica (LAS) natural. Responde en máximo 2 frases cortas, sin markdown. "
-                f"REGLAS ESTRICTAS: Nunca inventes nombres de habilidades ni pasivas; refiérete a ellas SIEMPRE como Q, W, E, R o pasiva. "
-                f"No uses español de España. "
-                f"{player_profile.get('prompt_line', '')} "
-                f"Mi línea: {role}. Juego {champ}. Rival directo probable: {opp or 'no revelado'}. "
-                f"Enemigos: {', '.join(clean_enemies)}. "
-                f"Dame el consejo más importante de runas/línea nivel 1-3 para ganar este matchup."
-            )
-            _request_gemini_async(cache_key, prompt)
+            if config.WORKER_URL and not config.GEMINI_API_KEY:
+                _request_worker_tip_async(
+                    cache_key,
+                    {"phase": "champ_select", "champ": champ, "role": role, "opponent": opp or "no revelado", "enemies": clean_enemies[:5]},
+                )
+            else:
+                prompt = (
+                    f"Eres coach de League of Legends en español Latinoamérica (LAS) natural. Responde en máximo 2 frases cortas, sin markdown. "
+                    f"REGLAS ESTRICTAS: Nunca inventes nombres de habilidades ni pasivas; refiérete a ellas SIEMPRE como Q, W, E, R o pasiva. "
+                    f"No uses español de España. "
+                    f"{player_profile.get('prompt_line', '')} "
+                    f"Mi línea: {role}. Juego {champ}. Rival directo probable: {opp or 'no revelado'}. "
+                    f"Enemigos: {', '.join(clean_enemies)}. "
+                    f"Dame el consejo más importante de runas/línea nivel 1-3 para ganar este matchup."
+                )
+                _request_gemini_async(cache_key, prompt)
 
     rune_icons = {
         "primaria": get_rune_icon(runes.get("primaria")),
