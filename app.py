@@ -62,7 +62,11 @@ from live_client import poll_live_game
 from riot_api import fetch_riot_api_profile_analysis, get_cached_scouting, scout_enemies_async
 from voice import VoiceCoach
 
-app = Flask(__name__)
+app = Flask(
+    __name__,
+    template_folder=str(config.get_resource_path("templates")),
+    static_folder=str(config.get_resource_path("static")),
+)
 
 # Reducir ruido en consola por el polling de /api/state
 logging.getLogger("werkzeug").setLevel(logging.WARNING)

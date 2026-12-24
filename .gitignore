@@ -9,9 +9,13 @@ ddragon_cache.json
 ddragon_items_cache.json
 LoL-Coach-Hermano.zip
 
-# Python
+# Python & Build
 __pycache__/
 *.pyc
 *.pyo
 .venv/
 venv/
+build/
+dist/
+build_config.json
+eloforge.log*

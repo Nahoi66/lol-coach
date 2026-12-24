@@ -2023,3 +2023,6 @@ initVoiceSelector();
 initCompactMode();
 fetchState();
 setInterval(fetchState, 2000);
+if (new URLSearchParams(window.location.search).get('qr') === '1') {
+  setTimeout(() => openMobileQrModal(), 350);
+}

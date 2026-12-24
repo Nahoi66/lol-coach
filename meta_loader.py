@@ -5,8 +5,8 @@ from pathlib import Path
 import requests
 import config
 
-BUNDLED_META_PATH = config.BASE_DIR / "meta_patch.json"
-CACHED_META_PATH = config.BASE_DIR / "cache" / "meta_patch.json"
+BUNDLED_META_PATH = config.get_resource_path("meta_patch.json")
+CACHED_META_PATH = config.get_user_data_dir() / "cache" / "meta_patch.json"
 CACHE_TTL_SECONDS = 6 * 3600  # 6 horas antes de re-verificar versión remota
 
 _lock = threading.Lock()

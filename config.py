@@ -1,11 +1,49 @@
+import json
 import os
+import sys
 from pathlib import Path
 from urllib.parse import quote
 from dotenv import load_dotenv
 
-BASE_DIR = Path(__file__).resolve().parent
-ENV_PATH = BASE_DIR / ".env"
+
+def is_frozen() -> bool:
+    return bool(getattr(sys, "frozen", False))
+
+
+def get_resource_path(*parts: str) -> Path:
+    """Ruta a recursos de solo lectura (templates/, static/, meta_patch.json, coach.ico) compatible con PyInstaller."""
+    if is_frozen() and hasattr(sys, "_MEIPASS"):
+        base = Path(sys._MEIPASS)
+    else:
+        base = Path(__file__).resolve().parent
+    return base.joinpath(*parts) if parts else base
+
+
+def get_user_data_dir() -> Path:
+    """Ruta escribible de datos del usuario: %APPDATA%\\EloForge en .exe empaquetado, carpeta del repo en desarrollo."""
+    if is_frozen():
+        root = Path(os.getenv("APPDATA") or Path.home()) / "EloForge"
+        root.mkdir(parents=True, exist_ok=True)
+        return root
+    return Path(__file__).resolve().parent
+
+
+RESOURCE_DIR = get_resource_path()
+USER_DATA_DIR = get_user_data_dir()
+BASE_DIR = USER_DATA_DIR  # Alias retrocompatible para datos escribibles (cache/, historial, feedback)
+ENV_PATH = USER_DATA_DIR / ".env"
 load_dotenv(ENV_PATH)
+
+# Configuración pública opcional inyectada al compilar .exe (sin secretos; ej. WORKER_URL, GITHUB_REPO)
+_BUILD_DEFAULTS: dict = {}
+_build_cfg_path = get_resource_path("build_config.json")
+if _build_cfg_path.exists():
+    try:
+        _parsed_bc = json.loads(_build_cfg_path.read_text(encoding="utf-8"))
+        if isinstance(_parsed_bc, dict):
+            _BUILD_DEFAULTS = _parsed_bc
+    except Exception:
+        pass
 
 ACCOUNT_NAME = os.getenv("ACCOUNT_NAME", "TuNombre#LAS").strip() or "TuNombre#LAS"
 ACCOUNT_REGION = os.getenv("ACCOUNT_REGION", "LAS").strip().upper() or "LAS"
@@ -48,17 +86,17 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
 
 # Opcional: Cloudflare Worker backend seguro (si está definido, no se requieren claves locales)
-WORKER_URL = os.getenv("WORKER_URL", "").strip().rstrip("/")
-WORKER_CLIENT_TOKEN = os.getenv("WORKER_CLIENT_TOKEN", "").strip()
+WORKER_URL = (os.getenv("WORKER_URL", "") or str(_BUILD_DEFAULTS.get("WORKER_URL", ""))).strip().rstrip("/")
+WORKER_CLIENT_TOKEN = (os.getenv("WORKER_CLIENT_TOKEN", "") or str(_BUILD_DEFAULTS.get("WORKER_CLIENT_TOKEN", ""))).strip()
 
 # Opcional: Clave oficial de Riot Games Developer API (solo para desarrollo local sin WORKER_URL)
 RIOT_API_KEY = os.getenv("RIOT_API_KEY", "").strip()
 
 # Auto-actualización por GitHub, Meta remoto por parche y Feedback instantáneo a Discord
-GITHUB_REPO = os.getenv("GITHUB_REPO", "").strip()          # ej: tuusuario/lol-coach
-GITHUB_BRANCH = os.getenv("GITHUB_BRANCH", "main").strip() or "main"
+GITHUB_REPO = (os.getenv("GITHUB_REPO", "") or str(_BUILD_DEFAULTS.get("GITHUB_REPO", ""))).strip()          # ej: tuusuario/lol-coach
+GITHUB_BRANCH = (os.getenv("GITHUB_BRANCH", "") or str(_BUILD_DEFAULTS.get("GITHUB_BRANCH", "main"))).strip() or "main"
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()        # solo si el repo es privado
-META_PATCH_URL = os.getenv("META_PATCH_URL", "").strip()    # opcional: URL directa a meta_patch.json
+META_PATCH_URL = (os.getenv("META_PATCH_URL", "") or str(_BUILD_DEFAULTS.get("META_PATCH_URL", ""))).strip()    # opcional: URL directa a meta_patch.json
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
 
 FLASK_HOST = os.getenv("FLASK_HOST", "0.0.0.0").strip() or "0.0.0.0"
