@@ -113,6 +113,29 @@ def _build_live_checklist(live_data: dict, pink_bought: bool) -> dict:
     cs_min = float(me.get("cs_per_min", 0.0))
     kp = float(me.get("kp_pct", 0.0))
 
+    # Modo ARAM: sin Pink ni CS/m de Grieta; evaluar únicamente Muertes y KP% acordes a ARAM
+    game_mode = str(live_data.get("game_mode", "CLASSIC")).upper()
+    queue_label = str(live_data.get("queue_label", "")).upper()
+    is_aram = game_mode in ("ARAM", "KIWI") or "ARAM" in queue_label
+    if is_aram:
+        aram_max_deaths = 8
+        aram_min_kp = 60
+        deaths_ok = deaths <= aram_max_deaths
+        kp_ok = kp >= aram_min_kp
+        items = [
+            {"key": "deaths", "label": "Muertes", "ok": deaths_ok, "status": "ok" if deaths_ok else "bad", "detail": f"{deaths} (≤{aram_max_deaths})"},
+            {"key": "kp", "label": "KP%", "ok": kp_ok, "status": "ok" if kp_ok else "bad", "detail": f"{kp}% (≥{aram_min_kp}%)"},
+        ]
+        passed = sum(1 for it in items if it["status"] == "ok")
+        return {
+            "level_name": "ARAM",
+            "is_aram": True,
+            "passed": passed,
+            "total": len(items),
+            "summary": f"Cumplimiento ARAM: {passed}/{len(items)} ✅",
+            "items": items,
+        }
+
     # Ticket inteligente "Draft/Pick":
     # ✅ verde si es Pool Activo ("En forma") O cubre necesidad real del equipo
     # ⚠️ amarillo si es experimental (0-2p)
@@ -469,8 +492,10 @@ def _background_poller():
             _last_cs_role = cs_data.get("my_role_label") or _last_cs_role
             _last_cs_direct_opponent = cs_data.get("direct_opponent")
 
+            is_aram_cs = bool(cs_data.get("is_aram", False))
+            cs_game_mode = "ARAM" if is_aram_cs else "CLASSIC"
             advice = None
-            counterpick = get_draft_counterpick(
+            counterpick = None if is_aram_cs else get_draft_counterpick(
                 cs_data.get("my_role", ""),
                 cs_data.get("enemies", []),
                 cs_data.get("allies", []),
@@ -479,13 +504,13 @@ def _background_poller():
                 direct_opponent=cs_data.get("direct_opponent"),
                 allow_gemini=allow_gemini,
             )
-            ban_rec = get_ban_recommendation(
+            ban_rec = None if is_aram_cs else get_ban_recommendation(
                 cs_data.get("my_role", ""),
                 cs_data.get("my_champ", ""),
                 cs_data.get("ally_hovers", []),
                 cs_data.get("banned_champs", []),
             )
-            if cs_data.get("is_ban_phase") and not cs_data.get("my_ban_completed"):
+            if ban_rec and cs_data.get("is_ban_phase") and not cs_data.get("my_ban_completed"):
                 voice_coach.trigger_once(
                     f"cs:ban:{ban_rec['role']}:{ban_rec['primary']}",
                     ban_rec["voice_text"],
@@ -498,6 +523,7 @@ def _background_poller():
                     cs_data.get("allies", []),
                     direct_opponent=cs_data.get("direct_opponent"),
                     allow_gemini=allow_gemini,
+                    game_mode=cs_game_mode,
                 )
                 # Aviso breve al detectar tu campeón en Fase 1 (una vez terminada la fase de ban)
                 if not cs_data.get("is_ban_phase") or cs_data.get("my_ban_completed"):
@@ -1010,7 +1036,8 @@ def api_apply_item_set():
                 for e in (cs_raw.get("enemies") or [])
                 if e and e != "Sin elegir"
             ]
-            build = get_live_build_advice(cs_champ, cs_role, cs_enemies, 0.0, my_items=[], my_item_ids=[], game_mode="CLASSIC")
+            cs_gm = "ARAM" if cs.get("is_aram") else "CLASSIC"
+            build = get_live_build_advice(cs_champ, cs_role, cs_enemies, 0.0, my_items=[], my_item_ids=[], game_mode=cs_gm)
             live = {"me": {"champion": cs_champ, "role": cs_role}}
 
     if not build or not build.get("core_items"):

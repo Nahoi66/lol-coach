@@ -188,8 +188,20 @@ def poll_champ_select() -> dict | None:
         get_champion_name(cid) for cid in banned_ids if get_champion_name(cid) != "Sin elegir"
     ]
 
+    # Detectar si el lobby/cola actual es ARAM (banca de rerolls habilitada o cola ARAM)
+    is_aram = bool(session.get("benchEnabled", False))
+    if not is_aram:
+        try:
+            qlabel = get_current_queue_label()
+            if qlabel == "ARAM":
+                is_aram = True
+        except Exception:
+            pass
+
     return {
         "in_champ_select": True,
+        "is_aram": is_aram,
+        "game_mode": "ARAM" if is_aram else "CLASSIC",
         "is_ban_phase": is_ban_phase,
         "my_ban_completed": my_ban_completed,
         "my_champ": my_champ,

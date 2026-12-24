@@ -507,18 +507,21 @@ function renderChampSelect(data) {
 
   // Cabecera visible de ROL DETECTADO + Rival directo
   const roleLabel = (cs.my_role_label || (ban && ban.role) || 'ADC').toUpperCase();
+  const isAramCs = Boolean(cs.is_aram || (cs.game_mode && String(cs.game_mode).toUpperCase() === 'ARAM'));
   const roleEl = document.getElementById('cs-detected-role');
-  if (roleEl) roleEl.textContent = `ROL DETECTADO: ${roleLabel}`;
+  if (roleEl) roleEl.textContent = isAramCs ? '❄️ MODO ARAM' : `ROL DETECTADO: ${roleLabel}`;
   const oppEl = document.getElementById('cs-direct-opponent');
   if (oppEl) {
-    oppEl.textContent = cs.direct_opponent
-      ? `Rival directo probable: ${cs.direct_opponent}`
-      : 'Rival directo: esperando picks enemigos...';
+    oppEl.textContent = isAramCs
+      ? 'Enfocado en Runas, Hechizos, Habilidades e Item Set de tu campeón'
+      : (cs.direct_opponent
+        ? `Rival directo probable: ${cs.direct_opponent}`
+        : 'Rival directo: esperando picks enemigos...');
   }
 
-  // Mostrar banner rojo de BAN RECOMENDADO mientras sea fase de BAN y aún no banee
+  // Mostrar banner rojo de BAN RECOMENDADO mientras sea fase de BAN y aún no banee (oculto en ARAM)
   const banCard = document.getElementById('cs-ban-card');
-  if (banCard && ban && cs.is_ban_phase && !cs.my_ban_completed) {
+  if (banCard && !isAramCs && ban && cs.is_ban_phase && !cs.my_ban_completed) {
     banCard.classList.remove('hidden');
     const banImg = ban.primary_icon ? `<img class="champ-icon-sm" src="${ban.primary_icon}" alt="${ban.primary}" /> ` : '';
     document.getElementById('ban-primary').innerHTML = `${banImg}Banea ${ban.primary}`;
@@ -528,18 +531,18 @@ function renderChampSelect(data) {
     banCard.classList.add('hidden');
   }
 
-  // Advertencia si pre-seleccionó un Pick frío
+  // Advertencia si pre-seleccionó un Pick frío (oculto en ARAM)
   const coldCard = document.getElementById('cs-cold-warning');
-  if (coldCard && cp && cp.cold_warning) {
+  if (coldCard && !isAramCs && cp && cp.cold_warning) {
     coldCard.classList.remove('hidden');
     document.getElementById('cs-cold-warning-text').textContent = cp.cold_warning;
   } else if (coldCard) {
     coldCard.classList.add('hidden');
   }
 
-  // Mostrar bloque dual estilo iTero: ⭐ Opción Segura + 🧩 Opción Flex con nota S/A/B y 3 factores
+  // Mostrar bloque dual: ⭐ Opción Segura + 🧩 Opción Flex (oculto en ARAM)
   const cpCard = document.getElementById('cs-counterpick-card');
-  if (cpCard && cp && !cs.my_champ_locked) {
+  if (cpCard && !isAramCs && cp && !cs.my_champ_locked) {
     cpCard.classList.remove('hidden');
     const safe = cp.safe_option || { pick: cp.pick, reason: cp.reason };
     const flex = cp.flex_option || { pick: cp.alt || '--', reason: '' };
@@ -610,9 +613,9 @@ function renderChampSelect(data) {
     return;
   }
 
-  document.getElementById('cs-role-badge').textContent = formatRoleLabel(adv.role);
+  document.getElementById('cs-role-badge').textContent = isAramCs ? '❄️ ARAM' : formatRoleLabel(adv.role);
   const csQuest = document.getElementById('cs-role-quest');
-  if (csQuest && adv.role_quest) {
+  if (csQuest && !isAramCs && adv.role_quest) {
     csQuest.classList.remove('hidden');
     csQuest.textContent = adv.role_quest.badge;
     csQuest.title = adv.role_quest.reward;
@@ -865,32 +868,28 @@ function renderLiveGame(data) {
     glanceEl.innerHTML = `${buyHtml}${threatHtml}${missionHtml}`;
   }
 
+  const isAramLive = String(live.game_mode || '').toUpperCase() === 'ARAM'
+    || String(live.game_mode || '').toUpperCase() === 'KIWI'
+    || String(live.queue_label || '').toUpperCase().includes('ARAM');
+
   const kdaEl = document.getElementById('live-kda');
   kdaEl.textContent = `${me.kills} / ${me.deaths} / ${me.assists}`;
-  kdaEl.className = 'metric-val ' + (me.deaths >= 4 ? 'text-bad' : 'text-good');
+  kdaEl.className = 'metric-val ' + (me.deaths >= (isAramLive ? 9 : 4) ? 'text-bad' : 'text-good');
 
+  const csLbl = document.getElementById('live-cs-lbl');
+  if (csLbl) csLbl.textContent = isAramLive ? 'CS / min (ARAM)' : 'CS / min (Meta ≥ 6.8)';
   const csEl = document.getElementById('live-cs');
   csEl.textContent = `${me.cs_per_min} (${me.cs})`;
-  csEl.className = 'metric-val ' + (me.role === 'ADC' ? (me.cs_per_min >= 6.8 ? 'text-good' : 'text-bad') : '');
+  csEl.className = 'metric-val ' + (!isAramLive && me.role === 'ADC' ? (me.cs_per_min >= 6.8 ? 'text-good' : 'text-bad') : '');
 
+  const kpLbl = document.getElementById('live-kp-lbl');
+  if (kpLbl) kpLbl.textContent = isAramLive ? 'KP% (Meta ≥ 60%)' : 'KP% (Meta ≥ 52%)';
   const kpEl = document.getElementById('live-kp');
   kpEl.textContent = `${me.kp_pct}%`;
-  kpEl.className = 'metric-val ' + (me.kp_pct >= 52 ? 'text-good' : 'text-bad');
+  kpEl.className = 'metric-val ' + (me.kp_pct >= (isAramLive ? 60 : 52) ? 'text-good' : 'text-bad');
 
-  document.getElementById('live-vision-gold').textContent = `${me.ward_score} vis · ${me.gold}g`;
+  document.getElementById('live-vision-gold').textContent = isAramLive ? `${me.gold}g` : `${me.ward_score} vis · ${me.gold}g`;
   renderLiveChecklist(data.live_checklist);
-
-  const mcBox = document.getElementById('live-micro-challenge');
-  if (mcBox && data.micro_challenge) {
-    mcBox.classList.remove('hidden');
-    document.getElementById('mc-title').textContent = data.micro_challenge.title || '';
-    document.getElementById('mc-detail').textContent = data.micro_challenge.detail || '';
-    const mcBadge = document.getElementById('mc-badge');
-    mcBadge.textContent = data.micro_challenge.badge || '--';
-    mcBadge.className = 'pill ' + (data.micro_challenge.status === 'ok' ? 'pill-green' : (data.micro_challenge.status === 'bad' ? 'pill-danger' : 'pill-gold'));
-  } else if (mcBox) {
-    mcBox.classList.add('hidden');
-  }
 
   const stylePill = document.getElementById('build-style-pill');
   if (stylePill) {

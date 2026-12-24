@@ -942,6 +942,7 @@ def get_champ_select_advice(
     allies: list[str] | None = None,
     direct_opponent: str | None = None,
     allow_gemini: bool = True,
+    game_mode: str = "CLASSIC",
 ) -> dict:
     """FASE 1: Runas exactas, hechizo coherente con la línea y plan Lvl 1-3 adaptado al rival directo."""
     champ = normalize_champ_name(my_champ)
@@ -1423,7 +1424,7 @@ def get_champ_select_advice(
         "role": role,
         "direct_opponent": opp,
         "direct_opponent_icon": get_champion_icon(opp) if opp else None,
-        "role_quest": get_role_quest_2026(role, "CLASSIC"),
+        "role_quest": get_role_quest_2026(role, game_mode),
         "skill_order": skill_order,
         "runes": runes,
         "rune_icons": rune_icons,
