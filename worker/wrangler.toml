@@ -8,7 +8,7 @@ compatibility_date = "2025-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "eloforge-cache"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "4f1a313f-ff1c-44e9-abc0-d74cdbcbecbe"
 
 [vars]
 APP_NAME = "EloForge"
