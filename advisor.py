@@ -101,19 +101,15 @@ def _request_gemini_async(cache_key: str, prompt: str):
             )
             payload = {
                 "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 220},
+                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 650},
             }
             resp = requests.post(url, json=payload, timeout=10)
             if resp.status_code == 200:
                 data = resp.json()
-                text = (
-                    data.get("candidates", [{}])[0]
-                    .get("content", {})
-                    .get("parts", [{}])[0]
-                    .get("text", "")
-                    .strip()
-                )
-                if text:
+                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", []) or []
+                non_thought = [str(p.get("text", "")).strip() for p in parts if p.get("text") and not p.get("thought")]
+                text = " ".join(non_thought).strip()
+                if len(text) >= 12:
                     with _gemini_lock:
                         _gemini_cache[cache_key] = {"tip": text, "model": GEMINI_MODEL}
         except Exception:
@@ -1303,7 +1299,7 @@ def get_champ_select_advice(
             "dive_ad": dive_enemies,
             "ap": ap_enemies,
         },
-        "gemini_tip": gemini_note["tip"] if gemini_note else None,
+        "gemini_tip": (gemini_note["tip"] if (gemini_note and len(str(gemini_note.get("tip", "")).strip()) >= 12) else None),
         "gemini_enabled": bool(config.GEMINI_API_KEY),
     }
 
@@ -2249,7 +2245,7 @@ def get_live_build_advice(
         "role_quest": get_role_quest_2026(role, game_mode),
         "reasons": reasons or ["Comp equilibrada: sigue el núcleo estándar y compra 1 Pink antes de objetivos."],
         "threats": threats,
-        "gemini_tip": gemini_note["tip"] if gemini_note else None,
+        "gemini_tip": (gemini_note["tip"] if (gemini_note and len(str(gemini_note.get("tip", "")).strip()) >= 12) else None),
         "gemini_enabled": bool(config.GEMINI_API_KEY),
     }
 

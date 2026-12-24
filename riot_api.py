@@ -73,15 +73,15 @@ def _riot_get(url: str, api_key: str, timeout: float = 8.0) -> tuple[int, dict |
 _TIER_ORDER = ["Hierro", "Bronce", "Plata", "Oro", "Platino", "Esmeralda", "Diamante", "Maestro+"]
 
 _TIER_BENCHMARKS_BASE: dict[str, dict] = {
-    "Hierro":        {"cs10_l": 46, "cs10_j": 42, "plates": 0.6, "gd15": 0,   "early_deaths": 3.0, "solo_deaths": 1.7, "late_deaths": 4.5, "dmg_gold_ratio": 0.86, "kp": 50, "turret_l": 2100, "turret_j": 1500, "turret_s": 850,  "vis_l": 15, "vis_j": 20, "vis_s": 36},
-    "Bronce":        {"cs10_l": 51, "cs10_j": 47, "plates": 0.8, "gd15": 0,   "early_deaths": 2.7, "solo_deaths": 1.5, "late_deaths": 4.1, "dmg_gold_ratio": 0.90, "kp": 53, "turret_l": 2400, "turret_j": 1750, "turret_s": 950,  "vis_l": 17, "vis_j": 22, "vis_s": 40},
-    "Plata":         {"cs10_l": 55, "cs10_j": 52, "plates": 0.9, "gd15": 0,   "early_deaths": 2.4, "solo_deaths": 1.3, "late_deaths": 3.7, "dmg_gold_ratio": 0.94, "kp": 56, "turret_l": 2700, "turret_j": 2000, "turret_s": 1100, "vis_l": 19, "vis_j": 25, "vis_s": 44},
-    "Oro":           {"cs10_l": 60, "cs10_j": 56, "plates": 1.1, "gd15": 0,   "early_deaths": 2.2, "solo_deaths": 1.1, "late_deaths": 3.4, "dmg_gold_ratio": 0.98, "kp": 58, "turret_l": 3000, "turret_j": 2250, "turret_s": 1250, "vis_l": 21, "vis_j": 27, "vis_s": 48},
-    "Platino":       {"cs10_l": 66, "cs10_j": 61, "plates": 1.2, "gd15": 150, "early_deaths": 1.9, "solo_deaths": 0.9, "late_deaths": 3.0, "dmg_gold_ratio": 1.02, "kp": 61, "turret_l": 3400, "turret_j": 2550, "turret_s": 1400, "vis_l": 23, "vis_j": 30, "vis_s": 52},
-    "Esmeralda":     {"cs10_l": 71, "cs10_j": 65, "plates": 1.4, "gd15": 200, "early_deaths": 1.7, "solo_deaths": 0.8, "late_deaths": 2.7, "dmg_gold_ratio": 1.05, "kp": 63, "turret_l": 3800, "turret_j": 2850, "turret_s": 1550, "vis_l": 25, "vis_j": 32, "vis_s": 56},
-    "Diamante":      {"cs10_l": 75, "cs10_j": 69, "plates": 1.5, "gd15": 220, "early_deaths": 1.5, "solo_deaths": 0.7, "late_deaths": 2.4, "dmg_gold_ratio": 1.08, "kp": 65, "turret_l": 4200, "turret_j": 3100, "turret_s": 1700, "vis_l": 27, "vis_j": 35, "vis_s": 60},
-    "Maestro+":      {"cs10_l": 80, "cs10_j": 73, "plates": 1.6, "gd15": 250, "early_deaths": 1.3, "solo_deaths": 0.6, "late_deaths": 2.1, "dmg_gold_ratio": 1.11, "kp": 67, "turret_l": 4500, "turret_j": 3350, "turret_s": 1850, "vis_l": 29, "vis_j": 37, "vis_s": 64},
-    "Consolidación": {"cs10_l": 84, "cs10_j": 76, "plates": 1.8, "gd15": 300, "early_deaths": 1.1, "solo_deaths": 0.5, "late_deaths": 1.9, "dmg_gold_ratio": 1.14, "kp": 69, "turret_l": 4800, "turret_j": 3600, "turret_s": 2000, "vis_l": 31, "vis_j": 40, "vis_s": 68},
+    "Hierro":        {"cs10_l": 46, "cs10_j": 42, "assists_s": 9.5,  "gd15": 0,   "early_deaths": 3.0, "solo_deaths": 1.7, "late_deaths": 4.5, "dmg_gold_ratio": 0.86, "kp": 50, "turret_l": 2100, "turret_j": 1500, "turret_s": 850,  "vis_l": 15, "vis_j": 20, "vis_s": 36},
+    "Bronce":        {"cs10_l": 51, "cs10_j": 47, "assists_s": 10.0, "gd15": 0,   "early_deaths": 2.7, "solo_deaths": 1.5, "late_deaths": 4.1, "dmg_gold_ratio": 0.90, "kp": 53, "turret_l": 2400, "turret_j": 1750, "turret_s": 950,  "vis_l": 17, "vis_j": 22, "vis_s": 40},
+    "Plata":         {"cs10_l": 55, "cs10_j": 52, "assists_s": 10.5, "gd15": 0,   "early_deaths": 2.4, "solo_deaths": 1.3, "late_deaths": 3.7, "dmg_gold_ratio": 0.94, "kp": 56, "turret_l": 2700, "turret_j": 2000, "turret_s": 1100, "vis_l": 19, "vis_j": 25, "vis_s": 44},
+    "Oro":           {"cs10_l": 60, "cs10_j": 56, "assists_s": 11.0, "gd15": 0,   "early_deaths": 2.2, "solo_deaths": 1.1, "late_deaths": 3.4, "dmg_gold_ratio": 0.98, "kp": 58, "turret_l": 3000, "turret_j": 2250, "turret_s": 1250, "vis_l": 21, "vis_j": 27, "vis_s": 48},
+    "Platino":       {"cs10_l": 66, "cs10_j": 61, "assists_s": 12.5, "gd15": 150, "early_deaths": 1.9, "solo_deaths": 0.9, "late_deaths": 3.0, "dmg_gold_ratio": 1.02, "kp": 61, "turret_l": 3400, "turret_j": 2550, "turret_s": 1400, "vis_l": 23, "vis_j": 30, "vis_s": 52},
+    "Esmeralda":     {"cs10_l": 71, "cs10_j": 65, "assists_s": 13.5, "gd15": 200, "early_deaths": 1.7, "solo_deaths": 0.8, "late_deaths": 2.7, "dmg_gold_ratio": 1.05, "kp": 63, "turret_l": 3800, "turret_j": 2850, "turret_s": 1550, "vis_l": 25, "vis_j": 32, "vis_s": 56},
+    "Diamante":      {"cs10_l": 75, "cs10_j": 69, "assists_s": 14.5, "gd15": 220, "early_deaths": 1.5, "solo_deaths": 0.7, "late_deaths": 2.4, "dmg_gold_ratio": 1.08, "kp": 65, "turret_l": 4200, "turret_j": 3100, "turret_s": 1700, "vis_l": 27, "vis_j": 35, "vis_s": 60},
+    "Maestro+":      {"cs10_l": 80, "cs10_j": 73, "assists_s": 15.5, "gd15": 250, "early_deaths": 1.3, "solo_deaths": 0.6, "late_deaths": 2.1, "dmg_gold_ratio": 1.11, "kp": 67, "turret_l": 4500, "turret_j": 3350, "turret_s": 1850, "vis_l": 29, "vis_j": 37, "vis_s": 64},
+    "Consolidación": {"cs10_l": 84, "cs10_j": 76, "assists_s": 16.5, "gd15": 300, "early_deaths": 1.1, "solo_deaths": 0.5, "late_deaths": 1.9, "dmg_gold_ratio": 1.14, "kp": 69, "turret_l": 4800, "turret_j": 3600, "turret_s": 2000, "vis_l": 31, "vis_j": 40, "vis_s": 68},
 }
 
 
@@ -131,7 +131,7 @@ def _build_rank_benchmarks(rank_label: str | None, main_role: str) -> dict:
         if main_role == "Support":
             return {
                 "cs10": 0,
-                "plates": b["plates"],
+                "assists": b["assists_s"],
                 "gd15": b["gd15"],
                 "early_deaths": b["early_deaths"],
                 "solo_deaths": b["solo_deaths"],
@@ -144,7 +144,7 @@ def _build_rank_benchmarks(rank_label: str | None, main_role: str) -> dict:
         if main_role == "Jungla":
             return {
                 "cs10": b["cs10_j"],
-                "plates": b["plates"],
+                "assists": b["assists_s"],
                 "gd15": b["gd15"],
                 "early_deaths": b["early_deaths"],
                 "solo_deaths": b["solo_deaths"],
@@ -156,7 +156,7 @@ def _build_rank_benchmarks(rank_label: str | None, main_role: str) -> dict:
             }
         return {
             "cs10": b["cs10_l"],
-            "plates": b["plates"],
+            "assists": b["assists_s"],
             "gd15": b["gd15"],
             "early_deaths": b["early_deaths"],
             "solo_deaths": b["solo_deaths"],
@@ -375,7 +375,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
             {
                 "games": 0, "cs10_sum": 0.0, "cs10_cnt": 0, "plates_sum": 0.0,
                 "turret_dmg_sum": 0.0, "dmg_share_sum": 0.0, "gold_share_sum": 0.0,
-                "vis_sum": 0.0, "kp_sum": 0.0, "d_sum": 0.0, "cs_min_sum": 0.0,
+                "vis_sum": 0.0, "kp_sum": 0.0, "d_sum": 0.0, "a_sum": 0.0, "cs_min_sum": 0.0,
             },
         )
         rm["games"] += 1
@@ -389,6 +389,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         rm["vis_sum"] += vis_score
         rm["kp_sum"] += kp_val
         rm["d_sum"] += d
+        rm["a_sum"] += a
         rm["cs_min_sum"] += cs_m
         if role_lbl in role_stats:
             rs = role_stats[role_lbl]
@@ -557,6 +558,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         avg_gold_sh = max(1.0, rm_main["gold_share_sum"] / rg)
         avg_vis_v = rm_main["vis_sum"] / rg
         avg_kp_v = rm_main["kp_sum"] / rg
+        avg_assists_role = round(rm_main["a_sum"] / rg, 1)
         d_fallback = rm_main["d_sum"] / rg
         role_basis = f"{rg}p en {main_role}"
     else:
@@ -567,6 +569,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         avg_gold_sh = max(1.0, gold_share_sum / total_g)
         avg_vis_v = vis_sum / total_g
         avg_kp_v = kp_sum / total_g
+        avg_assists_role = round(a_sum / total_g, 1)
         d_fallback = d_sum / total_g
         role_basis = f"{total_g}p totales"
 
@@ -594,8 +597,8 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
     ed_pts = 86.0 - max(0.0, avg_early_d - b_nxt["early_deaths"]) * 24.0 + max(0.0, b_nxt["early_deaths"] - avg_early_d) * 10.0
     sd_pts = 86.0 - max(0.0, avg_solo_d - b_nxt["solo_deaths"]) * 26.0 + max(0.0, b_nxt["solo_deaths"] - avg_solo_d) * 10.0
     if is_sup_main:
-        pl_pts = min(100.0, (avg_plates / max(0.5, b_nxt["plates"])) * 82.0)
-        micro_score = _cl100(gd_pts * 0.28 + ed_pts * 0.37 + sd_pts * 0.20 + pl_pts * 0.15)
+        as_pts = min(100.0, (avg_assists_role / max(8.0, b_nxt["assists"])) * 84.0)
+        micro_score = _cl100(gd_pts * 0.25 + ed_pts * 0.35 + sd_pts * 0.18 + as_pts * 0.22)
     else:
         cs10_pts = min(100.0, (avg_cs10 / max(40.0, b_nxt["cs10"])) * 85.0)
         micro_score = _cl100(cs10_pts * 0.38 + gd_pts * 0.26 + ed_pts * 0.24 + sd_pts * 0.12)
@@ -646,6 +649,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         "late_deaths": avg_late_d,
         "solo_deaths": avg_solo_d,
         "plates": avg_plates,
+        "role_assists": avg_assists_role,
         "turret_dmg": avg_turret_dmg,
         "dmg_gold_ratio": dmg_gold_ratio,
         "role_vision": round(avg_vis_v, 1),

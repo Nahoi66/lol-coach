@@ -564,3 +564,187 @@ def apply_rune_page_to_lcu(
         return {"ok": False, "error": f"El cliente de LoL rechazó la página (HTTP {create_resp.status_code})."}
     except Exception as exc:
         return {"ok": False, "error": f"No se pudo comunicar con el cliente de LoL ({exc})."}
+
+
+_SUMMONER_SPELL_IDS: dict[str, int] = {
+    "destello": 4,
+    "flash": 4,
+    "curacion": 7,
+    "curación": 7,
+    "heal": 7,
+    "barrera": 21,
+    "barrier": 21,
+    "extenuacion": 3,
+    "extenuación": 3,
+    "exhaust": 3,
+    "limpiar": 1,
+    "cleanse": 1,
+    "prender": 14,
+    "ignicion": 14,
+    "ignición": 14,
+    "ignite": 14,
+    "teletransporte": 12,
+    "teleport": 12,
+    "tp": 12,
+    "fantasmal": 6,
+    "ghost": 6,
+    "aplastar": 11,
+    "smite": 11,
+}
+
+
+def resolve_summoner_spell_ids(hechizo_str: str, flash_key: str = "F") -> tuple[int, int] | None:
+    """Convierte 'Destello + Barrera' en (spell1Id_D, spell2Id_F) respetando la tecla de Destello."""
+    if not hechizo_str:
+        return None
+    parts = [p.strip().lower() for p in re.split(r"\+|/", str(hechizo_str)) if p.strip()]
+    ids: list[int] = []
+    for p in parts:
+        sid = _SUMMONER_SPELL_IDS.get(p)
+        if not sid:
+            for k, v in _SUMMONER_SPELL_IDS.items():
+                if k in p:
+                    sid = v
+                    break
+        if sid and sid not in ids:
+            ids.append(sid)
+    if len(ids) < 2:
+        return None
+    fk = str(flash_key or "F").strip().upper()
+    if 4 in ids[:2]:
+        other = ids[1] if ids[0] == 4 else ids[0]
+        return (4, other) if fk == "D" else (other, 4)
+    return (ids[0], ids[1])
+
+
+def apply_summoner_spells_to_lcu(hechizo_str: str, flash_key: str = "F") -> dict:
+    """Aplica los 2 hechizos de invocador en 1 clic durante Champ Select respetando Destello en D o F."""
+    resolved = resolve_summoner_spell_ids(hechizo_str, flash_key=flash_key)
+    if not resolved:
+        return {"ok": False, "error": f"No se pudieron resolver los hechizos '{hechizo_str}'."}
+
+    creds = _find_lockfile_credentials()
+    if not creds:
+        return {"ok": False, "error": "Abre League of Legends y entra a Selección de Campeones para aplicar hechizos."}
+
+    port, password = creds
+    token = base64.b64encode(f"riot:{password}".encode("utf-8")).decode("utf-8")
+    headers = {"Authorization": f"Basic {token}", "Content-Type": "application/json"}
+    base_url = f"https://127.0.0.1:{port}"
+
+    try:
+        s1, s2 = resolved
+        resp = requests.patch(
+            f"{base_url}/lol-champ-select/v1/session/my-selection",
+            headers=headers,
+            json={"spell1Id": int(s1), "spell2Id": int(s2)},
+            verify=False,
+            timeout=3.0,
+        )
+        if resp.status_code in (200, 204):
+            fk = "D" if str(flash_key).upper() == "D" else "F"
+            return {"ok": True, "message": f"Hechizos aplicados ({hechizo_str} · Destello en {fk})."}
+        if resp.status_code == 404:
+            return {"ok": False, "error": "Solo se pueden aplicar hechizos cuando estás en Selección de Campeones."}
+        return {"ok": False, "error": f"El cliente de LoL rechazó los hechizos (HTTP {resp.status_code})."}
+    except Exception as exc:
+        return {"ok": False, "error": f"No se pudo comunicar con el cliente de LoL ({exc})."}
+
+
+ELOFORGE_ITEM_SET_UID = "eloforge-build-actual"
+ELOFORGE_ITEM_SET_TITLE = "[EloForge] Build actual"
+
+
+def apply_item_set_to_lcu(
+    champ_name: str,
+    boots_id: str | None,
+    core_ids: list[str],
+    sit_ids: list[str],
+) -> dict:
+    """
+    Exporta la build actual a la tienda de LoL en 1 clic:
+    1) Hace GET de los Item Sets existentes para preservar 100% los sets del jugador.
+    2) Sobrescribe un único set fijo '[EloForge] Build actual' sin duplicar ni borrar nada ajeno.
+    """
+    creds = _find_lockfile_credentials()
+    if not creds:
+        return {"ok": False, "error": "Abre el cliente de League of Legends para exportar el Item Set."}
+
+    port, password = creds
+    token = base64.b64encode(f"riot:{password}".encode("utf-8")).decode("utf-8")
+    headers = {"Authorization": f"Basic {token}", "Content-Type": "application/json"}
+    base_url = f"https://127.0.0.1:{port}"
+
+    try:
+        me = _lcu_get(port, headers, "/lol-summoner/v1/current-summoner")
+        if not isinstance(me, dict) or not me.get("summonerId"):
+            return {"ok": False, "error": "Inicia sesión en League of Legends para exportar el Item Set."}
+        summoner_id = me["summonerId"]
+
+        # 1) GET previo obligatorio para preservar todos los sets existentes del jugador
+        existing_resp = requests.get(
+            f"{base_url}/lol-item-sets/v1/item-sets/{summoner_id}/sets",
+            headers=headers,
+            verify=False,
+            timeout=4.0,
+        )
+        if existing_resp.status_code != 200:
+            return {"ok": False, "error": f"No se pudieron leer tus Item Sets actuales (HTTP {existing_resp.status_code})."}
+        payload = existing_resp.json()
+        if not isinstance(payload, dict):
+            payload = {"itemSets": []}
+        current_sets = payload.get("itemSets")
+        if not isinstance(current_sets, list):
+            current_sets = []
+
+        # Preservar todos los sets del jugador y reemplazar únicamente el set fijo de EloForge
+        preserved = [
+            s for s in current_sets
+            if str(s.get("uid", "")) != ELOFORGE_ITEM_SET_UID
+            and str(s.get("title", "")).strip() != ELOFORGE_ITEM_SET_TITLE
+        ]
+
+        blocks = []
+        if boots_id:
+            blocks.append({"type": "Botas recomendadas", "items": [{"id": str(boots_id), "count": 1}]})
+        clean_core = [str(i) for i in (core_ids or []) if i]
+        if clean_core:
+            blocks.append({"type": f"Núcleo ({champ_name})", "items": [{"id": i, "count": 1} for i in clean_core]})
+        clean_sit = [str(i) for i in (sit_ids or []) if i]
+        if clean_sit:
+            blocks.append({"type": "Situacionales y Defensivos", "items": [{"id": i, "count": 1} for i in clean_sit]})
+
+        if not blocks:
+            return {"ok": False, "error": "No hay ítems válidos para exportar en este momento."}
+
+        new_set = {
+            "uid": ELOFORGE_ITEM_SET_UID,
+            "title": ELOFORGE_ITEM_SET_TITLE,
+            "type": "custom",
+            "map": "any",
+            "mode": "any",
+            "associatedChampions": [],
+            "associatedMaps": [11, 12],
+            "blocks": blocks,
+            "sortrank": 0,
+            "startedFrom": "blank",
+            "isGlobalForChampions": True,
+            "isGlobalForMaps": True,
+        }
+        payload["itemSets"] = preserved + [new_set]
+
+        put_resp = requests.put(
+            f"{base_url}/lol-item-sets/v1/item-sets/{summoner_id}/sets",
+            headers=headers,
+            json=payload,
+            verify=False,
+            timeout=4.0,
+        )
+        if put_resp.status_code in (200, 201, 204):
+            return {
+                "ok": True,
+                "message": f"Item Set '{ELOFORGE_ITEM_SET_TITLE}' actualizado en LoL ({len(preserved)} sets propios preservados).",
+            }
+        return {"ok": False, "error": f"El cliente de LoL rechazó el Item Set (HTTP {put_resp.status_code})."}
+    except Exception as exc:
+        return {"ok": False, "error": f"No se pudo comunicar con el cliente de LoL ({exc})."}

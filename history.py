@@ -595,16 +595,27 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
         else None
     )
 
-    max_d = adaptive["max_deaths"]
-    min_cs = adaptive["min_cs"]
-    min_kp = adaptive["min_kp"]
+    is_aram = q_norm == "ARAM"
+    max_d = 9.0 if is_aram else adaptive["max_deaths"]
+    min_cs = 0.0 if is_aram else adaptive["min_cs"]
+    min_kp = 65.0 if is_aram else adaptive["min_kp"]
 
-    pool_ok = good_pick_count == n
+    pool_ok = True if is_aram else (good_pick_count == n)
     deaths_ok = avg_deaths <= max_d
-    cs_ok = (avg_cs_adc >= min_cs) if avg_cs_adc is not None else True
+    cs_ok = True if is_aram else ((avg_cs_adc >= min_cs) if avg_cs_adc is not None else True)
     kp_ok = avg_kp >= min_kp
 
-    if not pool_ok:
+    if is_aram:
+        if not kp_ok:
+            error_1 = f"Baja participación en peleas de ARAM ({avg_kp}% KP vs meta ≥ {int(min_kp)}%)."
+            next_rule = "Acompaña cada pelea en equipo y resetea solo cuando tengas suficiente oro para ítem."
+        elif not deaths_ok:
+            error_1 = f"Demasiadas muertes en ARAM ({avg_deaths} vs meta ≤ {int(max_d)})."
+            next_rule = "Evita morir antes de tener definitivo o cuando tu equipo no pueda seguir la pelea."
+        else:
+            error_1 = "Buen rendimiento en ARAM: buena participación en peleas y muertes controladas."
+            next_rule = "Usa ARAM para practicar teamfights, posicionamiento y esquivar skillshots."
+    elif not pool_ok:
         cold_used = [g["Champ"] for g in last_3 if normalize_champ_name(g["Champ"]) in cold_set]
         error_1 = f"Jugaste picks fríos que queman LP ({', '.join(cold_used)})."
         next_rule = f"Evita {', '.join(cold_used)} y prioriza tu Pool Activo ({', '.join(memory['hot_pool'][:4])})."

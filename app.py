@@ -48,7 +48,9 @@ from history import (
 )
 from preferences import load_preferences, save_preferences
 from lcu_client import (
+    apply_item_set_to_lcu,
     apply_rune_page_to_lcu,
+    apply_summoner_spells_to_lcu,
     fetch_last_eog_result,
     fetch_lcu_profile_analysis,
     get_current_queue_label,
@@ -896,6 +898,87 @@ def api_apply_runes():
         selected_perk_ids=resolved["selectedPerkIds"],
     )
     return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/apply-spells", methods=["POST"])
+def api_apply_spells():
+    """Aplica los hechizos recomendados en 1 clic al cliente de LoL respetando Destello en D o F."""
+    with state_lock:
+        snapshot = dict(app_state)
+    if snapshot.get("demo_mode") == "champ_select":
+        return jsonify({"ok": False, "error": "Estás en modo Demo: entra a una Selección de Campeones real en LoL para aplicar hechizos."}), 400
+
+    adv = snapshot.get("champ_select_advice")
+    hechizo = ((adv or {}).get("summoner") or {}).get("hechizo")
+    if not hechizo:
+        return jsonify({"ok": False, "error": "Primero pre-selecciona un campeón en Selección de Campeones."}), 400
+
+    prefs = load_preferences()
+    res = apply_summoner_spells_to_lcu(hechizo, flash_key=str(prefs.get("flash_key", "F")))
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/apply-item-set", methods=["POST"])
+def api_apply_item_set():
+    """Exporta la build actual como único Item Set '[EloForge] Build actual' preservando sets del jugador."""
+    with state_lock:
+        snapshot = dict(app_state)
+    is_demo = snapshot.get("demo_mode") == "in_game"
+    if is_demo:
+        snapshot.update(_build_demo_state("in_game"))
+
+    live = snapshot.get("live_game") or {}
+    build = snapshot.get("live_build") or {}
+    if not build or not build.get("core_items"):
+        return jsonify({"ok": False, "error": "Inicia una partida (o abre Demo Fase 2) para generar una build primero."}), 400
+
+    champ = (live.get("me") or {}).get("champion") or "Campeón"
+    boots_id = (build.get("boots_item") or {}).get("id")
+    core_ids = [x.get("id") for x in (build.get("core_items") or []) if isinstance(x, dict) and x.get("id")]
+    sit_ids = [x.get("id") for x in (build.get("situational_items") or []) if isinstance(x, dict) and x.get("id")]
+    if isinstance(build.get("quest_item_6"), dict) and build["quest_item_6"].get("id"):
+        sit_ids.append(build["quest_item_6"]["id"])
+
+    res = apply_item_set_to_lcu(champ, boots_id, core_ids, sit_ids)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+def _detect_lan_ip() -> str:
+    """Detecta la IP LAN real usando socket UDP saliente (8.8.8.8:80), evitando adaptadores virtuales WSL/VPN/Docker."""
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        if ip and not ip.startswith("127."):
+            return ip
+    except Exception:
+        pass
+    finally:
+        try:
+            s.close()
+        except Exception:
+            pass
+    return "127.0.0.1"
+
+
+@app.route("/api/mobile-qr")
+def api_mobile_qr():
+    """Genera un código QR 100% local (sin APIs externas) con la URL LAN real para segunda pantalla móvil."""
+    import base64
+    from io import BytesIO
+    import qrcode
+
+    ip = _detect_lan_ip()
+    url = f"http://{ip}:{FLASK_PORT}"
+    qr = qrcode.QRCode(version=1, box_size=7, border=2)
+    qr.add_data(url)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="#11131a", back_color="#ffffff")
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    return jsonify({"ok": True, "ip": ip, "url": url, "qr_data_uri": f"data:image/png;base64,{b64}"})
 
 
 @app.route("/api/shutdown", methods=["POST"])

@@ -3,13 +3,21 @@ from config import BASE_DIR
 
 PREFERENCES_PATH = BASE_DIR / "coach_preferences.json"
 
-DEFAULT_PREFERENCES: dict[str, bool] = {
+DEFAULT_PREFERENCES: dict[str, bool | str] = {
     "micro_challenge": True,      # Micro-Reto de 1 sola misión en Fase 2
     "anti_tilt": True,            # Detector Anti-Tilt (muertes rápidas / racha derrotas)
+    "flash_key": "F",             # Tecla preferida para Destello al aplicar Hechizos ("D" o "F")
 }
 
 
-def load_preferences() -> dict[str, bool]:
+def _coerce_pref(key: str, val):
+    if key == "flash_key":
+        v = str(val or "F").strip().upper()
+        return "D" if v == "D" else "F"
+    return bool(val)
+
+
+def load_preferences() -> dict[str, bool | str]:
     """Carga preferencias locales ON/OFF del jugador (nunca se sobrescribe con GitHub)."""
     prefs = dict(DEFAULT_PREFERENCES)
     if PREFERENCES_PATH.exists():
@@ -18,19 +26,19 @@ def load_preferences() -> dict[str, bool]:
             if isinstance(raw, dict):
                 for k in DEFAULT_PREFERENCES:
                     if k in raw:
-                        prefs[k] = bool(raw[k])
+                        prefs[k] = _coerce_pref(k, raw[k])
         except Exception:
             pass
     return prefs
 
 
-def save_preferences(updates: dict) -> dict[str, bool]:
-    """Actualiza y persiste las preferencias locales ON/OFF del jugador."""
+def save_preferences(updates: dict) -> dict[str, bool | str]:
+    """Actualiza y persiste las preferencias locales del jugador."""
     prefs = load_preferences()
     if isinstance(updates, dict):
         for k in DEFAULT_PREFERENCES:
             if k in updates:
-                prefs[k] = bool(updates[k])
+                prefs[k] = _coerce_pref(k, updates[k])
     try:
         PREFERENCES_PATH.write_text(
             json.dumps(prefs, ensure_ascii=False, indent=2),

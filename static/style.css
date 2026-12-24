@@ -1470,6 +1470,26 @@ body.compact-mode .counters-split {
   border: 1px solid rgba(148, 163, 184, 0.28);
   color: #cbd5e1;
 }
+.qr-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: #ffffff;
+  border-radius: 12px;
+  width: fit-content;
+  margin: 0 auto;
+}
+.qr-img {
+  width: 210px;
+  height: 210px;
+  display: block;
+}
+.qr-url-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
 .sub-recipe-list {
   display: flex;
   flex-wrap: wrap;

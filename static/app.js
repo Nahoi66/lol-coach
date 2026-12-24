@@ -253,6 +253,79 @@ async function applyRunesToLoL() {
   }
 }
 
+async function applySpellsToLoL() {
+  const btn = document.getElementById('btn-apply-spells');
+  const st = document.getElementById('apply-spells-status');
+  if (btn) btn.disabled = true;
+  if (st) {
+    st.classList.remove('hidden');
+    st.textContent = 'Aplicando hechizos en tu cliente de LoL...';
+  }
+  try {
+    const res = await fetch('/api/apply-spells', { method: 'POST' });
+    const data = await res.json();
+    if (st) st.textContent = data.ok ? `✅ ${data.message}` : `⚠️ ${data.error || 'No se pudo aplicar.'}`;
+  } catch (e) {
+    if (st) st.textContent = '❌ Error de conexión local.';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function applyItemSetToLoL() {
+  const btn = document.getElementById('btn-apply-itemset');
+  const st = document.getElementById('apply-itemset-status');
+  if (btn) btn.disabled = true;
+  if (st) {
+    st.classList.remove('hidden');
+    st.textContent = 'Exportando Item Set [EloForge] Build actual a LoL...';
+  }
+  try {
+    const res = await fetch('/api/apply-item-set', { method: 'POST' });
+    const data = await res.json();
+    if (st) st.textContent = data.ok ? `✅ ${data.message}` : `⚠️ ${data.error || 'No se pudo exportar.'}`;
+  } catch (e) {
+    if (st) st.textContent = '❌ Error de conexión local.';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function openMobileQrModal() {
+  const modal = document.getElementById('modal-mobile-qr');
+  const img = document.getElementById('qr-modal-img');
+  const urlEl = document.getElementById('qr-modal-url');
+  const st = document.getElementById('qr-copy-status');
+  if (st) st.textContent = '';
+  if (modal) modal.classList.remove('hidden');
+  try {
+    const res = await fetch('/api/mobile-qr');
+    const data = await res.json();
+    if (data.ok) {
+      if (img) img.src = data.qr_data_uri;
+      if (urlEl) urlEl.value = data.url;
+    } else if (urlEl) {
+      urlEl.value = 'No se pudo generar el QR';
+    }
+  } catch (e) {
+    if (urlEl) urlEl.value = 'Error de conexión local';
+  }
+}
+
+async function copyMobileQrUrl() {
+  const urlEl = document.getElementById('qr-modal-url');
+  const st = document.getElementById('qr-copy-status');
+  if (!urlEl || !urlEl.value) return;
+  try {
+    await navigator.clipboard.writeText(urlEl.value);
+    if (st) st.textContent = '✅ Link copiado al portapapeles';
+  } catch (e) {
+    urlEl.select();
+    document.execCommand('copy');
+    if (st) st.textContent = '✅ Link copiado';
+  }
+}
+
 function renderTrendSparkline(points, key, label, color, targetVal, unit) {
   const vals = points.map(p => Number(p[key]) || 0);
   const maxV = Math.max(...vals, targetVal || 1, 1) * 1.15;
@@ -567,9 +640,10 @@ function renderChampSelect(data) {
   }
 
   const gBox = document.getElementById('cs-gemini-box');
-  if (adv.gemini_tip) {
+  const csTip = String(adv.gemini_tip || '').trim();
+  if (csTip.length >= 12) {
     gBox.classList.remove('hidden');
-    document.getElementById('cs-gemini-text').textContent = adv.gemini_tip;
+    document.getElementById('cs-gemini-text').textContent = csTip;
   } else {
     gBox.classList.add('hidden');
   }
@@ -755,9 +829,10 @@ function renderLiveGame(data) {
   setList('build-reasons', build.reasons);
 
   const gBox = document.getElementById('live-gemini-box');
-  if (build.gemini_tip) {
+  const liveTip = String(build.gemini_tip || '').trim();
+  if (liveTip.length >= 12) {
     gBox.classList.remove('hidden');
-    document.getElementById('live-gemini-text').textContent = build.gemini_tip;
+    document.getElementById('live-gemini-text').textContent = liveTip;
   } else {
     gBox.classList.add('hidden');
   }
@@ -882,8 +957,13 @@ function renderBlock(block) {
     }
     if (rollBar && a.rolling_9 && a.rolling_9.count > 0) {
       const r9 = a.rolling_9;
-      const cs9 = r9.avg_cs_adc !== null ? `${r9.avg_cs_adc} CS/m` : 'N/A';
-      rollBar.textContent = `Promedio últimas ${r9.count} rankeds: ${r9.avg_deaths} muertes · ${cs9} · ${r9.avg_kp}% KP (Meta ${a.name}: ≤${a.max_deaths} D · ≥${a.min_cs} CS/m · ≥${a.min_kp}% KP)`;
+      if (activeQ === 'ARAM') {
+        rollBar.textContent = `Promedio últimas ${r9.count} partidas (ARAM): ${r9.avg_deaths} muertes · ${r9.avg_kp}% KP (Meta ARAM: ≤9 D · ≥65% KP)`;
+      } else {
+        const qLbl = activeQ === 'Normal' ? 'partidas (Normal)' : `rankeds (${activeQ})`;
+        const cs9 = r9.avg_cs_adc !== null ? `${r9.avg_cs_adc} CS/m` : 'N/A';
+        rollBar.textContent = `Promedio últimas ${r9.count} ${qLbl}: ${r9.avg_deaths} muertes · ${cs9} · ${r9.avg_kp}% KP (Meta ${a.name}: ≤${a.max_deaths} D · ≥${a.min_cs} CS/m · ≥${a.min_kp}% KP)`;
+      }
       rollBar.classList.remove('hidden');
     } else if (rollBar) {
       rollBar.classList.add('hidden');
@@ -893,32 +973,50 @@ function renderBlock(block) {
   const chkEl = document.getElementById('block-checklist');
   if (block.checklist) {
     const c = block.checklist;
-    const items = [
-      {
-        label: 'Campeones',
-        htTitle: 'Selección de Campeones',
-        htBody: '<strong>Mains:</strong> campeones de tu Pool Activo.<br><strong>Fríos:</strong> campeones con ≤40% WR que te quitan LP.',
-        ...c.pool,
-      },
-      {
-        label: 'Muertes',
-        htTitle: 'Control de Muertes',
-        htBody: 'Promedio de muertes en este bloque comparado con la meta de tu nivel actual.',
-        ...c.deaths,
-      },
-      {
-        label: 'Farmeo (CS/m)',
-        htTitle: 'Farmeo por Minuto',
-        htBody: 'Promedio de súbditos/monstruos por minuto en todos los roles (excepto Soporte).',
-        ...c.cs_adc,
-      },
-      {
-        label: 'KP%',
-        htTitle: 'Participación en Asesinatos',
-        htBody: 'Porcentaje de kills de tu equipo en las que participaste (Kills + Asistencias).',
-        ...c.kp,
-      },
-    ];
+    const isAramQ = activeQ === 'ARAM';
+    const items = isAramQ
+      ? [
+          {
+            label: 'Muertes (ARAM)',
+            htTitle: 'Control de Muertes en ARAM',
+            htBody: 'Promedio de muertes en ARAM (meta orientativa ≤ 9 muertes).',
+            ok: c.deaths ? c.deaths.ok : true,
+            value: c.deaths ? c.deaths.value : '--',
+          },
+          {
+            label: 'KP% (ARAM)',
+            htTitle: 'Participación en Peleas',
+            htBody: 'En ARAM busca participar en al menos 65% de las kills de tu equipo.',
+            ok: c.kp ? c.kp.ok : true,
+            value: c.kp ? c.kp.value : '--',
+          },
+        ]
+      : [
+          {
+            label: 'Campeones',
+            htTitle: 'Selección de Campeones',
+            htBody: '<strong>Mains:</strong> campeones de tu Pool Activo.<br><strong>Fríos:</strong> campeones con ≤40% WR que te quitan LP.',
+            ...c.pool,
+          },
+          {
+            label: 'Muertes',
+            htTitle: 'Control de Muertes',
+            htBody: 'Promedio de muertes en este bloque comparado con la meta de tu nivel actual.',
+            ...c.deaths,
+          },
+          {
+            label: 'Farmeo (CS/m)',
+            htTitle: 'Farmeo por Minuto',
+            htBody: 'Promedio de súbditos/monstruos por minuto en todos los roles (excepto Soporte).',
+            ...c.cs_adc,
+          },
+          {
+            label: 'KP%',
+            htTitle: 'Participación en Asesinatos',
+            htBody: 'Porcentaje de kills de tu equipo en las que participaste (Kills + Asistencias).',
+            ...c.kp,
+          },
+        ];
     chkEl.innerHTML = items.map(it => `
       <div class="check-item htip-wrap ${it.ok ? 'ok' : 'bad'}">
         <span>${it.ok ? '✅' : '❌'} ${it.label}</span>
@@ -1549,10 +1647,11 @@ function renderIdleDashboard(prof) {
     const visCol = cmpColor(Number(roleVis) || 0, bc.vision ?? 21, bn.vision ?? 23, false);
     const turCol = cmpColor(Number(mm.turret_dmg) || 0, bc.turret_dmg ?? 3000, bn.turret_dmg ?? 3400, false);
     const kpCol = cmpColor(Number(roleKp) || 0, bc.kp ?? 58, bn.kp ?? 61, false);
-    const plCol = cmpColor(Number(mm.plates) || 0, bc.plates ?? 1.0, bn.plates ?? 1.2, false);
+    const roleAss = mm.role_assists !== undefined ? mm.role_assists : (prof.avg_assists || 0);
+    const asCol = cmpColor(Number(roleAss) || 0, bc.assists ?? 11.0, bn.assists ?? 12.5, false);
 
     const microBox1 = mm.is_sup
-      ? `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${plCol};">${mm.plates}</div><div class="mm-lbl">Placas/p</div>${bmLine(bc.plates ?? '1.1', bn.plates ?? '1.2')}<div class="htip-card"><div class="htip-title">Presión en línea (${mm.main_role || 'Support'})</div><div class="htip-line">Placas de torre tomadas en fase de líneas (0–14m).</div></div></div>`
+      ? `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${asCol};">${roleAss}</div><div class="mm-lbl">Asist./p</div>${bmLine(bc.assists ?? '11.0', bn.assists ?? '12.5')}<div class="htip-card"><div class="htip-title">Impacto en Asistencias (Support)</div><div class="htip-line">Promedio ${cL}: <strong>${bc.assists ?? 11.0}</strong> · Meta ${nL}: <strong>${bn.assists ?? 12.5}+</strong> asistencias por partida.</div></div></div>`
       : `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${cs10Col};">${mm.cs10}</div><div class="mm-lbl">CS@10</div>${bmLine(bc.cs10 ?? 60, bn.cs10 ?? 66)}<div class="htip-card"><div class="htip-title">Farmeo al min 10 (${mm.main_role || 'Carril'})</div><div class="htip-line">Promedio ${cL}: <strong>${bc.cs10 ?? 60}</strong> · Meta ${nL}: <strong>${bn.cs10 ?? 66}+ CS</strong>.</div></div></div>`;
 
     const macroBox2 = mm.is_sup
@@ -1824,6 +1923,8 @@ async function openSettingsModal() {
     const p = s.preferences || {};
     document.getElementById('pref-micro-challenge').checked = p.micro_challenge !== false;
     document.getElementById('pref-anti-tilt').checked = p.anti_tilt !== false;
+    const fkEl = document.getElementById('pref-flash-key');
+    if (fkEl) fkEl.value = (p.flash_key === 'D') ? 'D' : 'F';
   } catch (e) {}
   document.getElementById('modal-settings').classList.remove('hidden');
 }
@@ -1876,6 +1977,7 @@ async function saveSettings() {
     preferences: {
       micro_challenge: document.getElementById('pref-micro-challenge').checked,
       anti_tilt: document.getElementById('pref-anti-tilt').checked,
+      flash_key: document.getElementById('pref-flash-key') ? document.getElementById('pref-flash-key').value : 'F',
     },
   };
   const gem = document.getElementById('set-gemini').value.trim();
