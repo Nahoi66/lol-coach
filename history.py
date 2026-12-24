@@ -251,6 +251,7 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
     }
 
     cola_norm = _normalize_queue_name(queue_label)
+    existing_details = _load_match_details()
     added = 0
     for ent in entries:
         mid = str(ent.get("Match_ID", "") or "").strip()
@@ -262,11 +263,15 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
         d = int(ent.get("D", 0) or 0)
         a = int(ent.get("A", 0) or 0)
         dur = round(float(ent.get("Duracion_min", 0.0) or 0.0), 1)
+        fecha_str = str(ent.get("Fecha") or datetime.now().strftime("%Y-%m-%d %H:%M")).strip()
         sig = (cola, champ, k, d, a, int(round(dur)))
+        detail_key = mid if mid else f"{fecha_str}|{champ}"
+        if isinstance(ent.get("detail_snapshot"), dict) and detail_key not in existing_details:
+            _save_match_detail(detail_key, ent["detail_snapshot"])
+            existing_details[detail_key] = True
         if (mid and mid in existing_ids) or sig in existing_sigs:
             continue
 
-        fecha_str = str(ent.get("Fecha") or datetime.now().strftime("%Y-%m-%d %H:%M")).strip()
         row = {
             "Fecha": fecha_str,
             "Cola": cola,
@@ -287,11 +292,6 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
             existing_ids.add(mid)
         existing_sigs.add(sig)
         added += 1
-
-        # Guardar también detalle 5v5 indexado por Match_ID (con fallback a Fecha|Champ)
-        if isinstance(ent.get("detail_snapshot"), dict):
-            detail_key = mid if mid else f"{fecha_str}|{champ}"
-            _save_match_detail(detail_key, ent["detail_snapshot"])
 
     if added > 0:
         existing.sort(key=lambda r: str(r.get("Fecha", "")))
