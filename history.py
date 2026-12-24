@@ -106,40 +106,93 @@ def _load_match_details() -> dict:
 
 
 def _save_match_detail(match_key: str, live_snapshot: dict):
-    """Guarda el desglose 5v5 (campeones, KDA, CS, ítems con foto) para desplegar en Fase 3."""
+    """Guarda el desglose 5v5 enriquecido (hechizos, runas, daño, oro, pinks, 6 ítems+trinket, MVP/ACE y objetivos)."""
     from item_data import get_ddragon_version
+    from visual_icons import get_spell_icon_by_id, get_rune_icon_by_id
 
     ver = get_ddragon_version()
     details = _load_match_details()
+    ts = live_snapshot.get("teams_summary") if isinstance(live_snapshot.get("teams_summary"), dict) else None
+    max_dmg = max(1, int((ts or {}).get("max_damage", 1) or 1))
+    dur_min = max(1.0, float((ts or {}).get("duration_min", 25.0) or 25.0))
 
-    def _pack_team(players: list[dict]) -> list[dict]:
+    def _pack_team(players: list[dict], team_win: bool | None) -> list[dict]:
+        t_kills = max(1, sum(int(p.get("kills", 0) or 0) for p in (players or [])))
         out = []
         for p in players or []:
             cname = normalize_champ_name(p.get("champion", ""))
+            raw_iids = list(p.get("item_ids") or [])
+            # 6 casillas fijas de ítems ("" si vacío) + lista compacta compatible
+            item_slots = []
             icons = []
-            for iid in (p.get("item_ids") or [])[:6]:
-                sid = str(iid).strip()
-                if sid:
-                    icons.append(f"https://ddragon.leagueoflegends.com/cdn/{ver}/img/item/{sid}.png")
+            for idx in range(6):
+                sid = str(raw_iids[idx]).strip() if idx < len(raw_iids) else ""
+                if sid and sid != "0":
+                    u = f"https://ddragon.leagueoflegends.com/cdn/{ver}/img/item/{sid}.png"
+                    item_slots.append(u)
+                    icons.append(u)
+                else:
+                    item_slots.append("")
+            tr_id = str(p.get("trinket_id", "") or "").strip()
+            trinket_icon = (
+                f"https://ddragon.leagueoflegends.com/cdn/{ver}/img/item/{tr_id}.png"
+                if (tr_id and tr_id != "0")
+                else ""
+            )
+            k = int(p.get("kills", 0) or 0)
+            d = int(p.get("deaths", 0) or 0)
+            a = int(p.get("assists", 0) or 0)
+            cs = int(p.get("cs", 0) or 0)
+            dmg = int(p.get("damage", 0) or 0)
+            gold = int(p.get("gold", 0) or 0)
+            pinks = int(p.get("pinks", 0) or 0)
+            vis = round(float(p.get("ward_score", 0.0) or 0.0), 1)
+            kp = int(round(((k + a) / t_kills) * 100.0))
+            kda_val = round((k + a) / max(1, d), 2)
+            cs_m = round(float(p.get("cs_per_min", cs / dur_min) or 0.0), 1)
+            # Puntaje tipo OP.GG (0.0 a 10.0) para asignar MVP (ganador) y ACE (perdedor)
+            sc = 4.2 + min(2.4, kda_val * 0.42) + min(1.5, (kp / 100.0) * 1.9) + min(1.2, (dmg / max_dmg) * 1.3) + min(0.7, vis / 60.0) - min(1.4, max(0, d - 5) * 0.22)
+            score = round(max(1.0, min(10.0, sc)), 1)
             out.append(
                 {
                     "name": str(p.get("name", "") or "")[:24],
                     "champion": cname,
                     "champion_icon": get_champion_icon(cname),
-                    "kills": int(p.get("kills", 0) or 0),
-                    "deaths": int(p.get("deaths", 0) or 0),
-                    "assists": int(p.get("assists", 0) or 0),
-                    "cs": int(p.get("cs", 0) or 0),
-                    "ward_score": round(float(p.get("ward_score", 0.0) or 0.0), 1),
+                    "champ_level": int(p.get("champ_level", 1) or 1),
+                    "spell1_icon": get_spell_icon_by_id(p.get("spell1_id")),
+                    "spell2_icon": get_spell_icon_by_id(p.get("spell2_id")),
+                    "keystone_icon": get_rune_icon_by_id(p.get("keystone_id")),
+                    "sub_style_icon": get_rune_icon_by_id(p.get("sub_style_id")),
+                    "kills": k,
+                    "deaths": d,
+                    "assists": a,
+                    "kda": kda_val,
+                    "kp_pct": kp,
+                    "cs": cs,
+                    "cs_per_min": cs_m,
+                    "damage": dmg,
+                    "gold": gold,
+                    "pinks": pinks,
+                    "ward_score": vis,
                     "item_icons": icons,
+                    "item_slots": item_slots,
+                    "trinket_icon": trinket_icon,
+                    "score": score,
+                    "badge": "",
                     "is_me": bool(p.get("is_me", False)),
                 }
             )
+        if out and team_win is not None:
+            best = max(out, key=lambda x: (x["score"], x["kda"], x["damage"]))
+            best["badge"] = "MVP" if team_win else "ACE"
         return out
 
+    ally_win = (ts or {}).get("ally", {}).get("win") if ts else None
+    enemy_win = (ts or {}).get("enemy", {}).get("win") if ts else None
     details[match_key] = {
-        "allies": _pack_team(live_snapshot.get("allies", [])),
-        "enemies": _pack_team(live_snapshot.get("enemies", [])),
+        "allies": _pack_team(live_snapshot.get("allies", []), ally_win),
+        "enemies": _pack_team(live_snapshot.get("enemies", []), enemy_win),
+        "teams_summary": ts,
     }
     # Conservar las últimas 200 partidas detalladas 5v5 para no inflar el archivo
     if len(details) > 200:

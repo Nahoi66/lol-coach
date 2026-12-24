@@ -131,7 +131,14 @@ async function getCachedMatch(env, regHost, matchId, ttlSec) {
     try {
       const parsed = JSON.parse(cached.payload_json);
       const p0 = parsed?.info?.participants?.[0];
-      if (parsed?.info?.gameEndTimestamp && p0 && "item0" in p0) {
+      if (
+        parsed?.info?.gameEndTimestamp &&
+        Array.isArray(parsed?.info?.teams) &&
+        p0 &&
+        "item6" in p0 &&
+        "champLevel" in p0 &&
+        "summoner1Id" in p0
+      ) {
         return parsed;
       }
     } catch (_) {}
@@ -150,11 +157,25 @@ async function getCachedMatch(env, regHost, matchId, ttlSec) {
       gameEndTimestamp: data.info.gameEndTimestamp || 0,
       gameDuration: data.info.gameDuration || 0,
       queueId: data.info.queueId || 0,
+      teams: (data.info.teams || []).map((t) => ({
+        teamId: t.teamId,
+        win: Boolean(t.win),
+        baron: t.objectives?.baron?.kills || 0,
+        dragon: t.objectives?.dragon?.kills || 0,
+        tower: t.objectives?.tower?.kills || 0,
+        horde: t.objectives?.horde?.kills || 0,
+        riftHerald: t.objectives?.riftHerald?.kills || 0,
+      })),
       participants: (data.info.participants || []).map((p) => ({
         puuid: p.puuid,
         participantId: p.participantId,
         teamId: p.teamId,
         championName: p.championName,
+        champLevel: p.champLevel || 1,
+        summoner1Id: p.summoner1Id || 0,
+        summoner2Id: p.summoner2Id || 0,
+        keystoneId: p.perks?.styles?.[0]?.selections?.[0]?.perk || 0,
+        subStyleId: p.perks?.styles?.[1]?.style || 0,
         teamPosition: p.teamPosition,
         individualPosition: p.individualPosition,
         riotIdGameName: p.riotIdGameName,

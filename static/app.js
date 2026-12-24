@@ -543,33 +543,158 @@ function renderMatchDetailHtml(g, matchId) {
       ${noteEditor}
     </div>`;
   }
-  const renderTeam = (players, title, titleColor) => {
-    const rows = (players || []).map(p => {
-      const cImg = p.champion_icon ? `<img class="champ-icon-xs" src="${p.champion_icon}" alt="${p.champion}" />` : '';
-      const itImgs = (p.item_icons || []).map(u => `<img class="enemy-item-icon" src="${u}" alt="item" loading="lazy" />`).join('');
-      return `<div class="md-player ${p.is_me ? 'is-me' : ''}">
-        <div class="md-p-left">
-          ${cImg}
-          <div>
-            <div><strong>${p.champion}</strong>${p.is_me ? ' <span class="role-tag" style="background:rgba(83,131,232,0.28);color:#8ab4f8;">TÚ</span>' : ''}</div>
-            <div class="muted" style="font-size:0.72rem;">${p.name || ''}</div>
+
+  const ts = det.teams_summary || null;
+  const allP = [...(det.allies || []), ...(det.enemies || [])];
+  const maxDmg = Math.max(1, Number((ts && ts.max_damage) || 0), ...allP.map(p => Number(p.damage || 0)));
+  const fmtK = (n) => (Number(n || 0) >= 1000 ? `${(Number(n) / 1000).toFixed(1)}k` : `${Number(n || 0)}`);
+
+  const renderTeamBlock = (players, teamLabel, isWin, isAlly) => {
+    const resTxt = isWin === true ? 'Victoria' : (isWin === false ? 'Derrota' : '');
+    const hdrCls = isWin === true ? 'op-team-win' : (isWin === false ? 'op-team-loss' : (isAlly ? 'op-team-win' : 'op-team-loss'));
+    const rowsHtml = (players || []).map(p => {
+      const cImg = p.champion_icon ? `<img class="op-champ-ava" src="${p.champion_icon}" alt="${p.champion}" loading="lazy" />` : '';
+      const lvl = p.champ_level ? `<span class="op-lvl-badge">${p.champ_level}</span>` : '';
+      const sp1 = p.spell1_icon ? `<img class="op-mini-ico" src="${p.spell1_icon}" alt="spell" loading="lazy" />` : '<span class="op-mini-empty"></span>';
+      const sp2 = p.spell2_icon ? `<img class="op-mini-ico" src="${p.spell2_icon}" alt="spell" loading="lazy" />` : '<span class="op-mini-empty"></span>';
+      const rk1 = p.keystone_icon ? `<img class="op-mini-ico round" src="${p.keystone_icon}" alt="rune" loading="lazy" />` : '<span class="op-mini-empty round"></span>';
+      const rk2 = p.sub_style_icon ? `<img class="op-mini-ico round sub" src="${p.sub_style_icon}" alt="sub" loading="lazy" />` : '<span class="op-mini-empty round"></span>';
+      const meTag = p.is_me ? '<span class="op-me-pill">TÚ</span>' : '';
+      const badgeHtml = p.badge === 'MVP'
+        ? '<span class="op-badge-mvp">MVP</span>'
+        : (p.badge === 'ACE' ? '<span class="op-badge-ace">ACE</span>' : '');
+      const scVal = p.score !== undefined ? Number(p.score).toFixed(1) : '--';
+      const kdaRatio = p.kda !== undefined ? `${Number(p.kda).toFixed(2)}:1` : '--';
+      const kpTxt = p.kp_pct !== undefined ? `(${p.kp_pct}%)` : '';
+      const dmgVal = Number(p.damage || 0);
+      const dmgPct = Math.max(4, Math.min(100, Math.round((dmgVal / maxDmg) * 100)));
+      const dmgStr = dmgVal > 0 ? dmgVal.toLocaleString('es-CL') : '--';
+      const pinksVal = p.pinks !== undefined ? p.pinks : 0;
+      const csM = p.cs_per_min !== undefined ? `${p.cs_per_min}/m` : '';
+      const goldStr = p.gold ? fmtK(p.gold) : '--';
+
+      const slots = Array.isArray(p.item_slots) && p.item_slots.length === 6
+        ? p.item_slots
+        : Array.from({ length: 6 }, (_, i) => (p.item_icons || [])[i] || '');
+      const slotsHtml = slots.map(u => (
+        u
+          ? `<img class="op-item-ico" src="${u}" alt="item" loading="lazy" />`
+          : '<span class="op-item-empty"></span>'
+      )).join('');
+      const trinketHtml = p.trinket_icon
+        ? `<img class="op-item-ico op-trinket" src="${p.trinket_icon}" alt="trinket" loading="lazy" />`
+        : '<span class="op-item-empty op-trinket"></span>';
+
+      return `<tr class="op-row ${p.is_me ? 'is-me' : ''}">
+        <td class="op-col-player">
+          <div class="op-player-cell">
+            <div class="op-ava-wrap">${cImg}${lvl}</div>
+            <div class="op-mini-col">${sp1}${sp2}</div>
+            <div class="op-mini-col">${rk1}${rk2}</div>
+            <div class="op-name-wrap">
+              <div class="op-pname">${p.name || p.champion} ${meTag}</div>
+              <div class="op-cname">${p.champion}</div>
+            </div>
           </div>
-        </div>
-        <div class="enemy-items-icons">${itImgs || '<span class="muted">--</span>'}</div>
-        <div class="md-p-stats">
-          <div><span class="k-num">${p.kills}</span> / <span class="d-num">${p.deaths}</span> / <span class="a-num">${p.assists}</span></div>
-          <div class="muted" style="font-size:0.72rem;">${p.cs} CS · ${p.ward_score} vis</div>
-        </div>
-      </div>`;
+        </td>
+        <td class="op-col-score">
+          <div class="op-score-val">${scVal}</div>
+          ${badgeHtml}
+        </td>
+        <td class="op-col-kda">
+          <div class="op-kda-top"><span class="k-num">${p.kills}</span>/<span class="d-num">${p.deaths}</span>/<span class="a-num">${p.assists}</span> <span class="muted">${kpTxt}</span></div>
+          <div class="op-kda-sub">${kdaRatio}</div>
+        </td>
+        <td class="op-col-dmg">
+          <div class="op-dmg-num">${dmgStr}</div>
+          <div class="op-dmg-track"><div class="op-dmg-fill" style="width:${dmgVal > 0 ? dmgPct : 0}%;"></div></div>
+        </td>
+        <td class="op-col-vis">
+          <div class="op-vis-top">${p.ward_score ?? 0} vis</div>
+          <div class="op-vis-sub">${pinksVal}p pink</div>
+        </td>
+        <td class="op-col-cs">
+          <div class="op-cs-top">${p.cs ?? 0} <span class="muted">(${csM})</span></div>
+          <div class="op-cs-sub">${goldStr}</div>
+        </td>
+        <td class="op-col-items">
+          <div class="op-items-row">${slotsHtml}<span class="op-item-sep"></span>${trinketHtml}</div>
+        </td>
+      </tr>`;
     }).join('');
-    return `<div class="md-team-col"><div class="md-team-title" style="color:${titleColor};">${title}</div>${rows}</div>`;
+
+    return `<div class="op-team-block ${hdrCls}">
+      <div class="op-team-hdr">
+        <span class="op-team-title">${teamLabel}</span>
+        ${resTxt ? `<span class="op-team-res">${resTxt}</span>` : ''}
+      </div>
+      <div class="op-table-scroll">
+        <table class="op-table">
+          <thead>
+            <tr>
+              <th>Jugador</th>
+              <th class="center">Score</th>
+              <th class="center">K/D/A</th>
+              <th class="center">Daño</th>
+              <th class="center">Visión</th>
+              <th class="center">CS / Oro</th>
+              <th>Ítems</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </div>`;
   };
-  return `<div class="match-detail-box">
+
+  let vsStripHtml = '';
+  if (ts && ts.ally && ts.enemy) {
+    const ak = Number(ts.ally.kills || 0), ek = Number(ts.enemy.kills || 0);
+    const ag = Number(ts.ally.gold || 0), eg = Number(ts.enemy.gold || 0);
+    const kPct = Math.round((ak / Math.max(1, ak + ek)) * 100);
+    const gPct = Math.round((ag / Math.max(1, ag + eg)) * 100);
+    vsStripHtml = `<div class="op-vs-strip">
+      <div class="op-obj-side ally">
+        <span title="Torres">🏰 ${ts.ally.towers || 0}</span>
+        <span title="Dragones">🐉 ${ts.ally.dragons || 0}</span>
+        <span title="Barón">🟣 ${ts.ally.barons || 0}</span>
+        <span title="Larvas del Vacío">🐛 ${ts.ally.hordes || 0}</span>
+      </div>
+      <div class="op-vs-bars">
+        <div class="op-vs-row">
+          <span class="op-vs-num ally">${ak}</span>
+          <div class="op-vs-track" title="Asesinatos Totales">
+            <div class="op-vs-fill-ally" style="width:${kPct}%;"></div>
+            <span class="op-vs-lbl">Asesinatos</span>
+          </div>
+          <span class="op-vs-num enemy">${ek}</span>
+        </div>
+        <div class="op-vs-row">
+          <span class="op-vs-num ally">${fmtK(ag)}</span>
+          <div class="op-vs-track" title="Oro Total">
+            <div class="op-vs-fill-ally" style="width:${gPct}%;"></div>
+            <span class="op-vs-lbl">Oro Total</span>
+          </div>
+          <span class="op-vs-num enemy">${fmtK(eg)}</span>
+        </div>
+      </div>
+      <div class="op-obj-side enemy">
+        <span title="Torres">🏰 ${ts.enemy.towers || 0}</span>
+        <span title="Dragones">🐉 ${ts.enemy.dragons || 0}</span>
+        <span title="Barón">🟣 ${ts.enemy.barons || 0}</span>
+        <span title="Larvas del Vacío">🐛 ${ts.enemy.hordes || 0}</span>
+      </div>
+    </div>`;
+  }
+
+  const allyWin = ts && ts.ally ? ts.ally.win : (g.Resultado === 'V' ? true : (g.Resultado === 'D' ? false : null));
+  const enemyWin = allyWin === null ? null : !allyWin;
+
+  return `<div class="match-detail-box op-detail-wrap">
     ${verdictBanner}
-    <div class="md-teams">
-      ${renderTeam(det.allies, 'Tu Equipo', '#8ab4f8')}
-      ${renderTeam(det.enemies, 'Equipo Rival', '#f87171')}
-    </div>
+    ${renderTeamBlock(det.allies, 'Tu Equipo', allyWin, true)}
+    ${vsStripHtml}
+    ${renderTeamBlock(det.enemies, 'Equipo Rival', enemyWin, false)}
     ${noteEditor}
   </div>`;
 }
@@ -1689,23 +1814,25 @@ function renderIdleDashboard(prof) {
     const kpTxt = c.avg_kp ? `${c.avg_kp}%` : '--';
     const pinksTxt = c.avg_pinks !== undefined ? `${c.avg_pinks}` : '--';
     return `<div class="champ-bar-wrap">
-      <div class="champ-bar-row" style="cursor:pointer;" onclick="toggleTopChampDetail(${idx})" title="Clic para ver DPM, GPM, % Daño, KP% y Pinks/p">
-        <div class="champ-bar-left">
+      <div class="champ-bar-row champ-bar-clean" onclick="toggleTopChampDetail(${idx})" title="Clic para ver DPM, GPM, % Daño, KP% y Pinks/p">
+        <div class="champ-bar-left-clean">
           ${img}
-          <div style="overflow:hidden;">
-            <div style="display:flex;align-items:center;gap:5px;">
-              <span style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.champ}</span>
+          <div class="champ-bar-meta">
+            <div class="champ-bar-title-row">
+              <span class="champ-bar-name">${c.champ}</span>
               <span class="champ-role-pill">${rShort}</span>
             </div>
-            <div class="muted" style="font-size:0.74rem;">${c.games}p · ${c.kda} KDA · ${keyMetric}</div>
+            <div class="champ-bar-sub">${c.games}p · ${c.kda} KDA · ${keyMetric}</div>
           </div>
         </div>
-        <div class="wr-bar-track"><div class="wr-bar-fill" style="width:${wr}%;background:${barColor};"></div></div>
-        <div class="champ-bar-right" style="min-width:122px;">
-          <span class="${txtColor}">${wr}%</span>
-          <span class="champ-lp-tag ${lpCls}">${lpSign} PL</span>
-          <span id="top-champ-arr-${idx}" class="champ-acc-arr muted" style="font-size:0.74rem;margin-left:2px;">▾</span>
+        <div class="champ-bar-right-clean">
+          <div class="champ-bar-wr-col">
+            <span class="champ-bar-wr ${txtColor}">${wr}%</span>
+            <span class="champ-lp-tag ${lpCls}">${lpSign} PL</span>
+          </div>
+          <span id="top-champ-arr-${idx}" class="champ-acc-arr muted">▾</span>
         </div>
+        <div class="champ-wr-underline"><div style="width:${wr}%;background:${barColor};"></div></div>
       </div>
       <div id="top-champ-det-${idx}" class="champ-acc-detail hidden">
         <span><strong>${dpmTxt}</strong> DPM</span>

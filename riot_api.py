@@ -521,27 +521,86 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
             )
             allies_snap = []
             enemies_snap = []
+            ally_kills_tot = 0
+            enemy_kills_tot = 0
+            ally_gold_tot = 0
+            enemy_gold_tot = 0
+            max_dmg_match = 1
             for p_item in parts:
-                p_iids = [
-                    str(p_item.get(f"item{idx}", 0) or "")
-                    for idx in range(6)
-                    if int(p_item.get(f"item{idx}", 0) or 0) > 0
-                ]
+                p_dmg = int(p_item.get("totalDamageDealtToChampions", 0) or 0)
+                if p_dmg > max_dmg_match:
+                    max_dmg_match = p_dmg
+                p_gold = int(p_item.get("goldEarned", 0) or 0)
+                p_k = int(p_item.get("kills", 0) or 0)
+                p_cs = int(p_item.get("totalMinionsKilled", 0) or 0) + int(p_item.get("neutralMinionsKilled", 0) or 0)
+                p_iids = [str(int(p_item.get(f"item{idx}", 0) or 0)) for idx in range(6)]
+                p_trinket = str(int(p_item.get("item6", 0) or 0))
+                p_keystone = int(
+                    p_item.get("keystoneId")
+                    or (((p_item.get("perks") or {}).get("styles") or [{}])[0].get("selections") or [{}])[0].get("perk", 0)
+                    or 0
+                )
+                p_substyle = int(
+                    p_item.get("subStyleId")
+                    or (
+                        ((p_item.get("perks") or {}).get("styles") or [{}, {}])[1].get("style", 0)
+                        if len((p_item.get("perks") or {}).get("styles") or []) > 1
+                        else 0
+                    )
+                    or 0
+                )
                 p_entry = {
                     "name": str(p_item.get("riotIdGameName") or p_item.get("summonerName") or "")[:24],
                     "champion": normalize_champ_name(p_item.get("championName", "")),
-                    "kills": int(p_item.get("kills", 0) or 0),
+                    "champ_level": int(p_item.get("champLevel", 1) or 1),
+                    "spell1_id": int(p_item.get("summoner1Id", 0) or 0),
+                    "spell2_id": int(p_item.get("summoner2Id", 0) or 0),
+                    "keystone_id": p_keystone,
+                    "sub_style_id": p_substyle,
+                    "kills": p_k,
                     "deaths": int(p_item.get("deaths", 0) or 0),
                     "assists": int(p_item.get("assists", 0) or 0),
-                    "cs": int(p_item.get("totalMinionsKilled", 0) or 0) + int(p_item.get("neutralMinionsKilled", 0) or 0),
+                    "cs": p_cs,
+                    "cs_per_min": round(p_cs / dur_min, 1),
+                    "damage": p_dmg,
+                    "gold": p_gold,
+                    "pinks": int(p_item.get("visionWardsBoughtInGame", 0) or 0),
                     "ward_score": round(float(p_item.get("visionScore", 0.0) or 0.0), 1),
                     "item_ids": p_iids,
+                    "trinket_id": p_trinket,
+                    "win": bool(p_item.get("win", False)),
                     "is_me": p_item.get("puuid") == puuid,
                 }
                 if p_item.get("teamId") == my_team_id:
                     allies_snap.append(p_entry)
+                    ally_kills_tot += p_k
+                    ally_gold_tot += p_gold
                 else:
                     enemies_snap.append(p_entry)
+                    enemy_kills_tot += p_k
+                    enemy_gold_tot += p_gold
+
+            # Objetivos de equipo (Torres, Dragones, Barón, Larvas) desde info.teams
+            raw_teams = info.get("teams") or []
+            def _extract_team_obj(tid_match: bool, fallback_win: bool, kills_tot: int, gold_tot: int) -> dict:
+                t_obj = next((t for t in raw_teams if (t.get("teamId") == my_team_id) == tid_match), None) or {}
+                objs = t_obj.get("objectives") or {}
+                return {
+                    "win": bool(t_obj.get("win", fallback_win)),
+                    "kills": kills_tot,
+                    "gold": gold_tot,
+                    "towers": int(t_obj.get("tower") if "tower" in t_obj else (objs.get("tower") or {}).get("kills", 0) or 0),
+                    "dragons": int(t_obj.get("dragon") if "dragon" in t_obj else (objs.get("dragon") or {}).get("kills", 0) or 0),
+                    "barons": int(t_obj.get("baron") if "baron" in t_obj else (objs.get("baron") or {}).get("kills", 0) or 0),
+                    "hordes": int(t_obj.get("horde") if "horde" in t_obj else (objs.get("horde") or {}).get("kills", 0) or 0),
+                }
+
+            teams_summary = {
+                "ally": _extract_team_obj(True, win, ally_kills_tot, ally_gold_tot),
+                "enemy": _extract_team_obj(False, not win, enemy_kills_tot, enemy_gold_tot),
+                "max_damage": max_dmg_match,
+                "duration_min": round(dur_min, 1),
+            }
             history_import_rows.append(
                 {
                     "Fecha": fecha_str,
@@ -557,7 +616,11 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
                     "Resultado": "V" if win else "D",
                     "LP_delta": "",
                     "Match_ID": str(mid_str or ""),
-                    "detail_snapshot": {"allies": allies_snap, "enemies": enemies_snap},
+                    "detail_snapshot": {
+                        "allies": allies_snap,
+                        "enemies": enemies_snap,
+                        "teams_summary": teams_summary,
+                    },
                 }
             )
         except Exception:

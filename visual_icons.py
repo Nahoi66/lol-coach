@@ -294,6 +294,61 @@ def get_shard_icon(shard_name: str | None) -> str | None:
     return None
 
 
+_SPELL_ID_TO_KEY: dict[int, str] = {
+    1: "SummonerBoost",
+    3: "SummonerExhaust",
+    4: "SummonerFlash",
+    6: "SummonerHaste",
+    7: "SummonerHeal",
+    11: "SummonerSmite",
+    12: "SummonerTeleport",
+    14: "SummonerDot",
+    21: "SummonerBarrier",
+    32: "SummonerSnowball",
+}
+_rune_id_to_icon_cache: dict[int, str] = {}
+
+
+def get_spell_icon_by_id(spell_id: int | str | None) -> str | None:
+    try:
+        sid = int(spell_id or 0)
+    except Exception:
+        return None
+    key = _SPELL_ID_TO_KEY.get(sid)
+    if not key:
+        return None
+    ver = get_ddragon_version()
+    return f"https://ddragon.leagueoflegends.com/cdn/{ver}/img/spell/{key}.png"
+
+
+def get_rune_icon_by_id(rune_id: int | str | None) -> str | None:
+    try:
+        rid = int(rune_id or 0)
+    except Exception:
+        return None
+    if rid <= 0:
+        return None
+    if not _rune_id_to_icon_cache:
+        load_visual_icons()
+        if RUNES_ES_MX_PATH.exists():
+            try:
+                raw = json.loads(RUNES_ES_MX_PATH.read_text(encoding="utf-8"))
+                for tree in raw or []:
+                    tid = int(tree.get("id", 0) or 0)
+                    t_ico = str(tree.get("icon", "") or "").strip()
+                    if tid and t_ico:
+                        _rune_id_to_icon_cache[tid] = f"https://ddragon.leagueoflegends.com/cdn/img/{t_ico}"
+                    for sl in tree.get("slots", []) or []:
+                        for rn in sl.get("runes", []) or []:
+                            rn_id = int(rn.get("id", 0) or 0)
+                            rn_ico = str(rn.get("icon", "") or "").strip()
+                            if rn_id and rn_ico:
+                                _rune_id_to_icon_cache[rn_id] = f"https://ddragon.leagueoflegends.com/cdn/img/{rn_ico}"
+            except Exception:
+                pass
+    return _rune_id_to_icon_cache.get(rid)
+
+
 def _resolve_rune_id(name: str | None) -> int | None:
     if not name:
         return None

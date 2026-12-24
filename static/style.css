@@ -704,6 +704,361 @@ tr:last-child td { border-bottom: none; }
   color: #94a3b8;
 }
 .champ-acc-detail strong { color: #e2e8f0; }
+
+/* Top Campeones limpio sin desborde (barra sutil de 3px abajo) */
+.champ-bar-clean {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px 11px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.champ-bar-left-clean {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.champ-bar-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.champ-bar-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.champ-bar-name {
+  font-weight: 700;
+  font-size: 0.92rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.champ-bar-sub {
+  font-size: 0.75rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.champ-bar-right-clean {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.champ-bar-wr-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+.champ-bar-wr {
+  font-weight: 800;
+  font-size: 0.88rem;
+}
+.champ-bar-wr-col .champ-lp-tag {
+  font-size: 0.72rem;
+  margin-top: 2px;
+}
+.champ-acc-arr {
+  font-size: 0.78rem;
+  width: 14px;
+  text-align: center;
+}
+.champ-wr-underline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.champ-wr-underline > div {
+  height: 100%;
+  border-radius: 0 2px 2px 0;
+}
+
+/* Tabla 5v5 profesional apilada estilo OP.GG */
+.op-detail-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+.op-team-block {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #171821;
+}
+.op-team-block.op-team-win { border-color: rgba(83, 131, 232, 0.35); }
+.op-team-block.op-team-loss { border-color: rgba(232, 64, 87, 0.35); }
+.op-team-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.op-team-win .op-team-hdr {
+  background: rgba(83, 131, 232, 0.16);
+  color: #93c5fd;
+}
+.op-team-loss .op-team-hdr {
+  background: rgba(232, 64, 87, 0.15);
+  color: #fca5a5;
+}
+.op-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.op-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+.op-table thead th {
+  text-align: left;
+  padding: 6px 8px;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #8b92a7;
+  background: rgba(255, 255, 255, 0.02);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.op-table thead th.center { text-align: center; }
+.op-row td {
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  vertical-align: middle;
+}
+.op-row:last-child td { border-bottom: none; }
+.op-row.is-me {
+  background: rgba(83, 131, 232, 0.14);
+}
+.op-player-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.op-ava-wrap {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+.op-champ-ava {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.op-lvl-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #11131a;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #f8fafc;
+  font-size: 0.62rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.op-mini-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.op-mini-ico, .op-mini-empty {
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  display: block;
+  object-fit: cover;
+}
+.op-mini-ico.round, .op-mini-empty.round {
+  border-radius: 50%;
+  background: #0f1117;
+}
+.op-mini-ico.sub { padding: 1px; }
+.op-mini-empty { background: rgba(255, 255, 255, 0.06); }
+.op-name-wrap {
+  min-width: 0;
+  max-width: 135px;
+}
+.op-pname {
+  font-weight: 700;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.op-cname {
+  font-size: 0.7rem;
+  color: #8b92a7;
+}
+.op-me-pill {
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(83, 131, 232, 0.35);
+  color: #bfdbfe;
+  flex-shrink: 0;
+}
+.op-col-score { text-align: center; width: 58px; }
+.op-score-val { font-weight: 700; color: #e2e8f0; font-size: 0.8rem; }
+.op-badge-mvp {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #111827;
+}
+.op-badge-ace {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+  color: #ffffff;
+}
+.op-col-kda { text-align: center; white-space: nowrap; }
+.op-kda-top { font-weight: 700; }
+.op-kda-sub { font-size: 0.7rem; color: #8b92a7; }
+.op-col-dmg { text-align: center; width: 92px; }
+.op-dmg-num { font-size: 0.75rem; font-weight: 600; color: #cbd5e1; margin-bottom: 3px; }
+.op-dmg-track {
+  width: 78px;
+  height: 6px;
+  margin: 0 auto;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.op-dmg-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ef4444, #f87171);
+  border-radius: 3px;
+}
+.op-col-vis { text-align: center; white-space: nowrap; }
+.op-vis-top { font-weight: 600; color: #cbd5e1; }
+.op-vis-sub { font-size: 0.7rem; color: #8b92a7; }
+.op-col-cs { text-align: center; white-space: nowrap; }
+.op-cs-top { font-weight: 600; color: #cbd5e1; }
+.op-cs-sub { font-size: 0.7rem; color: #fbbf24; font-weight: 600; }
+.op-col-items { width: 196px; }
+.op-items-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.op-item-ico, .op-item-empty {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  display: block;
+}
+.op-item-ico { border: 1px solid rgba(255, 255, 255, 0.14); object-fit: cover; }
+.op-item-empty { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.06); }
+.op-item-sep { width: 4px; flex-shrink: 0; }
+.op-trinket { border-radius: 50%; }
+
+/* Franja central comparativa de objetivos y oro */
+.op-vs-strip {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: #14151c;
+  border: 1px solid var(--border);
+}
+.op-obj-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.op-obj-side.ally { color: #93c5fd; }
+.op-obj-side.enemy { color: #fca5a5; }
+.op-vs-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.op-vs-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+}
+.op-vs-num { font-size: 0.75rem; font-weight: 800; }
+.op-vs-num.ally { text-align: right; color: #93c5fd; }
+.op-vs-num.enemy { text-align: left; color: #fca5a5; }
+.op-vs-track {
+  position: relative;
+  height: 15px;
+  border-radius: 999px;
+  background: rgba(232, 64, 87, 0.55);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.op-vs-fill-ally {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(83, 131, 232, 0.78);
+}
+.op-vs-lbl {
+  position: relative;
+  z-index: 1;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+@media (max-width: 768px) {
+  .op-vs-strip {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .op-obj-side { justify-content: center; }
+}
 .htip-title {
   font-size: 0.9rem;
   font-weight: 700;
