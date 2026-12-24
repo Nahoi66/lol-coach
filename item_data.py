@@ -356,13 +356,21 @@ def resolve_item(
         iid = None
 
     if not iid and fallback_value:
-        fb_base = re.sub(r"\s*\([^)]+\)\s*$", "", str(fallback_value)).strip()
+        fb_str = str(fallback_value).strip()
+        fb_tag = ""
+        fb_base = fb_str
+        fb_m = re.match(r"^(.*?)\s*\(([^)]+)\)\s*$", fb_str)
+        if fb_m:
+            fb_base = fb_m.group(1).strip()
+            fb_tag = fb_m.group(2).strip()
         cand_fb = _find_item_id_for_map(fb_base, m)
         if not _is_rejected(cand_fb):
             iid = cand_fb
+            tag = fb_tag
             replaced = True
 
     if not iid:
+        tag = ""
         if is_boots:
             candidates = [
                 "Berserker's Greaves",

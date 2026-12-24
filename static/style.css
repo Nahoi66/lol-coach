@@ -1168,6 +1168,34 @@ body.compact-mode .mm-metrics {
   color: var(--muted);
   margin-top: 3px;
 }
+.mm-bm {
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.67rem;
+  color: #9ba3b8;
+  line-height: 1.25;
+}
+.mm-bm strong {
+  color: #8ab4f8;
+  font-weight: 700;
+}
+.mm-basis-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.mm-basis-strip strong {
+  color: #e6e9f2;
+}
 .mm-verdict {
   margin-top: 12px;
   padding: 10px 14px;

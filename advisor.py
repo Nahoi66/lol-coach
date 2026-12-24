@@ -2188,7 +2188,7 @@ def get_live_build_advice(
                 cand_6 = "Bloodthirster"
             quest_item_6 = resolve_item(
                 cand_6,
-                fallback_value="Rapid Firecannon",
+                fallback_value="Rapid Firecannon (Alcance / Crítico)",
                 map_id=map_id,
                 archetype=archetype,
                 is_boots=False,

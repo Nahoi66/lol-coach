@@ -1518,26 +1518,53 @@ function renderIdleDashboard(prof) {
     const scColor = s => (s >= 72 ? '#10b981' : (s >= 55 ? '#5383e8' : '#e84057'));
     const miCol = scColor(mm.micro_score || 0);
     const maCol = scColor(mm.macro_score || 0);
+    const bm = mm.benchmarks || null;
+    const cL = bm ? bm.cur_label : 'Tu Elo';
+    const nL = bm ? bm.nxt_label : 'Meta';
+    const bc = bm ? bm.cur : {};
+    const bn = bm ? bm.nxt : {};
     if (mmBadge) {
       mmBadge.textContent = mm.focus_tag || 'Diagnóstico activo';
       mmBadge.className = 'pill ' + ((mm.micro_score < 58 || mm.macro_score < 58) ? 'pill-gold' : 'pill-cyan');
     }
-    const gdSign = (mm.gd15 || 0) >= 0 ? `+${mm.gd15}` : `${mm.gd15}`;
-    const gdCol = (mm.gd15 || 0) >= 150 ? '#10b981' : ((mm.gd15 || 0) <= -200 ? '#e84057' : '#f3f4f8');
-    const edCol = (mm.early_deaths || 0) <= 1.8 ? '#10b981' : ((mm.early_deaths || 0) >= 2.8 ? '#e84057' : '#e5c07b');
-    const ldCol = (mm.late_deaths || 0) <= 2.8 ? '#10b981' : ((mm.late_deaths || 0) >= 4.2 ? '#e84057' : '#e5c07b');
-    const sdCol = (mm.solo_deaths || 0) <= 0.8 ? '#10b981' : ((mm.solo_deaths || 0) >= 1.6 ? '#e84057' : '#e5c07b');
-    const convCol = (mm.dmg_gold_ratio || 0) >= 1.0 ? '#10b981' : ((mm.dmg_gold_ratio || 0) < 0.82 ? '#e84057' : '#f3f4f8');
+    const cmpColor = (val, curV, nxtV, lowerIsBetter = false) => {
+      if (curV === undefined || nxtV === undefined) return '#f3f4f8';
+      if (lowerIsBetter) return val <= nxtV ? '#10b981' : (val > curV ? '#e84057' : '#e5c07b');
+      return val >= nxtV ? '#10b981' : (val < curV ? '#e84057' : '#e5c07b');
+    };
+    const bmLine = (curTxt, nxtTxt) => bm
+      ? `<div class="mm-bm">${cL}: <span>${curTxt}</span> · ${nL}: <strong>${nxtTxt}</strong></div>`
+      : '';
+
+    const gdVal = Number(mm.gd15) || 0;
+    const gdSign = gdVal >= 0 ? `+${gdVal}` : `${gdVal}`;
+    const gdCol = cmpColor(gdVal, bc.gd15 ?? 0, bn.gd15 ?? 150, false);
+    const edCol = cmpColor(Number(mm.early_deaths) || 0, bc.early_deaths ?? 2.2, bn.early_deaths ?? 1.9, true);
+    const ldCol = cmpColor(Number(mm.late_deaths) || 0, bc.late_deaths ?? 3.4, bn.late_deaths ?? 3.0, true);
+    const sdCol = cmpColor(Number(mm.solo_deaths) || 0, bc.solo_deaths ?? 1.1, bn.solo_deaths ?? 0.9, true);
+    const cs10Col = cmpColor(Number(mm.cs10) || 0, bc.cs10 ?? 60, bn.cs10 ?? 66, false);
+    const convCol = cmpColor(Number(mm.dmg_gold_ratio) || 0, bc.dmg_gold_ratio ?? 0.98, bn.dmg_gold_ratio ?? 1.02, false);
+    const roleVis = mm.role_vision !== undefined ? mm.role_vision : (prof.avg_vision_score || 0);
+    const roleKp = mm.role_kp !== undefined ? mm.role_kp : (prof.kpis ? prof.kpis.kp : 0);
+    const visCol = cmpColor(Number(roleVis) || 0, bc.vision ?? 21, bn.vision ?? 23, false);
+    const turCol = cmpColor(Number(mm.turret_dmg) || 0, bc.turret_dmg ?? 3000, bn.turret_dmg ?? 3400, false);
+    const kpCol = cmpColor(Number(roleKp) || 0, bc.kp ?? 58, bn.kp ?? 61, false);
+    const plCol = cmpColor(Number(mm.plates) || 0, bc.plates ?? 1.0, bn.plates ?? 1.2, false);
 
     const microBox1 = mm.is_sup
-      ? `<div class="mm-box htip-wrap"><div class="mm-val">${mm.plates}</div><div class="mm-lbl">Placas/p</div><div class="htip-card"><div class="htip-title">Presión en línea</div><div class="htip-line">Placas de torre tomadas en fase de líneas (0–14m).</div></div></div>`
-      : `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${(mm.cs10 || 0) >= 68 ? '#10b981' : ((mm.cs10 || 0) < 55 ? '#e84057' : '#f3f4f8')};">${mm.cs10}</div><div class="mm-lbl">CS@10</div><div class="htip-card"><div class="htip-title">Farmeo al min 10</div><div class="htip-line">Meta para subir: <strong>68+ CS</strong> al minuto 10.</div></div></div>`;
+      ? `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${plCol};">${mm.plates}</div><div class="mm-lbl">Placas/p</div>${bmLine(bc.plates ?? '1.1', bn.plates ?? '1.2')}<div class="htip-card"><div class="htip-title">Presión en línea (${mm.main_role || 'Support'})</div><div class="htip-line">Placas de torre tomadas en fase de líneas (0–14m).</div></div></div>`
+      : `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${cs10Col};">${mm.cs10}</div><div class="mm-lbl">CS@10</div>${bmLine(bc.cs10 ?? 60, bn.cs10 ?? 66)}<div class="htip-card"><div class="htip-title">Farmeo al min 10 (${mm.main_role || 'Carril'})</div><div class="htip-line">Promedio ${cL}: <strong>${bc.cs10 ?? 60}</strong> · Meta ${nL}: <strong>${bn.cs10 ?? 66}+ CS</strong>.</div></div></div>`;
 
     const macroBox2 = mm.is_sup
-      ? `<div class="mm-box htip-wrap"><div class="mm-val">${prof.kpis ? prof.kpis.kp : 0}%</div><div class="mm-lbl">KP%</div><div class="htip-card"><div class="htip-title">Participación en Kills</div><div class="htip-line">Meta Support: <strong>60%+ KP</strong> en peleas y rotaciones.</div></div></div>`
-      : `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${convCol};">${mm.dmg_gold_ratio}x</div><div class="mm-lbl">Daño / Oro</div><div class="htip-card"><div class="htip-title">Conversión de Oro en Daño</div><div class="htip-line">% Daño dividido por % Oro. <strong>1.0x+</strong> significa alto impacto real.</div></div></div>`;
+      ? `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${kpCol};">${roleKp}%</div><div class="mm-lbl">KP%</div>${bmLine((bc.kp ?? 58) + '%', (bn.kp ?? 61) + '%')}<div class="htip-card"><div class="htip-title">Participación en Kills (Support)</div><div class="htip-line">Promedio ${cL}: <strong>${bc.kp ?? 58}%</strong> · Meta ${nL}: <strong>${bn.kp ?? 61}%+</strong>.</div></div></div>`
+      : `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${convCol};">${mm.dmg_gold_ratio}x</div><div class="mm-lbl">Daño / Oro</div>${bmLine((bc.dmg_gold_ratio ?? 0.98) + 'x', (bn.dmg_gold_ratio ?? 1.02) + 'x')}<div class="htip-card"><div class="htip-title">Conversión de Oro en Daño</div><div class="htip-line">% Daño dividido por % Oro. Meta ${nL}: <strong>${bn.dmg_gold_ratio ?? 1.02}x+</strong>.</div></div></div>`;
+
+    const basisStrip = (mm.role_basis || bm)
+      ? `<div class="mm-basis-strip"><span>📊 Base filtrada por rol: <strong>${mm.role_basis || (mm.main_role || 'Principal')}</strong></span><span>🎯 Comparativa: <strong>${bm ? bm.tier_summary : 'Estándar'}</strong></span></div>`
+      : '';
 
     mmBody.innerHTML = `
+      ${basisStrip}
       <div class="mm-split">
         <div class="mm-panel">
           <div class="mm-head">
@@ -1550,17 +1577,20 @@ function renderIdleDashboard(prof) {
             <div class="mm-box htip-wrap">
               <div class="mm-val" style="color:${gdCol};">${gdSign}g</div>
               <div class="mm-lbl">GD@15</div>
-              <div class="htip-card"><div class="htip-title">Diferencia de Oro al min 15</div><div class="htip-line">Tu oro menos el de tu rival directo de línea (últimas ${mm.tl_games || 8}p).</div></div>
+              ${bmLine((bc.gd15 ?? 0) + 'g', '+' + (bn.gd15 ?? 150) + 'g')}
+              <div class="htip-card"><div class="htip-title">Diferencia de Oro al min 15</div><div class="htip-line">Tu oro menos el de tu rival directo (${mm.tl_games || 8}p). Meta ${nL}: <strong>+${bn.gd15 ?? 150}g</strong>.</div></div>
             </div>
             <div class="mm-box htip-wrap">
               <div class="mm-val" style="color:${edCol};">${mm.early_deaths}</div>
               <div class="mm-lbl">Muertes 0–14m</div>
-              <div class="htip-card"><div class="htip-title">Muertes en Fase de Líneas</div><div class="htip-line">Meta para subir: <strong>≤ 1.8 muertes</strong> antes del min 14.</div></div>
+              ${bmLine('≤' + (bc.early_deaths ?? 2.2), '≤' + (bn.early_deaths ?? 1.9))}
+              <div class="htip-card"><div class="htip-title">Muertes en Fase de Líneas</div><div class="htip-line">Promedio ${cL}: <strong>${bc.early_deaths ?? 2.2}</strong> · Meta ${nL}: <strong>≤ ${bn.early_deaths ?? 1.9}</strong>.</div></div>
             </div>
             <div class="mm-box htip-wrap">
               <div class="mm-val" style="color:${sdCol};">${mm.solo_deaths}</div>
               <div class="mm-lbl">Muertes 1v1</div>
-              <div class="htip-card"><div class="htip-title">Muertes en Solitario</div><div class="htip-line">Veces que mueres sin asistencias enemigas (1v1 o atrapado solo). Meta: <strong>≤ 0.8</strong>.</div></div>
+              ${bmLine('≤' + (bc.solo_deaths ?? 1.1), '≤' + (bn.solo_deaths ?? 0.9))}
+              <div class="htip-card"><div class="htip-title">Muertes en Solitario</div><div class="htip-line">Veces que mueres sin asistencias enemigas. Meta ${nL}: <strong>≤ ${bn.solo_deaths ?? 0.9}</strong>.</div></div>
             </div>
           </div>
         </div>
@@ -1575,18 +1605,21 @@ function renderIdleDashboard(prof) {
             <div class="mm-box htip-wrap">
               <div class="mm-val" style="color:${ldCol};">${mm.late_deaths}</div>
               <div class="mm-lbl">Muertes 14m+</div>
-              <div class="htip-card"><div class="htip-title">Muertes en Mid/Late Game</div><div class="htip-line">Cada muerte tras el min 14 regala objetivos. Meta: <strong>≤ 2.8</strong>.</div></div>
+              ${bmLine('≤' + (bc.late_deaths ?? 3.4), '≤' + (bn.late_deaths ?? 3.0))}
+              <div class="htip-card"><div class="htip-title">Muertes en Mid/Late Game</div><div class="htip-line">Promedio ${cL}: <strong>${bc.late_deaths ?? 3.4}</strong> · Meta ${nL}: <strong>≤ ${bn.late_deaths ?? 3.0}</strong>.</div></div>
             </div>
             ${macroBox2}
             <div class="mm-box htip-wrap">
-              <div class="mm-val">${(mm.turret_dmg || 0).toLocaleString()}</div>
+              <div class="mm-val" style="color:${turCol};">${(mm.turret_dmg || 0).toLocaleString()}</div>
               <div class="mm-lbl">Daño Torres</div>
-              <div class="htip-card"><div class="htip-title">Conversión a Objetivos</div><div class="htip-line">Daño promedio a torretas por partida.</div></div>
+              ${bmLine((bc.turret_dmg ?? 3000).toLocaleString(), (bn.turret_dmg ?? 3400).toLocaleString())}
+              <div class="htip-card"><div class="htip-title">Conversión a Objetivos</div><div class="htip-line">Promedio ${cL}: <strong>${(bc.turret_dmg ?? 3000).toLocaleString()}</strong> · Meta ${nL}: <strong>${(bn.turret_dmg ?? 3400).toLocaleString()}</strong>.</div></div>
             </div>
             <div class="mm-box htip-wrap">
-              <div class="mm-val">${prof.avg_vision_score || 0}</div>
+              <div class="mm-val" style="color:${visCol};">${roleVis}</div>
               <div class="mm-lbl">Visión/p</div>
-              <div class="htip-card"><div class="htip-title">Control de Visión</div><div class="htip-line">Puntuación de visión promedio (${prof.avg_pinks || 0} Pinks/p).</div></div>
+              ${bmLine(bc.vision ?? 21, bn.vision ?? 23)}
+              <div class="htip-card"><div class="htip-title">Control de Visión (${mm.main_role || 'Rol'})</div><div class="htip-line">Promedio ${cL}: <strong>${bc.vision ?? 21}</strong> · Meta ${nL}: <strong>${bn.vision ?? 23}+</strong>.</div></div>
             </div>
           </div>
         </div>
