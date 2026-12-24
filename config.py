@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 from dotenv import load_dotenv
 
-APP_VERSION = "1.0.8"
+APP_VERSION = "1.0.9"
 
 
 def is_frozen() -> bool:
@@ -47,8 +47,92 @@ if _build_cfg_path.exists():
     except Exception:
         pass
 
-ACCOUNT_NAME = os.getenv("ACCOUNT_NAME", "TuNombre#LAS").strip() or "TuNombre#LAS"
+_raw_acc = os.getenv("ACCOUNT_NAME", "").strip()
+ACCOUNT_NAME = "" if _raw_acc.lower() in ("", "tunombre#las") else _raw_acc
 ACCOUNT_REGION = os.getenv("ACCOUNT_REGION", "LAS").strip().upper() or "LAS"
+
+_MIGRATED_ACCOUNTS: set[str] = set()
+
+
+def get_account_slug(account_name: str | None = None) -> str:
+    """Normaliza un Riot ID (Nombre#TAG) a un slug seguro de carpeta (aislamiento por cuenta)."""
+    import re
+    raw = str(account_name if account_name is not None else ACCOUNT_NAME or "").strip().lower()
+    if not raw or raw == "tunombre#las":
+        return "_default"
+    slug = re.sub(r"[^a-z0-9]+", "_", raw).strip("_")
+    return slug[:64] or "_default"
+
+
+def _maybe_migrate_legacy_account_data(acc_dir: Path, slug: str, acc_name: str) -> None:
+    """
+    Migra una sola vez los archivos legados de la raíz (%APPDATA%\\EloForge\\) a accounts/<slug>/
+    SOLO si pertenecen a esta misma cuenta (evita mezclar cuentas distintas en el mismo PC).
+    """
+    if slug == "_default" or slug in _MIGRATED_ACCOUNTS:
+        return
+    _MIGRATED_ACCOUNTS.add(slug)
+    if (acc_dir / "historial.csv").exists() or (acc_dir / "profile_analysis.json").exists():
+        return
+    legacy_prof = USER_DATA_DIR / "cache" / "profile_analysis.json"
+    legacy_csv = USER_DATA_DIR / "historial.csv"
+    if not legacy_prof.exists() and not legacy_csv.exists():
+        return
+    # Verificar pertenencia: si existe profile_analysis.json legado, debe coincidir el riot_id
+    if legacy_prof.exists():
+        try:
+            pdata = json.loads(legacy_prof.read_text(encoding="utf-8"))
+            legacy_rid = str(pdata.get("riot_id") or "").strip().lower()
+            if legacy_rid and legacy_rid != acc_name.strip().lower():
+                return  # Pertenece a otra cuenta -> jamás migrar aquí
+        except Exception:
+            return
+    import shutil
+    pairs = [
+        (legacy_csv, acc_dir / "historial.csv"),
+        (USER_DATA_DIR / "cache" / "match_details.json", acc_dir / "match_details.json"),
+        (USER_DATA_DIR / "match_notes.json", acc_dir / "match_notes.json"),
+        (USER_DATA_DIR / "coach_memory.json", acc_dir / "coach_memory.json"),
+        (legacy_prof, acc_dir / "profile_analysis.json"),
+        (USER_DATA_DIR / "cache" / "profile_analysis_flex.json", acc_dir / "profile_analysis_flex.json"),
+    ]
+    for src, dst in pairs:
+        if src.exists() and not dst.exists():
+            try:
+                shutil.copy2(src, dst)
+            except Exception:
+                pass
+
+
+def get_account_data_dir(account_name: str | None = None) -> Path:
+    """Carpeta aislada por cuenta: %APPDATA%\\EloForge\\accounts\\<slug>\\ (evita mezclar historiales)."""
+    eff_name = str(account_name if account_name is not None else ACCOUNT_NAME or "").strip()
+    slug = get_account_slug(eff_name)
+    acc_dir = USER_DATA_DIR / "accounts" / slug
+    acc_dir.mkdir(parents=True, exist_ok=True)
+    _maybe_migrate_legacy_account_data(acc_dir, slug, eff_name)
+    return acc_dir
+
+
+def get_history_csv_path(account_name: str | None = None) -> Path:
+    return get_account_data_dir(account_name) / "historial.csv"
+
+
+def get_match_details_path(account_name: str | None = None) -> Path:
+    return get_account_data_dir(account_name) / "match_details.json"
+
+
+def get_match_notes_path(account_name: str | None = None) -> Path:
+    return get_account_data_dir(account_name) / "match_notes.json"
+
+
+def get_coach_memory_path(account_name: str | None = None) -> Path:
+    return get_account_data_dir(account_name) / "coach_memory.json"
+
+
+def get_profile_analysis_path(queue: str = "solo", account_name: str | None = None) -> Path:
+    fname = "profile_analysis_flex.json" if str(queue).lower() == "flex" else "profile_analysis.json"
+    return get_account_data_dir(account_name) / fname
 
 # Pool base inicial del jugador (opcional en .env; si está vacío el coach aprende solo de historial.csv)
 MAIN_POOL_RAW = os.getenv("MAIN_POOL", "").strip()

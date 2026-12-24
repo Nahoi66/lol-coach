@@ -2,24 +2,21 @@ import csv
 import json
 from datetime import datetime
 import config
-from config import BASE_DIR, HISTORY_CSV_PATH, get_base_pool
+from config import get_base_pool
 from champion_data import normalize_champ_name
 from visual_icons import get_champion_icon
 
 CSV_HEADERS = ["Fecha", "Cola", "Champ", "Rol", "K", "D", "A", "CS_min", "KP", "Duracion_min", "Resultado", "LP_delta", "Match_ID"]
 VALID_QUEUES = ("Solo/Dúo", "Flexible", "Normal", "ARAM")
-COACH_MEMORY_PATH = BASE_DIR / "coach_memory.json"
-PROFILE_ANALYSIS_PATH = BASE_DIR / "cache" / "profile_analysis.json"
-MATCH_DETAILS_PATH = BASE_DIR / "cache" / "match_details.json"
-MATCH_NOTES_PATH = BASE_DIR / "match_notes.json"
 
 
 def load_match_notes() -> dict[str, dict]:
-    """Lee la bitácora personal de notas post-partida (en %APPDATA%\\EloForge cuando corre como .exe)."""
-    if not MATCH_NOTES_PATH.exists():
+    """Lee la bitácora personal de notas post-partida (aislada por cuenta en accounts/<slug>/)."""
+    notes_path = config.get_match_notes_path()
+    if not notes_path.exists():
         return {}
     try:
-        raw = json.loads(MATCH_NOTES_PATH.read_text(encoding="utf-8"))
+        raw = json.loads(notes_path.read_text(encoding="utf-8"))
         return raw if isinstance(raw, dict) else {}
     except Exception:
         return {}
@@ -44,8 +41,9 @@ def save_match_note(match_key: str, tags: list[str] | None, text: str) -> dict:
         }
         notes[mk] = saved_entry
     try:
-        MATCH_NOTES_PATH.parent.mkdir(parents=True, exist_ok=True)
-        MATCH_NOTES_PATH.write_text(json.dumps(notes, ensure_ascii=False, indent=2), encoding="utf-8")
+        notes_path = config.get_match_notes_path()
+        notes_path.parent.mkdir(parents=True, exist_ok=True)
+        notes_path.write_text(json.dumps(notes, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception as exc:
         return {"ok": False, "error": f"No se pudo guardar la nota ({exc})."}
     return {"ok": True, "match_key": mk, "note": saved_entry}
@@ -61,10 +59,11 @@ ADAPTIVE_LEVELS = [
 
 def _starting_level_index_from_profile() -> int:
     """Ajusta el nivel base de metas al rango real detectado en el análisis de perfil (LCU / Riot API)."""
-    if not PROFILE_ANALYSIS_PATH.exists():
+    prof_path = config.get_profile_analysis_path("solo")
+    if not prof_path.exists():
         return 0
     try:
-        prof = json.loads(PROFILE_ANALYSIS_PATH.read_text(encoding="utf-8"))
+        prof = json.loads(prof_path.read_text(encoding="utf-8"))
         rk = f"{prof.get('rank_label', '')} {prof.get('tier', '')}".lower()
         if any(w in rk for w in ("diamante", "diamond", "maestro", "master", "retador", "challenger")):
             return 3
@@ -78,8 +77,10 @@ def _starting_level_index_from_profile() -> int:
 
 
 def ensure_history_file():
-    if not HISTORY_CSV_PATH.exists():
-        with open(HISTORY_CSV_PATH, "w", newline="", encoding="utf-8") as f:
+    csv_path = config.get_history_csv_path()
+    if not csv_path.exists():
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(csv_path, "w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
             writer.writerow(CSV_HEADERS)
 
@@ -96,10 +97,11 @@ def _normalize_queue_name(raw: str) -> str:
 
 
 def _load_match_details() -> dict:
-    if not MATCH_DETAILS_PATH.exists():
+    det_path = config.get_match_details_path()
+    if not det_path.exists():
         return {}
     try:
-        data = json.loads(MATCH_DETAILS_PATH.read_text(encoding="utf-8"))
+        data = json.loads(det_path.read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
     except Exception:
         return {}
@@ -228,6 +230,7 @@ def _save_match_detail(match_key: str, live_snapshot: dict, source: str = "live_
     enemy_win = (ts or {}).get("enemy", {}).get("win") if ts else (None if ally_win is None else (not ally_win))
     details[match_key] = {
         "source": source,
+        "account_name": config.ACCOUNT_NAME,
         "allies": _pack_team(live_snapshot.get("allies", []), ally_win),
         "enemies": _pack_team(live_snapshot.get("enemies", []), enemy_win),
         "teams_summary": ts,
@@ -237,20 +240,27 @@ def _save_match_detail(match_key: str, live_snapshot: dict, source: str = "live_
         for old_k in list(details.keys())[:-200]:
             details.pop(old_k, None)
     try:
-        MATCH_DETAILS_PATH.parent.mkdir(parents=True, exist_ok=True)
-        MATCH_DETAILS_PATH.write_text(json.dumps(details, ensure_ascii=False), encoding="utf-8")
+        det_path = config.get_match_details_path()
+        det_path.parent.mkdir(parents=True, exist_ok=True)
+        det_path.write_text(json.dumps(details, ensure_ascii=False), encoding="utf-8")
     except Exception:
         pass
 
 
 def save_game_snapshot(live_snapshot: dict, queue_label: str = "Solo/Dúo", lp_delta: str = "") -> dict:
-    """Guarda el último snapshot válido en historial.csv etiquetado por Cola y actualiza coach_memory.json."""
+    """Guarda el último snapshot válido en historial.csv (aislado por cuenta) y actualiza coach_memory.json."""
     ensure_history_file()
     me = live_snapshot.get("me", {})
     dur_min = round(float(live_snapshot.get("game_time_sec", 0.0)) / 60.0, 1)
+    lp_clean = str(lp_delta or "").strip()
     result = str(live_snapshot.get("game_result", "")).strip().upper()
     if result not in ("V", "D"):
-        result = ""
+        if lp_clean.startswith("-"):
+            result = "D"
+        elif lp_clean.startswith("+"):
+            result = "V"
+        else:
+            result = ""
     cola = _normalize_queue_name(queue_label)
     fecha_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     champ_str = normalize_champ_name(me.get("champion", "Desconocido"))
@@ -266,12 +276,12 @@ def save_game_snapshot(live_snapshot: dict, queue_label: str = "Solo/Dúo", lp_d
         "KP": round(float(me.get("kp_pct", 0.0)), 1),
         "Duracion_min": dur_min,
         "Resultado": result,
-        "LP_delta": str(lp_delta or "").strip(),
+        "LP_delta": lp_clean,
         "Match_ID": str(live_snapshot.get("match_id", "") or "").strip(),
     }
-    # Si el CSV antiguo no tiene la columna Cola/LP_delta, migrarlo en caliente sin perder filas
     existing = read_history()
-    with open(HISTORY_CSV_PATH, "w", newline="", encoding="utf-8") as f:
+    csv_path = config.get_history_csv_path()
+    with open(csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=CSV_HEADERS)
         writer.writeheader()
         for old_r in existing:
@@ -286,14 +296,24 @@ def save_game_snapshot(live_snapshot: dict, queue_label: str = "Solo/Dúo", lp_d
 def read_history(queue_filter: str | None = None) -> list[dict]:
     ensure_history_file()
     rows = []
+    csv_path = config.get_history_csv_path()
     try:
-        with open(HISTORY_CSV_PATH, "r", newline="", encoding="utf-8") as f:
+        with open(csv_path, "r", newline="", encoding="utf-8") as f:
             reader = csv.DictReader(f)
             for r in reader:
                 try:
                     cola = _normalize_queue_name(r.get("Cola", "Solo/Dúo"))
                     if queue_filter and cola != _normalize_queue_name(queue_filter):
                         continue
+                    lp_val = str(r.get("LP_delta", "") or "").strip()
+                    res_val = str(r.get("Resultado", "") or "").strip().upper()
+                    if res_val not in ("V", "D"):
+                        if lp_val.startswith("-"):
+                            res_val = "D"
+                        elif lp_val.startswith("+"):
+                            res_val = "V"
+                        else:
+                            res_val = ""
                     rows.append(
                         {
                             "Fecha": r.get("Fecha", ""),
@@ -306,8 +326,8 @@ def read_history(queue_filter: str | None = None) -> list[dict]:
                             "CS_min": float(r.get("CS_min", 0.0)),
                             "KP": float(r.get("KP", 0.0)),
                             "Duracion_min": float(r.get("Duracion_min", 0.0)),
-                            "Resultado": str(r.get("Resultado", "") or "").strip().upper(),
-                            "LP_delta": str(r.get("LP_delta", "") or "").strip(),
+                            "Resultado": res_val,
+                            "LP_delta": lp_val,
                             "Match_ID": str(r.get("Match_ID", "") or "").strip(),
                         }
                     )
@@ -422,7 +442,8 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
 
     if added > 0 or updated_ids:
         existing.sort(key=lambda r: str(r.get("Fecha", "")))
-        with open(HISTORY_CSV_PATH, "w", newline="", encoding="utf-8") as f:
+        csv_path = config.get_history_csv_path()
+        with open(csv_path, "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=CSV_HEADERS)
             writer.writeheader()
             for r in existing:
@@ -628,7 +649,9 @@ def rebuild_coach_memory(rows: list[dict] | None = None, write_disk: bool = True
 
     if write_disk:
         try:
-            COACH_MEMORY_PATH.write_text(
+            mem_path = config.get_coach_memory_path()
+            mem_path.parent.mkdir(parents=True, exist_ok=True)
+            mem_path.write_text(
                 json.dumps(memory, ensure_ascii=False, indent=2), encoding="utf-8"
             )
         except Exception:
@@ -638,10 +661,11 @@ def rebuild_coach_memory(rows: list[dict] | None = None, write_disk: bool = True
 
 
 def get_saved_profile_analysis() -> dict | None:
-    if not PROFILE_ANALYSIS_PATH.exists():
+    prof_path = config.get_profile_analysis_path("solo")
+    if not prof_path.exists():
         return None
     try:
-        data = json.loads(PROFILE_ANALYSIS_PATH.read_text(encoding="utf-8"))
+        data = json.loads(prof_path.read_text(encoding="utf-8"))
         return data if isinstance(data, dict) and data.get("ok") else None
     except Exception:
         return None
@@ -649,7 +673,7 @@ def get_saved_profile_analysis() -> dict | None:
 
 def merge_lcu_analysis_into_memory(analysis: dict, diagnosis: dict) -> dict:
     """
-    Guarda el diagnóstico del perfil en cache/profile_analysis.json y alimenta
+    Guarda el diagnóstico del perfil en accounts/<slug>/profile_analysis.json y alimenta
     coach_memory.json con los campeones reales en forma / fríos del jugador.
     """
     full_payload = {
@@ -658,8 +682,9 @@ def merge_lcu_analysis_into_memory(analysis: dict, diagnosis: dict) -> dict:
         "analyzed_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
     }
     try:
-        PROFILE_ANALYSIS_PATH.parent.mkdir(parents=True, exist_ok=True)
-        PROFILE_ANALYSIS_PATH.write_text(
+        prof_path = config.get_profile_analysis_path("solo")
+        prof_path.parent.mkdir(parents=True, exist_ok=True)
+        prof_path.write_text(
             json.dumps(full_payload, ensure_ascii=False, indent=2), encoding="utf-8"
         )
     except Exception:
@@ -702,7 +727,9 @@ def merge_lcu_analysis_into_memory(analysis: dict, diagnosis: dict) -> dict:
     mem["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     try:
-        COACH_MEMORY_PATH.write_text(
+        mem_path = config.get_coach_memory_path()
+        mem_path.parent.mkdir(parents=True, exist_ok=True)
+        mem_path.write_text(
             json.dumps(mem, ensure_ascii=False, indent=2), encoding="utf-8"
         )
     except Exception:
@@ -714,10 +741,11 @@ def merge_lcu_analysis_into_memory(analysis: dict, diagnosis: dict) -> dict:
 def get_coach_memory(rows: list[dict] | None = None) -> dict:
     if rows is not None:
         return rebuild_coach_memory(rows=rows, write_disk=False)
-    if not COACH_MEMORY_PATH.exists():
+    mem_path = config.get_coach_memory_path()
+    if not mem_path.exists():
         return rebuild_coach_memory(write_disk=True)
     try:
-        data = json.loads(COACH_MEMORY_PATH.read_text(encoding="utf-8"))
+        data = json.loads(mem_path.read_text(encoding="utf-8"))
         if isinstance(data, dict) and "hot_pool" in data:
             return data
     except Exception:
@@ -985,12 +1013,34 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
             grade, verdict = _grade_match(g, g_deaths, g_cs, g_kp)
             legacy_key = f"{g.get('Fecha', '')}|{c}"
             mkey = str(g.get("Match_ID") or "").strip() or legacy_key
+            raw_det = all_details.get(mkey) or all_details.get(legacy_key)
+            if isinstance(raw_det, dict) and config.ACCOUNT_NAME:
+                acc_l = config.ACCOUNT_NAME.strip().lower()
+                acc_base = acc_l.split("#", 1)[0].strip()
+                all_p = list(raw_det.get("allies") or []) + list(raw_det.get("enemies") or [])
+                matched_active = any(
+                    str(p.get("name") or "").strip().lower() in (acc_l, acc_base)
+                    for p in all_p
+                    if isinstance(p, dict)
+                )
+                if matched_active:
+                    raw_det = {
+                        **raw_det,
+                        "allies": [
+                            {**p, "is_me": str(p.get("name") or "").strip().lower() in (acc_l, acc_base)}
+                            for p in (raw_det.get("allies") or [])
+                        ],
+                        "enemies": [
+                            {**p, "is_me": str(p.get("name") or "").strip().lower() in (acc_l, acc_base)}
+                            for p in (raw_det.get("enemies") or [])
+                        ],
+                    }
             out.append(
                 {
                     **g,
                     "match_key": mkey,
                     "champion_icon": get_champion_icon(c),
-                    "detail": all_details.get(mkey) or all_details.get(legacy_key),
+                    "detail": raw_det,
                     "note": all_notes.get(mkey) or all_notes.get(legacy_key),
                     "grade": grade,
                     "verdict": verdict,

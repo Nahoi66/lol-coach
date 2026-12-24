@@ -1113,21 +1113,21 @@ function renderChampSelect(data) {
     gBox.classList.add('hidden');
   }
 
-  // Panel Visual de Counters Dinámico (Pre-Pick vs Rival/Draft o Post-Pick de tu Campeón)
+  // Panel Visual de Counters Compacto dentro de la columna izquierda (oculto en ARAM)
   const ctCard = document.getElementById('cs-counters-card');
   const ctTitle = document.getElementById('cs-counters-title');
   const ctSub = document.getElementById('cs-counters-sub');
   const ctBody = document.getElementById('cs-counters-body');
   const ct = adv.counters;
-  if (ctCard && ctBody && ct && (Array.isArray(ct.left) || Array.isArray(ct.weak))) {
+  if (ctCard && ctBody && !isAramCs && ct && (Array.isArray(ct.left) || Array.isArray(ct.weak))) {
     ctCard.classList.remove('hidden');
     if (ctTitle) ctTitle.textContent = ct.title || `${ct.champ || adv.champ || 'Campeón'} · Counters y Matchups`;
-    if (ctSub && ct.subtitle) ctSub.textContent = ct.subtitle;
+    if (ctSub) ctSub.textContent = ct.subtitle || 'Enemigos en tu draft se resaltan';
     const renderCol = (list, type, label) => {
-      const itemsHtml = (list || []).map(c => {
+      const itemsHtml = (list || []).slice(0, 5).map(c => {
         const hitCls = c.in_draft ? (type === 'weak' ? 'hit-weak' : 'hit-strong') : '';
         const badge = c.in_draft
-          ? `<span class="counter-hit-tag ${type}">${type === 'weak' ? '⚠ EN DRAFT' : '✓ EN DRAFT'}</span>`
+          ? `<span class="counter-hit-tag ${type}">${type === 'weak' ? '⚠ DRAFT' : '✓ DRAFT'}</span>`
           : '';
         const ava = c.icon ? `<img class="counter-ava" src="${c.icon}" alt="${c.name}" />` : '';
         return `<div class="counter-item ${hitCls}" title="${c.name}${c.in_draft ? ' (está en el equipo enemigo)' : ''}">
@@ -1145,8 +1145,15 @@ function renderChampSelect(data) {
     const rightList = ct.right || ct.strong || [];
     const leftType = ct.left_type || 'weak';
     const rightType = ct.right_type || 'strong';
-    const leftLbl = ct.left_label || '🔻 Débil contra (cuidado en línea)';
-    const rightLbl = ct.right_label || '🔺 Fuerte contra (ventaja de matchup)';
+    const cleanLbl = (raw, type) => {
+      if (!raw) return type === 'weak' ? '▼ Débil contra' : '▲ Fuerte contra';
+      return String(raw)
+        .replace(/^🔻\s*/, '▼ ')
+        .replace(/^🔺\s*/, '▲ ')
+        .replace(/\s*\([^)]*\)\s*$/, '');
+    };
+    const leftLbl = cleanLbl(ct.left_label, leftType);
+    const rightLbl = cleanLbl(ct.right_label, rightType);
     ctBody.innerHTML = `${renderCol(leftList, leftType, leftLbl)}${renderCol(rightList, rightType, rightLbl)}`;
   } else if (ctCard) {
     ctCard.classList.add('hidden');
@@ -1741,8 +1748,9 @@ function renderBlock(block) {
         ? `<span class="res-lp-badge res-loss">Derrota ${lpRaw} PL</span>`
         : `<span class="lp-minus" title="${noLpTip}">Derrota</span>`;
     } else if (lpRaw) {
-      const cls = lpRaw.startsWith('-') ? 'res-loss' : 'res-win';
-      resCellHtml = `<span class="res-lp-badge ${cls}">${lpRaw} PL</span>`;
+      const isLoss = lpRaw.startsWith('-');
+      const lbl = isLoss ? 'Derrota' : 'Victoria';
+      resCellHtml = `<span class="res-lp-badge ${isLoss ? 'res-loss' : 'res-win'}">${lbl} ${lpRaw} PL</span>`;
     }
     const gr = g.grade || 'B';
     const grCls = gr.startsWith('S') ? 'mgrade-s' : (gr === 'A' ? 'mgrade-a' : (gr === 'C' ? 'mgrade-c' : 'mgrade-b'));
@@ -2712,7 +2720,7 @@ let _fbImageBlob = null;
 let _fbImageMime = 'image/webp';
 let _fbImageName = 'feedback.webp';
 let _fbPreviewUrl = null;
-let _cachedAppVersion = '1.0.8';
+let _cachedAppVersion = '1.0.9';
 
 function clearFeedbackImage() {
   _fbImageBlob = null;

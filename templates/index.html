@@ -267,6 +267,13 @@
             <div class="label">Plan de Línea (Ventanas de Castigo)</div>
             <ul id="cs-plan" class="clean-list"></ul>
           </div>
+          <div id="cs-counters-card" class="cs-counters-inline hidden">
+            <div class="cs-counters-head">
+              <span id="cs-counters-title" class="label" style="margin:0;">Counters y Matchups</span>
+              <span id="cs-counters-sub" class="muted" style="font-size:0.72rem;">Enemigos en tu draft se resaltan</span>
+            </div>
+            <div id="cs-counters-body" class="counters-split counters-stacked"></div>
+          </div>
           <div id="cs-gemini-box" class="gemini-box hidden">
             <div class="label">Nota Gemini</div>
             <p id="cs-gemini-text"></p>
@@ -314,14 +321,6 @@
             <div><span class="label">Enemigos:</span> <span id="cs-enemies" class="muted">--</span></div>
           </div>
         </div>
-      </div>
-
-      <div id="cs-counters-card" class="card mt-12 hidden">
-        <div class="card-header">
-          <h2 id="cs-counters-title">Counters del Campeón</h2>
-          <span id="cs-counters-sub" class="muted" style="font-size:0.8rem;">Enemigos en tu draft actual se resaltan automáticamente</span>
-        </div>
-        <div id="cs-counters-body" class="counters-split"></div>
       </div>
     </section>
 
@@ -692,7 +691,7 @@
           </div>
           <div class="set-version-row">
             <div class="set-version-info">
-              <strong id="set-app-version" style="color:#e5c07b;">v1.0.8</strong>
+              <strong id="set-app-version" style="color:#e5c07b;">v1.0.9</strong>
               <span class="muted">·</span>
               <span id="set-version-state" class="muted">Estás al día</span>
             </div>

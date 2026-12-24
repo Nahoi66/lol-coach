@@ -631,7 +631,7 @@ def api_state():
     )
     dash_queue = (request.args.get("dash_queue") or "solo").strip().lower()
     if dash_queue == "flex":
-        flex_path = config.USER_DATA_DIR / "cache" / "profile_analysis_flex.json"
+        flex_path = config.get_profile_analysis_path("flex")
         saved_prof = None
         if flex_path.exists():
             try:
@@ -766,10 +766,13 @@ def api_settings():
 
     body = request.get_json(silent=True) or {}
     updates = {}
-    if "account_name" in body and str(body["account_name"]).strip():
+    if "account_name" in body:
         val = str(body["account_name"]).strip()
-        config.ACCOUNT_NAME = val
-        updates["ACCOUNT_NAME"] = val
+        if val.lower() == "tunombre#las":
+            val = ""
+        if val and val != config.ACCOUNT_NAME:
+            config.ACCOUNT_NAME = val
+            updates["ACCOUNT_NAME"] = val
     if "account_region" in body and str(body["account_region"]).strip():
         val = str(body["account_region"]).strip().upper()
         config.ACCOUNT_REGION = val
@@ -829,7 +832,7 @@ def api_analyze_profile():
         req_q = str(request.args.get("queue", "solo") or "solo").strip().lower()
         saved = None
         if req_q == "flex":
-            flex_path = config.USER_DATA_DIR / "cache" / "profile_analysis_flex.json"
+            flex_path = config.get_profile_analysis_path("flex")
             if flex_path.exists():
                 try:
                     import json as _json
@@ -859,7 +862,7 @@ def api_analyze_profile():
             c_row["icon"] = get_champion_icon(c_row.get("champ"))
         diagnosis = generate_profile_diagnosis(analysis)
         full = {**analysis, "diagnosis": diagnosis, "analyzed_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
-        flex_path = config.USER_DATA_DIR / "cache" / "profile_analysis_flex.json"
+        flex_path = config.get_profile_analysis_path("flex")
         try:
             import json as _json
             flex_path.parent.mkdir(parents=True, exist_ok=True)
@@ -920,7 +923,7 @@ def api_analyze_profile():
                         cr["icon"] = _gci(cr.get("champ"))
                     fl_diag = generate_profile_diagnosis(fl)
                     fl_full = {**fl, "diagnosis": fl_diag, "analyzed_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
-                    fl_path = config.USER_DATA_DIR / "cache" / "profile_analysis_flex.json"
+                    fl_path = config.get_profile_analysis_path("flex")
                     import json as _json
                     fl_path.parent.mkdir(parents=True, exist_ok=True)
                     fl_path.write_text(_json.dumps(fl_full, ensure_ascii=False, indent=2), encoding="utf-8")
