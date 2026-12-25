@@ -20,6 +20,10 @@ _map_item_meta: dict[str, dict[str, dict]] = {"11": {}, "12": {}}
 COMMON_ALIASES_TO_EN = {
     "grebas glotonas": "gluttonous greaves",
     "botas de succion": "gluttonous greaves",
+    "hexoptica c44": "hexoptics c44",
+    "hexoptics c44": "hexoptics c44",
+    "filo de la tormenta": "stormrazor",
+    "stormrazor": "stormrazor",
     "grebas de berserker": "berserker's greaves",
     "grebas del berserker": "berserker's greaves",
     "botas de mercurio": "mercury's treads",

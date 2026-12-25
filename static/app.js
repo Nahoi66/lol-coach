@@ -1068,7 +1068,7 @@ function renderChampSelect(data) {
     selectedRuneVariant = 'standard';
   }
   _latestRuneVariants = Array.isArray(adv.rune_variants) ? adv.rune_variants : [];
-  renderRuneVariantBarAndBoard(adv.rune_matrix);
+  renderRuneVariantBarAndBoard(adv.rune_matrix, adv.synergy_note || '');
 
   const ri = adv.rune_icons || {};
   document.getElementById('rune-primary-tree').innerHTML = ri.primaria
@@ -2720,7 +2720,7 @@ let _fbImageBlob = null;
 let _fbImageMime = 'image/webp';
 let _fbImageName = 'feedback.webp';
 let _fbPreviewUrl = null;
-let _cachedAppVersion = '1.0.9';
+let _cachedAppVersion = '1.0.10';
 
 function clearFeedbackImage() {
   _fbImageBlob = null;
@@ -3033,7 +3033,7 @@ function selectRuneVariant(variantId) {
   renderRuneVariantBarAndBoard(null);
 }
 
-function renderRuneVariantBarAndBoard(fallbackMatrix) {
+function renderRuneVariantBarAndBoard(fallbackMatrix, synergyNote = '') {
   const swEl = document.getElementById('rune-variant-switcher');
   const subEl = document.getElementById('rune-variant-sub');
   const boardEl = document.getElementById('rune-matrix-wrap');
@@ -3049,9 +3049,12 @@ function renderRuneVariantBarAndBoard(fallbackMatrix) {
     swEl.classList.add('hidden');
   }
 
-  if (subEl && activeVar && activeVar.subtitle) {
+  const subText = (selectedRuneVariant === 'standard' && synergyNote)
+    ? synergyNote
+    : ((activeVar && activeVar.subtitle) ? activeVar.subtitle : synergyNote);
+  if (subEl && subText) {
     subEl.classList.remove('hidden');
-    subEl.textContent = activeVar.subtitle;
+    subEl.textContent = subText;
   } else if (subEl) {
     subEl.classList.add('hidden');
   }

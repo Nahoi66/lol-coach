@@ -1192,6 +1192,79 @@ ROLE_QUESTS_2026 = {
 }
 
 
+# Clasificación universal de resistencia y escalado (5 roles)
+FRONT_BATTLE_MAGES = {"Swain", "Vladimir", "Galio", "Sylas", "Mordekaiser", "Rumble", "Gragas", "Aurelion Sol"}
+ON_HIT_HYBRID_CHAMPS = {"Kai'Sa", "Kog'Maw", "Vayne", "Kalista"}
+AD_CASTER_NO_CRIT_CHAMPS = {"Ezreal"}
+BURST_CRIT_ADCS = {"Jhin", "Draven", "Samira", "Miss Fortune", "Caitlyn", "Lucian", "Tristana", "Graves"}
+# IDs de ítems de crítico (prohibidos en campeones sin escalado de crítico como Kai'Sa/Kog'Maw/Vayne/Ezreal)
+CRIT_ITEM_IDS = {"3031", "3094", "3046", "3032", "6675", "3095", "2523", "6676"}
+
+
+def get_durability_class(champ: str, archetype: str) -> str:
+    """Clasifica al campeón en squishy_carry vs bruiser_tank_frontline vs support_utility."""
+    cn = normalize_champ_name(champ)
+    if archetype in ("Tanque", "Luchador AD") or cn in SUPPORT_TANK_CHAMPS or cn in FRONT_BATTLE_MAGES:
+        return "bruiser_tank_frontline"
+    if archetype in ("Tirador AD", "Mago AP"):
+        return "squishy_carry"
+    return "support_utility"
+
+
+def get_champion_build_class(champ: str, archetype: str) -> str:
+    """Clasifica el estilo de escalado del campeón para mantener coherencia estricta Runas <-> Build."""
+    cn = normalize_champ_name(champ)
+    if cn in ON_HIT_HYBRID_CHAMPS:
+        return "on_hit_hybrid"
+    if cn in AD_CASTER_NO_CRIT_CHAMPS:
+        return "ad_caster"
+    if archetype == "Tirador AD":
+        return "crit_marksman"
+    if archetype == "Mago AP":
+        return "ap_dps" if cn in {"Cassiopeia", "Azir", "Ryze", "Brand", "Aurelion Sol", "Karthus"} else "ap_burst"
+    if archetype == "Luchador AD":
+        return "bruiser"
+    if archetype == "Tanque":
+        return "tank"
+    if archetype == "Soporte":
+        return "engage_support" if cn in SUPPORT_TANK_CHAMPS else "enchanter"
+    return "ad_caster"
+
+
+def detect_enemy_comp_profile(
+    clean_enemies: list[str],
+    tanks: list[str],
+    divers: list[str],
+    poke: list[str],
+    ap_enemies: list[str],
+) -> dict:
+    """Lectura realista del equipo enemigo: tank_frontline | burst_squishy | heavy_poke | sustained_dps."""
+    if len(tanks) >= 2:
+        return {
+            "id": "tank_frontline",
+            "label": "Frontline / Tanques",
+            "detail": f"Múltiples tanques ({', '.join(tanks[:2])}): prioriza Derribar + DPS sostenido y % penetración.",
+        }
+    if len(tanks) <= 1 and (len(divers) >= 2 or (len(divers) >= 1 and len(ap_enemies) >= 2)):
+        threats = list(dict.fromkeys(divers + ap_enemies))[:2]
+        return {
+            "id": "burst_squishy",
+            "label": "Burst / Objetivos blandos",
+            "detail": f"Alto burst sobre blandos ({', '.join(threats)}): prioriza Golpe de Gracia + Valor y 1er ítem de impacto.",
+        }
+    if len(poke) >= 2:
+        return {
+            "id": "heavy_poke",
+            "label": "Poke a distancia",
+            "detail": f"Mucho desgaste ({', '.join(poke[:2])}): prioriza sustain en runas (Galletas/Segundo Aire) y Grebas Glotonas.",
+        }
+    return {
+        "id": "sustained_dps",
+        "label": "Comp equilibrada / DPS",
+        "detail": "Composición balanceada: sigue tu núcleo de mayor sinergia con tus runas principales.",
+    }
+
+
 def get_role_quest_2026(role: str, game_mode: str = "CLASSIC") -> dict | None:
     if (game_mode or "CLASSIC").upper() != "CLASSIC":
         return None
@@ -1224,6 +1297,11 @@ def get_champ_select_advice(
     vs_poke_lane = (opp in POKE_CHAMPS) if opp else (len(poke_enemies) >= 2)
     vs_allin_lane = (opp in AD_ASSASSIN_DIVE_CHAMPS or opp in HEAVY_CC_CHAMPS) if opp else (len(dive_enemies) >= 2)
     vs_tank_comp = (opp in TANK_CHAMPS) or (len(tank_enemies) >= 2)
+    archetype = get_champion_archetype(champ, role)
+    durability = get_durability_class(champ, archetype)
+    build_class = get_champion_build_class(champ, archetype)
+    enemy_profile = detect_enemy_comp_profile(clean_enemies, tank_enemies, dive_enemies, poke_enemies, ap_enemies)
+    ep_id = enemy_profile["id"]
 
     # Hechizo de invocador 100% coherente con la línea asignada
     summoner = _get_coherent_summoner_for_role(
@@ -1564,6 +1642,48 @@ def get_champ_select_advice(
                 )
                 _request_gemini_async(cache_key, prompt)
 
+    # Lectura realista Runas <-> 1er ítem según perfil enemigo (antes de generar íconos y tablero visual)
+    if durability == "squishy_carry" and runes.get("primaria") == "Precisión":
+        m_list = list(runes.get("menores_primarias") or [])
+        if len(m_list) >= 3:
+            if ep_id == "tank_frontline":
+                m_list[2] = "Corte"
+            elif ep_id == "burst_squishy":
+                m_list[2] = "Golpe de Gracia"
+            runes["menores_primarias"] = m_list
+        if ep_id == "burst_squishy":
+            runes["secundaria"] = "Valor"
+            runes["menores_secundarias"] = ["Revestimiento de Huesos", "Sobrecrecimiento"]
+        elif ep_id == "heavy_poke":
+            if runes.get("secundaria") == "Valor":
+                runes["menores_secundarias"] = ["Segundo Aire", "Sobrecrecimiento"]
+            else:
+                runes["secundaria"] = "Inspiración"
+                runes["menores_secundarias"] = ["Calzado Mágico", "Entrega de Galletas"]
+
+    if build_class == "on_hit_hybrid":
+        first_item_hint = "Espada del Rey Arruinado" if ep_id == "tank_frontline" else "Matakrakens"
+        synergy_note = f"Lectura ({enemy_profile['label']}): {runes.get('clave', 'Runas')} + {first_item_hint} (escala On-Hit/Híbrido, sin crítico)."
+    elif build_class == "crit_marksman":
+        if ep_id == "burst_squishy":
+            first_item_hint = (
+                "El Coleccionista"
+                if champ in ("Jhin", "Draven", "Samira", "Miss Fortune", "Graves")
+                else ("Hexóptica C44" if champ in ("Caitlyn", "Tristana", "Lucian") else "Filo de la Tormenta")
+            )
+            synergy_note = f"Lectura ({enemy_profile['label']}): Golpe de Gracia + Valor (Coraza Ósea) con 1er ítem {first_item_hint} para castigar blandos y aguantar el burst."
+        elif ep_id == "tank_frontline":
+            synergy_note = f"Lectura ({enemy_profile['label']}): Derribar (Corte) + Matakrakens / % Penetración para derretir frontline."
+        elif ep_id == "heavy_poke":
+            synergy_note = f"Lectura ({enemy_profile['label']}): Sustain en runas + Grebas Glotonas (3008) para aguantar desgaste."
+        else:
+            synergy_note = f"Lectura ({enemy_profile['label']}): {runes.get('clave', 'Runas')} en sinergia con tu núcleo y Grebas Glotonas (3008)."
+    elif durability == "bruiser_tank_frontline":
+        boot_hint = "Botas de Mercurio" if len(cc_enemies) >= 2 else "Punteras de Acero Revestidas"
+        synergy_note = f"Lectura ({enemy_profile['label']}): {runes.get('clave', 'Runas')} + {boot_hint} para aguantar peleas frontales."
+    else:
+        synergy_note = f"Lectura ({enemy_profile['label']}): {runes.get('clave', 'Runas')} alineadas con tu rol de {role}."
+
     rune_icons = {
         "primaria": get_rune_icon(runes.get("primaria")),
         "clave": get_rune_icon(runes.get("clave")),
@@ -1699,6 +1819,9 @@ def get_champ_select_advice(
         "rune_icons": rune_icons,
         "rune_matrix": std_matrix,
         "rune_variants": rune_variants,
+        "synergy_note": synergy_note,
+        "enemy_profile": enemy_profile,
+        "build_class": build_class,
         "counters": get_champion_counters(champ, role, clean_enemies, direct_opponent=opp),
         "summoner": summoner,
         "summoner_icons": get_summoner_icons(summoner.get("hechizo")),
@@ -2251,15 +2374,29 @@ def get_live_build_advice(
         reasons.append(f"CC pesado ({', '.join(threats['cc_threats'][:3])}) → Tenacidad o QSS.")
 
     # ---- Builds específicas con estilo explícito, sinergia real con el kit y reglas anti-troll ----
-    # IDs prohibidos por sinergia mecánica (ej. jamás Filo del Infinito 3031 en Ezreal, Kog, Vayne On-Hit, Varus Letalidad/On-Hit)
+    durability = get_durability_class(champ, archetype)
+    build_class = get_champion_build_class(champ, archetype)
+    enemy_names_live = [normalize_champ_name(e.get("champion", "")) for e in enemies_data if e.get("champion")]
+    live_tanks = _count_matches(enemy_names_live, TANK_CHAMPS)
+    live_divers = _count_matches(enemy_names_live, AD_ASSASSIN_DIVE_CHAMPS)
+    live_poke = _count_matches(enemy_names_live, POKE_CHAMPS)
+    live_ap = _count_matches(enemy_names_live, AP_THREAT_CHAMPS)
+    enemy_profile = detect_enemy_comp_profile(enemy_names_live, live_tanks, live_divers, live_poke, live_ap)
+    ep_id = enemy_profile["id"]
+
+    # Prohibir ítems de crítico en campeones que NO escalan con crítico (Kai'Sa, Kog'Maw, Vayne, Ezreal)
     forbidden_ids: set[str] = set()
+    if build_class in ("on_hit_hybrid", "ad_caster"):
+        forbidden_ids |= set(CRIT_ITEM_IDS)
+        if champ in ("Kai'Sa", "Vayne", "Ezreal"):
+            forbidden_ids.add("3085")
     build_style = f"Estilo: {archetype}"
     kit_reasons: list[str] = []
 
     if champ == "Ezreal":
         build_style = "Estilo: Brillo / Poke"
-        forbidden_ids = {"3031", "3085", "3046", "6675"}  # Jamás Filo Infinito, Runaan, Bailarín ni Navori en Ezreal
-        boots = "Botas de Mercurio" if (heavy_cc and fed_ap) else "Botas Jonias de la Lucidez"
+        forbidden_ids |= set(CRIT_ITEM_IDS) | {"3085"}
+        boots = "Botas Jonias de la Lucidez"
         core_1 = "Fuerza de la Trinidad"
         core_2 = "Manamune"
         item_3 = "Rencor de Serylda" if (need_pen or threats["armor_stackers"]) else "Lanza de Shojin"
@@ -2282,20 +2419,20 @@ def get_live_build_advice(
         ]
 
     elif champ == "Ashe":
-        if len(threats["armor_stackers"]) >= 2:
+        if len(threats["armor_stackers"]) >= 2 or ep_id == "tank_frontline":
             build_style = "Estilo: On-Hit / DPS Sostenido"
             core_1 = "Matakrakens"
             core_2 = "Huracán de Runaan"
+        elif ep_id == "burst_squishy":
+            build_style = "Estilo: Crítico / Rango (Anti-Burst)"
+            core_1 = "Filo de la Tormenta"
+            core_2 = "Bailarín Espectral"
         else:
             build_style = "Estilo: Crítico / Utilidad"
             core_1 = "Matakrakens"
             core_2 = "Bailarín Espectral"
-        if heavy_cc and fed_ap:
-            boots = "Botas de Mercurio"
-        elif fed_ad and len(threats["fed_ad"]) >= 2:
-            boots = "Botas Blindadas"
-        else:
-            boots = "Grebas Glotonas (Omnivampirismo + sustain)"
+        # ADC blando: priorizar Grebas Glotonas (3008) de sustain/omnivampirismo; CC se resuelve con Purificación + Cimitarra
+        boots = "Grebas Glotonas (Omnivampirismo + sustain)"
         if need_antiheal:
             item_3 = "Recordatorio Mortal (Anti-curación + Pen)"
         elif need_pen or len(threats["armor_stackers"]) >= 1:
@@ -2318,10 +2455,10 @@ def get_live_build_advice(
 
     elif champ == "Varus":
         # Multi-estilo: On-Hit Anti-Tanques vs 2+ tanques | Letalidad / Poke vs 4-5 blandos
-        forbidden_ids = {"3031"}  # Jamás Filo del Infinito en Varus On-Hit ni Letalidad
+        forbidden_ids |= set(CRIT_ITEM_IDS)
         if len(threats["armor_stackers"]) >= 2:
             build_style = "Estilo: On-Hit Anti-Tanques"
-            boots = "Botas de Mercurio" if (heavy_cc and fed_ap) else "Grebas Glotonas (Omnivampirismo + sustain)"
+            boots = "Grebas Glotonas (Omnivampirismo + sustain)"
             core_1 = "Espada del Rey Arruinado"
             core_2 = "Espadafuria de Guinsoo"
             item_3 = "Terminus"
@@ -2333,7 +2470,7 @@ def get_live_build_advice(
             ]
         else:
             build_style = "Estilo: Letalidad / Poke"
-            boots = "Botas de Mercurio" if heavy_cc else "Botas Jonias de la Lucidez"
+            boots = "Botas Jonias de la Lucidez"
             core_1 = "Espada Fantasma de Youmuu"
             core_2 = "Oportunidad"
             item_3 = "Rencor de Serylda" if not need_antiheal else "Sierraespada Quimopunk (Anti-curación)"
@@ -2346,8 +2483,8 @@ def get_live_build_advice(
 
     elif champ == "Kog'Maw":
         build_style = "Estilo: On-Hit Hipercarry"
-        forbidden_ids = {"3031"}
-        boots = "Botas de Mercurio" if (heavy_cc and fed_ap) else "Grebas Glotonas (Omnivampirismo + sustain)"
+        forbidden_ids |= set(CRIT_ITEM_IDS)
+        boots = "Grebas Glotonas (Omnivampirismo + sustain)"
         core_1 = "Espada del Rey Arruinado"
         core_2 = "Espadafuria de Guinsoo"
         item_3 = "Huracán de Runaan"
@@ -2360,8 +2497,8 @@ def get_live_build_advice(
 
     elif champ == "Vayne":
         build_style = "Estilo: On-Hit Anti-Tanques"
-        forbidden_ids = {"3031"}
-        boots = "Botas de Mercurio" if heavy_cc else "Grebas Glotonas (Omnivampirismo + sustain)"
+        forbidden_ids |= set(CRIT_ITEM_IDS) | {"3085"}
+        boots = "Grebas Glotonas (Omnivampirismo + sustain)"
         core_1 = "Espada del Rey Arruinado"
         core_2 = "Espadafuria de Guinsoo"
         item_3 = "Terminus"
@@ -2373,7 +2510,7 @@ def get_live_build_advice(
         ]
 
     elif champ == "Kai'Sa":
-        forbidden_ids = {"3031"}
+        forbidden_ids |= set(CRIT_ITEM_IDS) | {"3085"}
         if len(threats["armor_stackers"]) >= 2:
             build_style = "Estilo: Híbrida / AP"
             boots = "Grebas Glotonas (Omnivampirismo + sustain)"
@@ -2383,7 +2520,7 @@ def get_live_build_advice(
             item_4 = "Reloj de Arena de Zhonya"
             item_5 = "Sombrero Mortífero de Rabadon"
             kit_reasons = [
-                "Matakrakens + Guinsoo + Nashor evolucionan tus 3 habilidades (Q, W y E) rápido.",
+                "Matakrakens + Guinsoo + Nashor evolucionan tus 3 habilidades (Q, W y E) rápido sin desperdiciar crítico.",
                 "Zhonya te permite entrar con R sobre carries y sobrevivir el foco enemigo.",
             ]
         else:
@@ -2392,10 +2529,10 @@ def get_live_build_advice(
             core_1 = "Matakrakens"
             core_2 = "Espadafuria de Guinsoo"
             item_3 = "Terminus"
-            item_4 = "Final del Ingenio" if fed_ap else "Recordatorio Mortal"
-            item_5 = "Reloj de Arena de Zhonya"
+            item_4 = "Final del Ingenio" if fed_ap else "Reloj de Arena de Zhonya"
+            item_5 = "Cimitarra Mercurial (QSS contra CC)" if heavy_cc else "Ángel Guardián"
             kit_reasons = [
-                "Matakrakens + Guinsoo activan rápidamente tu pasiva de plasma y evolucionan Q + E.",
+                "Matakrakens + Guinsoo activan rápidamente tu pasiva de plasma y evolucionan Q + E sin ítems de crítico.",
                 "Terminus penetra tanto daño físico como el mágico de tu pasiva.",
             ]
 
@@ -2445,7 +2582,7 @@ def get_live_build_advice(
 
     elif champ == "Neeko":
         build_style = "Estilo: Engage AP / Utilidad"
-        boots = "Botas de Hechicero" if not heavy_cc else "Botas de Mercurio"
+        boots = "Botas de Hechicero"
         core_1 = "Cinturón Cohete Hextech"
         core_2 = "Reloj de Arena de Zhonya"
         item_3 = "Morellonomicón (Anti-curación)" if need_antiheal else "Llamasombría"
@@ -2477,11 +2614,29 @@ def get_live_build_advice(
     elif get_expert_profile(champ):
         prof = get_expert_profile(champ)
         build_style = prof["style"]
-        forbidden_ids = set(prof.get("forbidden", set()))
+        forbidden_ids |= set(prof.get("forbidden", set()))
         boots = prof["boots"]
         core_1, core_2 = prof["core"][0], prof["core"][1]
         item_3, item_4, item_5 = prof["item3"], prof["item4"], prof["item5"]
         kit_reasons = list(prof.get("reasons", []))
+
+        # Adaptación realista de 1er ítem según perfil enemigo (solo en crit_marksman)
+        if build_class == "crit_marksman" and ep_id == "burst_squishy" and champ in BURST_CRIT_ADCS:
+            if champ in ("Jhin", "Draven", "Samira", "Miss Fortune", "Graves"):
+                core_1 = "The Collector"
+            elif champ in ("Caitlyn", "Tristana", "Lucian"):
+                core_1 = "Hexoptics C44"
+            kit_reasons.insert(0, f"Vs. comp de burst/blandos: prioriza {core_1} + Golpe de Gracia para castigar rápido.")
+        elif build_class == "crit_marksman" and ep_id == "tank_frontline" and core_1 in ("The Collector", "Stormrazor", "Hexoptics C44"):
+            core_1 = "Kraken Slayer"
+            kit_reasons.insert(0, "Vs. frontline de tanques: prioriza Matakrakens + Derribar y % Penetración.")
+
+        # Adaptación de botas SOLO en bruiser/tank/frontline (jamás Mercurio/Blindadas en squishy_carry)
+        if durability == "bruiser_tank_frontline":
+            if heavy_cc or (fed_ap and not fed_ad):
+                boots = "Mercury's Treads"
+            elif fed_ad and len(threats["fed_ad"]) >= 2:
+                boots = "Plated Steelcaps"
 
         # Adaptación en vivo de slots situacionales (3/4/5) según amenazas reales de la partida
         if archetype == "Tirador AD":
@@ -2523,19 +2678,21 @@ def get_live_build_advice(
     else:
         # 6 plantillas de respaldo separadas por arquetipo real (Data Dragon es_MX)
         if archetype == "Tirador AD":
-            boots = (
-                "Botas de Mercurio"
-                if (heavy_cc and fed_ap)
-                else ("Punteras de Acero Revestidas" if len(threats["fed_ad"]) >= 2 else "Grebas Glotonas (Omnivampirismo + sustain)")
-            )
-            core_1 = "La Recaudadora" if champ in ("Graves", "Jhin", "Draven", "Samira", "Nilah", "Miss Fortune") else "Verdugo de Krakens"
-            core_2 = "Filo Infinito" if core_1 == "La Recaudadora" else "Bailarín Espectral"
+            # Squishy carry: mantener Grebas Glotonas (3008) de sustain/omnivampirismo; CC se resuelve con Purificación + Cimitarra
+            boots = "Grebas Glotonas (Omnivampirismo + sustain)"
+            if ep_id == "burst_squishy":
+                core_1 = "El Coleccionista" if champ in BURST_CRIT_ADCS else "Filo de la Tormenta"
+            elif ep_id == "tank_frontline":
+                core_1 = "Matakrakens"
+            else:
+                core_1 = "El Coleccionista" if champ in BURST_CRIT_ADCS else "Matakrakens"
+            core_2 = "Filo del Infinito" if core_1 in ("El Coleccionista", "Filo de la Tormenta", "Hexóptica C44") else "Bailarín Espectral"
             item_3 = (
-                "Recordatorio Letal (Anti-curación + Pen)"
+                "Recordatorio Mortal (Anti-curación + Pen)"
                 if need_antiheal
-                else ("Recuerdos de Lord Dominik (Pen Armadura)" if (need_pen or threats["armor_stackers"]) else "Filo Infinito")
+                else ("Recuerdos de Lord Dominik (Pen Armadura)" if (need_pen or threats["armor_stackers"]) else "Filo del Infinito")
             )
-            item_4 = "Sanguinaria" if "Filo Infinito" in (core_2, item_3) else "Filo Infinito"
+            item_4 = "La Sanguinaria" if "Filo del Infinito" in (core_2, item_3) else "Filo del Infinito"
             item_5 = (
                 "Cimitarra Mercurial (QSS contra CC)"
                 if heavy_cc
@@ -2808,16 +2965,21 @@ def get_live_build_advice(
             if heavy_cc:
                 cand_6 = "Mercurial Scimitar (Anti-CC)"
             elif fed_ap:
-                cand_6 = "Maw of Malmortius (Anti-AP)"
+                cand_6 = "Wit's End (Vel. Ataque + RM)" if build_class == "on_hit_hybrid" else "Maw of Malmortius (Anti-AP)"
             elif fed_ad:
                 cand_6 = "Guardian Angel (Supervivencia)"
-            elif "letalidad" in build_style.lower() or "brillo" in build_style.lower():
-                cand_6 = "Bloodthirster"
+            elif build_class == "on_hit_hybrid":
+                cand_6 = "Zhonya's Hourglass" if champ == "Kai'Sa" else "Wit's End (Vel. Ataque + RM)"
             else:
                 cand_6 = "Bloodthirster"
+            fb_6 = (
+                "Guardian Angel (Supervivencia)"
+                if build_class in ("on_hit_hybrid", "ad_caster")
+                else "Rapid Firecannon (Alcance / Crítico)"
+            )
             quest_item_6 = resolve_item(
                 cand_6,
-                fallback_value="Rapid Firecannon (Alcance / Crítico)",
+                fallback_value=fb_6,
                 map_id=map_id,
                 archetype=archetype,
                 is_boots=False,
