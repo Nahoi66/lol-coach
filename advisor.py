@@ -2847,10 +2847,13 @@ def get_live_build_advice(
         cname = normalize_champ_name(e.get("champion", ""))
         resolved_es = []
         item_icons = []
+        enemy_ignored_ids = {"2003", "2010", "2031", "2052", "2055", "2138", "2139", "2140", "3340", "3363", "3364"}
         raw_ids = [
             str(i).strip()
             for i in (e.get("item_ids") or [])
-            if str(i).strip().isdigit() and int(str(i).strip()) > 0
+            if str(i).strip().isdigit()
+            and int(str(i).strip()) > 0
+            and str(i).strip() not in enemy_ignored_ids
         ]
         if raw_ids:
             for iid in raw_ids:

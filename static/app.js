@@ -1547,7 +1547,7 @@ function renderLiveGame(data) {
     );
     let itemsCellHtml = '<span class="muted">Sin ítems</span>';
     if (iconItems.length > 0) {
-      itemsCellHtml = `<div class="enemy-items-icons">${iconItems.map(it => `<img class="enemy-item-icon" src="${it.icon}" alt="${it.name}" title="${it.name}" loading="lazy" />`).join('')}</div>`;
+      itemsCellHtml = `<div class="enemy-items-icons">${iconItems.map(it => `<img class="enemy-item-icon" src="${it.icon}" alt="${it.name}" title="${it.name}" loading="lazy" onerror="this.style.display='none'" />`).join('')}</div>`;
     } else if (itemsSrc.length > 0) {
       itemsCellHtml = `<span class="muted">${itemsSrc.slice(0, 3).join(', ')}</span>`;
     }
