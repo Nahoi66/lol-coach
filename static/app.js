@@ -2771,7 +2771,7 @@ let _fbImageBlob = null;
 let _fbImageMime = 'image/webp';
 let _fbImageName = 'feedback.webp';
 let _fbPreviewUrl = null;
-let _cachedAppVersion = '1.0.11';
+let _cachedAppVersion = '1.0.12';
 
 function clearFeedbackImage() {
   _fbImageBlob = null;

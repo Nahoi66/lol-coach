@@ -1148,6 +1148,16 @@ def build_live_micro_challenge(live_data: dict, pink_bought: bool = False) -> di
     cs_min = float(me.get("cs_per_min", 0.0) or 0.0)
     kp_pct = float(me.get("kp_pct", 0.0) or 0.0)
 
+    # En ARAM usar una meta propia de teamfights (jamás "Máx. 2 muertes antes del min 15")
+    if game_mode in ("ARAM", "KIWI"):
+        ok_aram = (kp_pct >= 60.0) or (game_sec < 180.0)
+        return {
+            "title": "❄️ Misión ARAM: Participación ≥ 60% KP en teamfights",
+            "detail": f"Actual: {kp_pct:.0f}% KP · Acompaña los engages y aprovecha cada pelea en equipo.",
+            "status": "ok" if ok_aram else "warn",
+            "badge": "✅ En ritmo" if ok_aram else "🔥 Súmate a peleas",
+        }
+
     profile = get_saved_profile_analysis() or {}
     adaptive = compute_adaptive_level(read_history(queue_filter="Solo/Dúo"))
     prof_deaths = float(profile.get("avg_deaths", 0.0) or 0.0)

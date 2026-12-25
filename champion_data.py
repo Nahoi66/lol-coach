@@ -70,7 +70,7 @@ AP_THREAT_CHAMPS = {
     "Nunu & Willump", "Orianna", "Renata Glasc", "Rumble", "Ryze", "Seraphine",
     "Singed", "Sona", "Soraka", "Swain", "Sylas", "Syndra", "Taliyah", "Taric",
     "Teemo", "Twisted Fate", "Veigar", "Vel'Koz", "Vex", "Viktor", "Vladimir",
-    "Xerath", "Yuumi", "Zac", "Ziggs", "Zoe", "Zyra",
+    "Xerath", "Yuumi", "Zac", "Ziggs", "Zilean", "Zoe", "Zyra", "Locke", "Mel", "Aurora",
 }
 
 # Tanques y soportes cuyo kit inflige daño mágico principal (evita clasificarlos como AD cuando no compran AP)
@@ -111,7 +111,7 @@ SUPPORT_TANK_CHAMPS = {
 SUPPORT_MAGE_ENCHANTER_CHAMPS = {
     "Neeko", "Lux", "Brand", "Xerath", "Zyra", "Morgana", "Karma", "Nami",
     "Lulu", "Soraka", "Janna", "Sona", "Seraphine", "Milio", "Yuumi", "Senna",
-    "Renata Glasc", "Bard", "Vel'Koz",
+    "Renata Glasc", "Bard", "Vel'Koz", "Zilean",
 }
 
 # Palabras clave de ítems defensivos/armadura/curación (ES e EN por compatibilidad del cliente)
@@ -254,11 +254,11 @@ def get_champion_archetype(champ_name: str, role: str = "") -> str:
         if primary == "Tank":
             return "Tanque"
         if primary == "Assassin":
-            return "Mago AP" if mag > atk else "Asesino AD"
+            return "Mago AP" if (mag > atk or "Mage" in tags or c in AP_THREAT_CHAMPS) else "Asesino AD"
         if primary == "Fighter":
             if "Tank" in tags and defn >= 8 and atk <= 6:
                 return "Tanque"
-            return "Mago AP" if (mag > atk and c in AP_THREAT_CHAMPS) else "Luchador AD"
+            return "Mago AP" if ((mag > atk and c in AP_THREAT_CHAMPS) or (mag >= atk + 2 and "Mage" in tags)) else "Luchador AD"
         if primary == "Mage":
             if "Support" in tags and r in ("SUPPORT", "UTILITY"):
                 return "Soporte"

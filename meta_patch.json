@@ -2,7 +2,7 @@
   "schema_version": 1,
   "patch": "26.24",
   "ddragon_version": "16.24.1",
-  "updated_at": "2026-12-24T21:35:00Z",
+  "updated_at": "2026-12-25T06:15:00Z",
   "expert_profiles": {
     "Xayah": {
       "style": "Estilo: Crítico / Plumas (Navori)",
@@ -1901,21 +1901,28 @@
       ]
     },
     "Locke": {
-      "style": "Estilo: Luchador / Escaramuza",
-      "boots": "Plated Steelcaps",
+      "style": "Estilo: Asesino AP / Burst",
+      "build_style": "ap_burst",
+      "durability_class": "squishy_carry",
+      "boots": "Sorcerer's Shoes",
       "core": [
-        "Eclipse",
-        "Sundered Sky"
+        "Lich Bane",
+        "Shadowflame"
       ],
-      "item3": "Black Cleaver",
-      "item4": "Death's Dance",
-      "item5": "Sterak's Gage",
+      "item3": "Zhonya's Hourglass",
+      "item4": "Rabadon's Deathcap",
+      "item5": "Stormsurge",
       "forbidden": [
-        "3031"
+        "3031",
+        "6692",
+        "6610",
+        "3071",
+        "3053",
+        "6333"
       ],
       "reasons": [
-        "Eclipse + Cielo Desgarrado te dan daño sostenido y aguante en peleas cortas.",
-        "Cuchilla Oscura + Sterak te permiten aguantar el foco en mid-game."
+        "Maldición del Liche + Llamasombría maximizan el burst AP de tus combos sobre objetivos blandos.",
+        "Reloj de Arena de Zhonya + Rabadon te permiten entrar al carry rival y sobrevivir el contragolpe."
       ]
     },
     "Maokai": {
@@ -3381,6 +3388,16 @@
       ],
       "tree": "Precisión",
       "key": "Conquistador"
+    },
+    "Locke": {
+      "max": "Q > E > W",
+      "lvl13": [
+        "Q",
+        "E",
+        "W"
+      ],
+      "tree": "Dominación",
+      "key": "Electrocutar"
     }
   },
   "opponent_punish_windows": {

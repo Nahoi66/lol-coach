@@ -66,11 +66,27 @@ def _try_download_remote(url: str, timeout: float = 4.0) -> tuple[dict | None, s
         return None, str(exc)
 
 
+def _meta_timestamp(obj: dict | None) -> str:
+    if not isinstance(obj, dict):
+        return ""
+    return str(obj.get("updated_at") or "")
+
+
+def _bundled_is_newer(bundled: dict | None, other: dict | None) -> bool:
+    if not bundled:
+        return False
+    if not other:
+        return True
+    b_ts = _meta_timestamp(bundled)
+    o_ts = _meta_timestamp(other)
+    return bool(b_ts and (not o_ts or b_ts > o_ts))
+
+
 def load_meta_patch(force_refresh: bool = False) -> dict:
     """
     Carga meta_patch.json con prioridad:
-    1) Caché remota fresca (cache/meta_patch.json) si no expiró el TTL.
-    2) Descarga ligera desde URL remota (con timeout corto de 4s).
+    1) Caché remota fresca (cache/meta_patch.json) si no expiró el TTL y no es más vieja que el bundled.
+    2) Descarga ligera desde URL remota (con timeout corto de 4s), sin degradar un bundled más reciente.
     3) Fallback garantizado e inmediato al archivo empaquetado local (meta_patch.json).
     """
     global _loaded_meta, _meta_status
@@ -80,10 +96,11 @@ def load_meta_patch(force_refresh: bool = False) -> dict:
 
         url = get_remote_meta_url()
         now = time.time()
+        bundled = _read_json_file(BUNDLED_META_PATH)
 
-        # 1) Si ya hay caché remota válida y fresca (y no se forzó refresh), usarla directo sin bloquear
+        # 1) Si ya hay caché remota válida, fresca y al menos tan nueva como el bundled, usarla directo
         cached = _read_json_file(CACHED_META_PATH)
-        if cached and not force_refresh:
+        if cached and not force_refresh and not _bundled_is_newer(bundled, cached):
             age = now - CACHED_META_PATH.stat().st_mtime
             if age < CACHE_TTL_SECONDS:
                 _loaded_meta = cached
@@ -96,11 +113,11 @@ def load_meta_patch(force_refresh: bool = False) -> dict:
                 }
                 return _loaded_meta
 
-        # 2) Intentar actualizar desde URL remota si existe
+        # 2) Intentar actualizar desde URL remota si existe (sin degradar un bundled más reciente)
         remote_err = None
         if url:
             remote_data, remote_err = _try_download_remote(url, timeout=4.0)
-            if remote_data:
+            if remote_data and not _bundled_is_newer(bundled, remote_data):
                 _loaded_meta = remote_data
                 _meta_status = {
                     "source": "remote_fresh",
@@ -111,24 +128,24 @@ def load_meta_patch(force_refresh: bool = False) -> dict:
                 }
                 return _loaded_meta
 
-        # 3) Fallback: caché remota previa aunque haya vencido, o archivo local empaquetado
-        if cached:
-            _loaded_meta = cached
+        # 3) Si el bundled es más reciente que caché/remoto, usarlo inmediatamente
+        if bundled and (_bundled_is_newer(bundled, cached) or not cached):
+            _loaded_meta = bundled
             _meta_status = {
-                "source": "remote_cache_stale_fallback",
-                "patch": str(cached.get("patch", "--")),
+                "source": "bundled_local",
+                "patch": str(bundled.get("patch", "--")),
                 "url": url,
                 "checked_at": now,
                 "error": remote_err,
             }
             return _loaded_meta
 
-        bundled = _read_json_file(BUNDLED_META_PATH)
-        if bundled:
-            _loaded_meta = bundled
+        # 4) Fallback: caché remota previa aunque haya vencido
+        if cached:
+            _loaded_meta = cached
             _meta_status = {
-                "source": "bundled_local",
-                "patch": str(bundled.get("patch", "--")),
+                "source": "remote_cache_stale_fallback",
+                "patch": str(cached.get("patch", "--")),
                 "url": url,
                 "checked_at": now,
                 "error": remote_err,
