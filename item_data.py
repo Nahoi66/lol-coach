@@ -221,9 +221,12 @@ def map_id_for_mode(game_mode: str) -> str:
 
 
 def get_item_icon_url(item_id: str | None) -> str | None:
-    if not item_id:
+    if item_id is None:
         return None
-    return f"https://ddragon.leagueoflegends.com/cdn/{_version}/img/item/{item_id}.png"
+    sid = str(item_id).strip()
+    if not sid or not sid.isdigit() or int(sid) <= 0:
+        return None
+    return f"https://ddragon.leagueoflegends.com/cdn/{_version}/img/item/{sid}.png"
 
 
 def get_item_components(item_id: str | None, map_id: str = "11", owned_ids: list[str] | set[str] | None = None) -> dict | None:

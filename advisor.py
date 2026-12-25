@@ -2016,6 +2016,34 @@ _REASON_ITEM_SIGNATURES: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
     (("lanza de shojin", "shojin"), ("shojin",)),
     (("espada fantasma de youmuu", "youmuu"), ("youmuu",)),
     (("el coleccionista", "la recaudadora"), ("coleccionista", "recaudadora")),
+    (("eclipse",), ("eclipse",)),
+    (("cielo desgarrado", "sundered sky"), ("cielo desgarrado", "desgarrado")),
+    (("descarga tormentosa", "sobrecarga tormentosa", "stormsurge"), ("tormentosa", "stormsurge")),
+    (("hexoptics", "c44"), ("hexoptics", "c44")),
+    (("arcoescudo inmortal", "arcoescudo"), ("arcoescudo",)),
+    (("hidra voraz", "hidra titánica", "hidra titanica", "hidra profana"), ("hidra",)),
+    (("medallón de los solari", "solari"), ("solari",)),
+    (("promesa del caballero",), ("caballero",)),
+    (("antorcha de fuego negro", "fuego negro"), ("fuego negro", "antorcha")),
+    (("vara de las edades",), ("edades",)),
+    (("creagrietas",), ("creagrietas",)),
+    (("impulso cósmico", "impulso cosmico"), ("impulso",)),
+    (("cañón de fuego rápido", "canon de fuego rapido"), ("cañón", "canon")),
+    (("hojas de aceleración de navori", "navori"), ("navori",)),
+    (("puñal de statikk", "statikk"), ("statikk",)),
+    (("flechas salvajes de yun tal", "yun tal"), ("yun tal",)),
+    (("la sanguinaria", "sanguinaria"), ("sanguinaria",)),
+    (("filo de la noche",), ("filo de la noche",)),
+    (("oportunidad",), ("oportunidad",)),
+    (("cicloespada voltaica", "cicloespada"), ("cicloespada",)),
+    (("rompecascos",), ("rompecascos",)),
+    (("corazón de acero", "corazon de acero"), ("acero",)),
+    (("égida de fuego solar", "egida de fuego solar", "fuego solar"), ("fuego solar",)),
+    (("redención", "redencion"), ("redención", "redencion")),
+    (("pebetero ardiente", "pebetero"), ("pebetero",)),
+    (("mandato imperial",), ("mandato",)),
+    (("shurelya",), ("shurelya",)),
+    (("ecos de helia", "helia"), ("helia",)),
 ]
 
 
@@ -2032,7 +2060,7 @@ def _describe_actual_item_reason(item_name: str, threats: dict) -> str:
         return f"{item_name} aplica Heridas Graves{extra} para cortar la curación rival."
     if any(k in low for k in ("vacío", "vacio", "cripta", "dominik", "serylda", "terminus", "cuchilla oscura")):
         return f"{item_name} aporta penetración clave para derretir a la frontline enemiga."
-    if any(k in low for k in ("rabadon", "llamasombr", "infinito", "lumbr", "liandry")):
+    if any(k in low for k in ("liche", "tormentosa", "rabadon", "llamasombr", "infinito", "lumbr", "liandry")):
         return f"{item_name} multiplica tu pico de daño en mid/late game para cerrar peleas rápido."
     if any(k in low for k in ("malmortius", "rookern", "fuerza de la naturaleza", "final del ingenio")):
         return f"{item_name} refuerza tu resistencia mágica contra las amenazas AP del equipo rival."
@@ -2819,14 +2847,19 @@ def get_live_build_advice(
         cname = normalize_champ_name(e.get("champion", ""))
         resolved_es = []
         item_icons = []
-        raw_ids = [str(i).strip() for i in (e.get("item_ids") or []) if str(i).strip()]
+        raw_ids = [
+            str(i).strip()
+            for i in (e.get("item_ids") or [])
+            if str(i).strip().isdigit() and int(str(i).strip()) > 0
+        ]
         if raw_ids:
             for iid in raw_ids:
                 r_it = resolve_item(iid, map_id=map_id, archetype=archetype)
                 name_es = r_it["name"] if r_it.get("valid") and not r_it.get("replaced") else iid
-                icon_url = f"https://ddragon.leagueoflegends.com/cdn/{patch_ver}/img/item/{iid}.png"
+                icon_url = get_item_icon_url(iid)
                 resolved_es.append(name_es)
-                item_icons.append({"id": iid, "name": name_es, "icon": icon_url})
+                if icon_url:
+                    item_icons.append({"id": iid, "name": name_es, "icon": icon_url})
         else:
             for raw_it in e.get("items", []):
                 r_it = resolve_item(raw_it, map_id=map_id, archetype=archetype)
