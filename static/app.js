@@ -780,10 +780,61 @@ function renderMatchDetailHtml(g, matchId) {
     ? `<div class="ef-sync-hint">⏳ Snapshot temporal de partida en vivo — sincronizando daño, oro y objetivos desde Riot API...</div>`
     : '';
 
+  // Bloque colapsable 🧩 Análisis de Draft & Composiciones (100% determinista)
+  let draftReviewHtml = '';
+  const dr = det.draft_review;
+  if (dr && dr.ally_comp && dr.enemy_comp) {
+    const diagItems = (dr.diagnosis || []).map(txt => `<li>${txt}</li>`).join('');
+    let pickBlockHtml = '';
+    if (!dr.is_aram && dr.my_champ) {
+      const vCls = dr.pick_verdict_cls === 'good' ? 'dr-v-good' : (dr.pick_verdict_cls === 'warn' ? 'dr-v-warn' : 'dr-v-mid');
+      const myIco = dr.my_champ_icon ? `<img class="duel-ico" src="${dr.my_champ_icon}" alt="${dr.my_champ}" />` : '';
+      const ideals = Array.isArray(dr.ideal_picks) ? dr.ideal_picks : [];
+      const idealsHtml = ideals.length
+        ? ideals.map(ip => {
+            const ic = ip.icon ? `<img class="duel-ico" src="${ip.icon}" alt="${ip.name}" />` : '';
+            return `<span class="dr-ideal-chip" title="${(ip.reason || '').replace(/"/g, '&quot;')}">${ic}<strong>${ip.name}</strong></span>`;
+          }).join(' ')
+        : '<span class="muted">--</span>';
+      const sl = dr.stage_lines || {};
+      const stagesHtml = (sl.early || sl.mid || sl.late)
+        ? `<div class="dr-stages-grid">
+            <div class="dr-stage-item"><span class="dr-st-lbl">🌅 Early</span><span>${sl.early || ''}</span></div>
+            <div class="dr-stage-item"><span class="dr-st-lbl">☀️ Mid</span><span>${sl.mid || ''}</span></div>
+            <div class="dr-stage-item"><span class="dr-st-lbl">🌙 Late</span><span>${sl.late || ''}</span></div>
+          </div>`
+        : '';
+      pickBlockHtml = `<div class="dr-pick-row">
+        <div class="dr-pick-mine">
+          <span class="muted">Tu pick:</span> ${myIco}<strong>${dr.my_champ}</strong>
+          <span class="dr-verdict-pill ${vCls}">${dr.pick_verdict || '⚖️ Situacional'}</span>
+        </div>
+        <div class="dr-pick-ideals">
+          <span class="muted">Ideal:</span> ${idealsHtml}
+        </div>
+      </div>${stagesHtml}`;
+    }
+    draftReviewHtml = `<details class="dr-card" open>
+      <summary class="dr-summary">
+        <span class="dr-title">🧩 Análisis de Draft & Composiciones</span>
+        <span class="dr-comp-matchup">
+          <span class="dr-comp-pill ally">Tu equipo: <strong>${dr.ally_comp}</strong></span>
+          <span class="muted">vs</span>
+          <span class="dr-comp-pill enemy">Rival: <strong>${dr.enemy_comp}</strong></span>
+        </span>
+      </summary>
+      <div class="dr-body">
+        ${pickBlockHtml}
+        ${diagItems ? `<ul class="dr-diag-list">${diagItems}</ul>` : ''}
+      </div>
+    </details>`;
+  }
+
   return `<div class="match-detail-box op-detail-wrap">
     ${verdictBanner}
     ${syncHintHtml}
     ${duelStripHtml}
+    ${draftReviewHtml}
     ${renderTeamBlock(det.allies, 'Tu Equipo', allyWin, true)}
     ${vsStripHtml}
     ${renderTeamBlock(det.enemies, 'Equipo Rival', enemyWin, false)}
@@ -2720,7 +2771,7 @@ let _fbImageBlob = null;
 let _fbImageMime = 'image/webp';
 let _fbImageName = 'feedback.webp';
 let _fbPreviewUrl = null;
-let _cachedAppVersion = '1.0.10';
+let _cachedAppVersion = '1.0.11';
 
 function clearFeedbackImage() {
   _fbImageBlob = null;

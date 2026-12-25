@@ -1014,27 +1014,35 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
             legacy_key = f"{g.get('Fecha', '')}|{c}"
             mkey = str(g.get("Match_ID") or "").strip() or legacy_key
             raw_det = all_details.get(mkey) or all_details.get(legacy_key)
-            if isinstance(raw_det, dict) and config.ACCOUNT_NAME:
-                acc_l = config.ACCOUNT_NAME.strip().lower()
-                acc_base = acc_l.split("#", 1)[0].strip()
-                all_p = list(raw_det.get("allies") or []) + list(raw_det.get("enemies") or [])
-                matched_active = any(
-                    str(p.get("name") or "").strip().lower() in (acc_l, acc_base)
-                    for p in all_p
-                    if isinstance(p, dict)
-                )
-                if matched_active:
-                    raw_det = {
-                        **raw_det,
-                        "allies": [
-                            {**p, "is_me": str(p.get("name") or "").strip().lower() in (acc_l, acc_base)}
-                            for p in (raw_det.get("allies") or [])
-                        ],
-                        "enemies": [
-                            {**p, "is_me": str(p.get("name") or "").strip().lower() in (acc_l, acc_base)}
-                            for p in (raw_det.get("enemies") or [])
-                        ],
-                    }
+            if isinstance(raw_det, dict):
+                if config.ACCOUNT_NAME:
+                    acc_l = config.ACCOUNT_NAME.strip().lower()
+                    acc_base = acc_l.split("#", 1)[0].strip()
+                    all_p = list(raw_det.get("allies") or []) + list(raw_det.get("enemies") or [])
+                    matched_active = any(
+                        str(p.get("name") or "").strip().lower() in (acc_l, acc_base)
+                        for p in all_p
+                        if isinstance(p, dict)
+                    )
+                    if matched_active:
+                        raw_det = {
+                            **raw_det,
+                            "allies": [
+                                {**p, "is_me": str(p.get("name") or "").strip().lower() in (acc_l, acc_base)}
+                                for p in (raw_det.get("allies") or [])
+                            ],
+                            "enemies": [
+                                {**p, "is_me": str(p.get("name") or "").strip().lower() in (acc_l, acc_base)}
+                                for p in (raw_det.get("enemies") or [])
+                            ],
+                        }
+                try:
+                    from draft_review import analyze_post_game_draft
+                    d_rev = analyze_post_game_draft(g, raw_det)
+                    if d_rev:
+                        raw_det = {**raw_det, "draft_review": d_rev}
+                except Exception:
+                    pass
             out.append(
                 {
                     **g,
