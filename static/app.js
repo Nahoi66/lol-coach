@@ -1463,7 +1463,13 @@ function renderLiveGame(data) {
   if (hudMis) {
     const mcObj = data.micro_challenge;
     if (mcObj && mcObj.title) {
-      hudMis.textContent = `${mcObj.title}${mcObj.badge ? ' · ' + mcObj.badge : ''}`;
+      let shortGoal = String(mcObj.title)
+        .replace(/^🎯\s*/u, '')
+        .replace(/^Misi[oó]n(?:\s+de\s+la\s+partida|\s+ARAM)?\s*:\s*/i, '')
+        .replace(/^(?:Terminar\s+con|Mantener|Farmear|Alcanzar|Lograr|Llegar\s+a)\s+/i, '')
+        .trim();
+      hudMis.textContent = `🎯 ${shortGoal}`;
+      hudMis.setAttribute('data-tip', mcObj.detail ? `${mcObj.title} — ${mcObj.detail}` : mcObj.title);
       hudMis.classList.remove('hidden');
     } else {
       hudMis.classList.add('hidden');
@@ -1646,13 +1652,6 @@ function renderLiveGame(data) {
     </tr>`;
   }).join('');
     wrap.innerHTML = `<table><thead><tr><th>Rival</th><th>K/D/A</th><th>CS</th><th>Ítems</th></tr></thead><tbody>${rows}</tbody></table>`;
-  }
-
-  const alerts = (data.voice && data.voice.recent_alerts) || [];
-  if (alerts.length > 0) {
-    setList('voice-alerts-list', alerts);
-  } else {
-    setList('voice-alerts-list', ['Sin avisos todavía (Min 14 ADC · 4 muertes · Min 15 CS bajo).']);
   }
 }
 

@@ -2666,9 +2666,16 @@ def get_live_build_advice(
             item_5 = "Arcoescudo Inmortal" if map_id_for_mode(game_mode) == "12" else "Ángel Guardián"
         else:
             item_5 = "La Sanguinaria"
+        _item3_clean = item_3.split('(')[0].strip()
+        if "Recordatorio Mortal" in item_3:
+            _item3_reason = f"{_item3_clean} atraviesa la armadura y curación de su frontline mientras kiteas con W y R."
+        elif "Dominik" in item_3:
+            _item3_reason = f"{_item3_clean} atraviesa la armadura de su frontline mientras kiteas con W y R."
+        else:
+            _item3_reason = f"{_item3_clean} potencia tu daño crítico sostenido mientras kiteas con W y R."
         kit_reasons = [
             f"{core_1} + {core_2} maximizan la cadencia de tu Q y mantienen el slow constante de tu pasiva.",
-            f"{item_3.split('(')[0].strip()} asegura daño real sobre su frontline mientras kiteas con R y E.",
+            _item3_reason,
         ]
 
     elif champ == "Varus":
