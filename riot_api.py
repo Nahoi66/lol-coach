@@ -608,6 +608,92 @@ def build_stage_improvement_plan(
     return cards
 
 
+def classify_sr_zone(x: float, y: float, team_id: int = 100) -> str:
+    """
+    Clasifica una coordenada (x, y) de la Grieta del Invocador (14870 x 14980, origen abajo-izquierda)
+    en su zona táctica real. team_id=100 (Azul, abajo-izq), team_id=200 (Rojo, arriba-der).
+    """
+    is_blue = int(team_id or 100) == 100
+    if x < 3500 and y < 3500:
+        return "Base Aliada" if is_blue else "Base Rival"
+    if x > 11350 and y > 11450:
+        return "Base Rival" if is_blue else "Base Aliada"
+    if (x < 2700 and y >= 3500) or (y > 12200 and x <= 11350):
+        return "Línea Top"
+    if (y < 2700 and x >= 3500) or (x > 12150 and y <= 11450):
+        return "Línea Bot"
+    if abs((x + y) - 14900) <= 1950 and x < 6800 and y > 7400:
+        return "Río Superior"
+    if abs((x + y) - 14900) <= 1950 and x > 7400 and y < 6800:
+        return "Río Inferior"
+    if abs(x - y) <= 1550:
+        return "Línea Mid"
+    if (x + y) < 14900:
+        return "Jungla Aliada" if is_blue else "Jungla Rival"
+    return "Jungla Rival" if is_blue else "Jungla Aliada"
+
+
+def _fmt_mmss(sec: int) -> str:
+    sec = max(0, int(sec or 0))
+    return f"{sec // 60}:{sec % 60:02d}"
+
+
+def build_death_heatmap_summary(tl_items: list[dict], main_role: str, dd_ver: str) -> dict | None:
+    """Construye el resumen acumulado de ubicaciones de muertes (solo Grieta del Invocador)."""
+    deaths: list[dict] = []
+    games_with_map = 0
+    for it in tl_items or []:
+        ev_d = it.get("deaths")
+        if isinstance(ev_d, list):
+            games_with_map += 1
+            deaths.extend(ev_d)
+    if games_with_map == 0:
+        return None
+
+    counts = {"all": len(deaths), "early": 0, "mid": 0, "late": 0}
+    zone_counts: dict[str, int] = {}
+    zone_phase_counts: dict[tuple[str, str], int] = {}
+    for ev in deaths:
+        ph = ev.get("phase") or "mid"
+        if ph in counts:
+            counts[ph] += 1
+        zn = ev.get("zone") or "Línea Mid"
+        zone_counts[zn] = zone_counts.get(zn, 0) + 1
+        zone_phase_counts[(zn, ph)] = zone_phase_counts.get((zn, ph), 0) + 1
+
+    phase_labels = {"early": "Early Game (0–14m)", "mid": "Mid Game (14–25m)", "late": "Late Game (25m+)"}
+    top_zones = []
+    hot_zone = None
+    if deaths:
+        sorted_z = sorted(zone_counts.items(), key=lambda x: (-x[1], x[0]))
+        for zn, cnt in sorted_z[:3]:
+            top_zones.append({"zone": zn, "count": cnt, "pct": int(round((cnt / len(deaths)) * 100.0))})
+        top_zn, top_cnt = sorted_z[0]
+        top_pct = int(round((top_cnt / len(deaths)) * 100.0))
+        best_ph = max(
+            ("early", "mid", "late"),
+            key=lambda p: zone_phase_counts.get((top_zn, p), 0),
+        )
+        hot_zone = {
+            "zone": top_zn,
+            "count": top_cnt,
+            "pct": top_pct,
+            "phase": best_ph,
+            "phase_label": phase_labels[best_ph],
+            "insight": f"Tu zona de mayor riesgo ({top_pct}% de muertes): {top_zn} en {phase_labels[best_ph]}.",
+        }
+
+    return {
+        "map_url": f"https://ddragon.leagueoflegends.com/cdn/{dd_ver}/img/map/map11.png",
+        "role": main_role,
+        "games": games_with_map,
+        "deaths": deaths,
+        "counts": counts,
+        "top_zones": top_zones,
+        "hot_zone": hot_zone,
+    }
+
+
 def _gpi_piecewise_score(
     val: float,
     cur_avg: float,
@@ -1222,7 +1308,19 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
                 ),
                 None,
             )
-            tl_targets.append((str(mid_str), int(me_pid), int(opp["participantId"]) if opp and opp.get("participantId") else None, role_lbl))
+            pid_map = {
+                int(p.get("participantId")): normalize_champ_name(p.get("championName", ""))
+                for p in parts
+                if p.get("participantId") is not None
+            }
+            tl_targets.append((
+                str(mid_str),
+                int(me_pid),
+                int(opp["participantId"]) if opp and opp.get("participantId") else None,
+                role_lbl,
+                int(my_team_id or 100),
+                pid_map,
+            ))
 
         dmg_sh_val = (my_dmg / team_dmg) * 100.0
         gold_sh_val = (my_gold / team_gold) * 100.0
@@ -1534,8 +1632,8 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
     played_with.sort(key=lambda x: (-x["games"], -x["wr_pct"]))
 
     # 4) Match-V5 Timeline (priorizando partidas del rol principal para no mezclar CS/Visión de otros roles)
-    def _fetch_tl(target: tuple[str, int, int | None, str]) -> dict | None:
-        mid_s, m_pid, o_pid, r_lbl = target
+    def _fetch_tl(target: tuple) -> dict | None:
+        mid_s, m_pid, o_pid, r_lbl, m_tid, pid_map = target
         code, tdata = _riot_get(f"https://{reg_host}/lol/match/v5/matches/{mid_s}/timeline", key, timeout=7.0)
         if code != 200 or not isinstance(tdata, dict):
             return None
@@ -1548,10 +1646,21 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
             if "totalGold" in my_f and "totalGold" in op_f:
                 gd15 = int(my_f["totalGold"]) - int(op_f["totalGold"])
         e_d = m_d = l25_d = l_d = s_d = 0
+        death_pts: list[dict] = []
+        kill_pts: list[dict] = []
         for fr in frames:
             for ev in fr.get("events") or []:
-                if ev.get("type") == "CHAMPION_KILL" and ev.get("victimId") == m_pid:
-                    ts = int(ev.get("timestamp", 0) or 0)
+                if ev.get("type") != "CHAMPION_KILL":
+                    continue
+                vic = ev.get("victimId")
+                kil = ev.get("killerId")
+                ts = int(ev.get("timestamp", 0) or 0)
+                phase = "early" if ts < 840000 else ("mid" if ts < 1500000 else "late")
+                pos = ev.get("position") or {}
+                px = pos.get("x")
+                py = pos.get("y")
+                sec = max(0, int(round(ts / 1000.0)))
+                if vic == m_pid:
                     if ts < 840000:
                         e_d += 1
                     else:
@@ -1563,14 +1672,35 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
                     assists = ev.get("assistingParticipantIds") or []
                     if len(assists) == 0:
                         s_d += 1
+                    if isinstance(px, (int, float)) and isinstance(py, (int, float)):
+                        death_pts.append({
+                            "x": int(round(px)),
+                            "y": int(round(py)),
+                            "min": _fmt_mmss(sec),
+                            "phase": phase,
+                            "opp": pid_map.get(int(kil or 0), "Torre/Súbdito" if not kil else "Rival"),
+                            "zone": classify_sr_zone(px, py, m_tid),
+                        })
+                elif kil == m_pid and isinstance(px, (int, float)) and isinstance(py, (int, float)):
+                    kill_pts.append({
+                        "x": int(round(px)),
+                        "y": int(round(py)),
+                        "min": _fmt_mmss(sec),
+                        "phase": phase,
+                        "opp": pid_map.get(int(vic or 0), "Rival"),
+                        "zone": classify_sr_zone(px, py, m_tid),
+                    })
         dur_min = max(0, len(frames) - 1)
         return {
+            "match_id": mid_s,
             "gd15": gd15,
             "early_deaths": e_d,
             "mid_deaths": m_d,
             "late25_deaths": l25_d,
             "late_deaths": l_d,
             "solo_deaths": s_d,
+            "deaths": death_pts,
+            "kills": kill_pts,
             "has_split": True,
             "reached_25": dur_min >= 25,
             "role": r_lbl,
@@ -1583,7 +1713,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
     tl_results = []
     if worker_timelines is not None:
         # En Modo Worker, el Worker ya nos entregó los resúmenes de Timeline cacheados en D1
-        for mid_s, m_pid, o_pid, r_lbl in chosen_tl_targets:
+        for mid_s, m_pid, o_pid, r_lbl, m_tid, pid_map in chosen_tl_targets:
             tsum = worker_timelines.get(mid_s)
             if not isinstance(tsum, dict):
                 continue
@@ -1594,13 +1724,42 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
             d_info = (tsum.get("deathsByPid") or {}).get(str(m_pid)) or {}
             has_split = "mid" in d_info or "late25" in d_info or "durationMin" in tsum
             dur_min = int(tsum.get("durationMin", 0) or 0)
+            ev_pid = (tsum.get("eventsByPid") or {}).get(str(m_pid))
+            death_pts = None
+            kill_pts = None
+            if isinstance(ev_pid, dict):
+                death_pts = [
+                    {
+                        "x": int(e.get("x", 0)),
+                        "y": int(e.get("y", 0)),
+                        "min": _fmt_mmss(int(e.get("s", 0) or 0)),
+                        "phase": str(e.get("p") or "mid"),
+                        "opp": pid_map.get(int(e.get("o") or 0), "Torre/Súbdito" if not e.get("o") else "Rival"),
+                        "zone": classify_sr_zone(float(e.get("x", 0)), float(e.get("y", 0)), m_tid),
+                    }
+                    for e in (ev_pid.get("d") or [])
+                ]
+                kill_pts = [
+                    {
+                        "x": int(e.get("x", 0)),
+                        "y": int(e.get("y", 0)),
+                        "min": _fmt_mmss(int(e.get("s", 0) or 0)),
+                        "phase": str(e.get("p") or "mid"),
+                        "opp": pid_map.get(int(e.get("o") or 0), "Rival"),
+                        "zone": classify_sr_zone(float(e.get("x", 0)), float(e.get("y", 0)), m_tid),
+                    }
+                    for e in (ev_pid.get("k") or [])
+                ]
             tl_results.append({
+                "match_id": mid_s,
                 "gd15": gd15,
                 "early_deaths": int(d_info.get("early", 0) or 0),
                 "mid_deaths": int(d_info.get("mid", 0) or 0),
                 "late25_deaths": int(d_info.get("late25", 0) or 0),
                 "late_deaths": int(d_info.get("late", 0) or 0),
                 "solo_deaths": int(d_info.get("solo", 0) or 0),
+                "deaths": death_pts,
+                "kills": kill_pts,
                 "has_split": bool(has_split),
                 "reached_25": dur_min >= 25 if has_split else False,
                 "role": r_lbl,
@@ -1608,6 +1767,19 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
     elif chosen_tl_targets:
         with ThreadPoolExecutor(max_workers=4) as pool:
             tl_results = [r for r in pool.map(_fetch_tl, chosen_tl_targets) if r]
+
+    # Adjuntar mapa por partida (muertes + kills) al detail_snapshot de cada partida antes de importar a historial
+    tl_by_mid = {str(r.get("match_id") or ""): r for r in tl_results if r.get("match_id")}
+    sr_map_url = f"https://ddragon.leagueoflegends.com/cdn/{dd_ver}/img/map/map11.png"
+    for h_ent in history_import_rows:
+        h_mid = str(h_ent.get("Match_ID") or "")
+        tl_m = tl_by_mid.get(h_mid)
+        if tl_m and isinstance(tl_m.get("deaths"), list) and isinstance(h_ent.get("detail_snapshot"), dict):
+            h_ent["detail_snapshot"]["match_map"] = {
+                "map_url": sr_map_url,
+                "deaths": tl_m["deaths"],
+                "kills": tl_m.get("kills") or [],
+            }
 
     # Filtrar métricas por rol principal si tiene >= 3 partidas (evita que Support distorsione CS@10 de ADC)
     rm_main = role_metrics.get(main_role)
@@ -1739,6 +1911,8 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
             f"Para consolidar en {bm['nxt_label']}, empuja tu GD@15 ({'+' if avg_gd15 >= 0 else ''}{avg_gd15}g) y convierte peleas en torres."
         )
 
+    death_heatmap = build_death_heatmap_summary(tl_use, main_role, dd_ver)
+
     micro_macro = {
         "micro_score": micro_score,
         "macro_score": macro_score,
@@ -1761,6 +1935,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         "focus_tag": focus_tag,
         "verdict": verdict,
         "stage_plan": stage_plan,
+        "death_heatmap": death_heatmap,
         "tl_games": tl_n,
         "late25_games": len(tl_25),
         "is_sup": is_sup_main,

@@ -2466,6 +2466,178 @@ body.compact-mode .mm-metrics {
   white-space: pre-line;
   line-height: 1.4;
 }
+
+/* ===== 🗺️ MAPA DE UBICACIONES / CALOR DE MUERTES POST-PARTIDA (HEXTECH) ===== */
+.hm-profile-wrap {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(11, 18, 34, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+}
+.hm-profile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.hm-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.hm-filter-btn {
+  border: 1px solid var(--border);
+  background: rgba(15, 24, 42, 0.85);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.hm-filter-btn:hover { color: var(--text); border-color: rgba(56, 189, 248, 0.45); }
+.hm-filter-btn.active {
+  background: rgba(226, 177, 91, 0.18);
+  border-color: #e2b15b;
+  color: #fde68a;
+}
+.hm-profile-grid {
+  display: grid;
+  grid-template-columns: 224px 1fr;
+  gap: 16px;
+  align-items: center;
+}
+.hm-canvas {
+  position: relative;
+  width: 224px;
+  height: 224px;
+  border-radius: 10px;
+  background-size: cover;
+  background-position: center;
+  border: 1.5px solid rgba(226, 177, 91, 0.5);
+  box-shadow: 0 6px 20px rgba(2, 6, 23, 0.55), inset 0 0 0 1px rgba(56, 189, 248, 0.2);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.hm-canvas-sm {
+  width: 204px;
+  height: 204px;
+}
+.hm-darken {
+  position: absolute;
+  inset: 0;
+  background: rgba(7, 12, 23, 0.42);
+  pointer-events: none;
+}
+.hm-halo {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(239, 68, 68, 0.52) 0%, rgba(239, 68, 68, 0.18) 48%, rgba(239, 68, 68, 0) 75%);
+  pointer-events: none;
+}
+.hm-dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  cursor: pointer;
+  z-index: 2;
+  transition: transform 0.12s ease;
+}
+.hm-dot:hover {
+  transform: translate(-50%, -50%) scale(1.45);
+  z-index: 5;
+}
+.hm-dot-death {
+  background: #f87171;
+  border: 1.5px solid #fee2e2;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.95);
+}
+.hm-dot-kill {
+  background: #facc15;
+  border: 1.5px solid #fef9c3;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.9);
+}
+.hm-side-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.hm-insight-box {
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(226, 177, 91, 0.14), rgba(226, 177, 91, 0.04));
+  border: 1px solid rgba(226, 177, 91, 0.42);
+  border-left: 3px solid #e2b15b;
+  font-size: 0.82rem;
+  color: var(--text);
+  line-height: 1.35;
+}
+.hm-zones-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hm-zone-row {
+  display: grid;
+  grid-template-columns: 126px 1fr 72px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+.hm-zone-name { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-zone-track { height: 7px; border-radius: 999px; background: rgba(148, 163, 184, 0.16); overflow: hidden; }
+.hm-zone-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ef4444, #f59e0b); }
+.hm-zone-pct { text-align: right; font-weight: 700; color: #fca5a5; font-variant-numeric: tabular-nums; }
+.hm-phase-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.77rem;
+  color: var(--text);
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: rgba(15, 24, 42, 0.75);
+  border: 1px solid var(--border);
+}
+.hm-match-details { margin-top: 8px; }
+.hm-pill-d { color: #fca5a5; font-size: 0.75rem; font-weight: 700; }
+.hm-pill-k { color: #fde047; font-size: 0.75rem; font-weight: 700; margin-left: 10px; }
+.hm-match-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 12px;
+  flex-wrap: wrap;
+}
+.hm-match-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1 1 220px;
+  font-size: 0.8rem;
+  color: var(--text);
+}
+.hm-leg-row { display: flex; align-items: center; gap: 8px; }
+.hm-leg-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.hm-leg-dot.death { background: #f87171; border: 1.5px solid #fee2e2; box-shadow: 0 0 6px #ef4444; }
+.hm-leg-dot.kill { background: #facc15; border: 1.5px solid #fef9c3; box-shadow: 0 0 6px #facc15; }
+.hm-leg-note { font-size: 0.74rem; }
+
+@media (max-width: 720px) {
+  .hm-profile-grid { grid-template-columns: 1fr; justify-items: center; }
+  .hm-side-summary { width: 100%; }
+  .hm-zone-row { grid-template-columns: 112px 1fr 64px; }
+}
 .pool-plan-box {
   display: flex;
   flex-direction: column;

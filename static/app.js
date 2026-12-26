@@ -834,16 +834,91 @@ function renderMatchDetailHtml(g, matchId) {
     </details>`;
   }
 
+  // Bloque colapsable 🗺️ Mapa de Ubicaciones Post-Partida (solo Grieta del Invocador, nunca ARAM)
+  let matchMapHtml = '';
+  const mmMap = det.match_map;
+  if (!isUnrankedLive && colaStr !== 'ARAM' && mmMap && (Array.isArray(mmMap.deaths) || Array.isArray(mmMap.kills))) {
+    const dPts = Array.isArray(mmMap.deaths) ? mmMap.deaths : [];
+    const kPts = Array.isArray(mmMap.kills) ? mmMap.kills : [];
+    if (dPts.length > 0 || kPts.length > 0) {
+      const mapUrl = mmMap.map_url || 'https://ddragon.leagueoflegends.com/cdn/16.24.1/img/map/map11.png';
+      const dotsHtml = [
+        ...dPts.map(ev => _renderMapDotHtml(ev, 'death')),
+        ...kPts.map(ev => _renderMapDotHtml(ev, 'kill')),
+      ].join('');
+      const halosHtml = dPts.map(ev => _renderMapHaloHtml(ev)).join('');
+      matchMapHtml = `<details class="dr-details hm-match-details" onclick="event.stopPropagation()">
+        <summary class="dr-summary">
+          <span class="dr-sum-left">🗺️ <strong>Mapa de Ubicaciones</strong></span>
+          <span class="dr-sum-right">
+            <span class="hm-pill-d">☠️ ${dPts.length} muertes</span>
+            <span class="hm-pill-k">⚔️ ${kPts.length} kills</span>
+          </span>
+        </summary>
+        <div class="hm-match-body">
+          <div class="hm-canvas hm-canvas-sm" style="background-image:url('${mapUrl}');">
+            <div class="hm-darken"></div>
+            ${halosHtml}
+            ${dotsHtml}
+          </div>
+          <div class="hm-match-legend">
+            <div class="hm-leg-row"><span class="hm-leg-dot death"></span><strong>Muertes (${dPts.length})</strong> — pasa el mouse sobre cada punto para ver minuto, rival y zona.</div>
+            <div class="hm-leg-row"><span class="hm-leg-dot kill"></span><strong>Kills (${kPts.length})</strong> — ubicaciones donde conseguiste asesinatos.</div>
+            <div class="hm-leg-note muted">Coordenadas reales de Grieta del Invocador (Match-V5 Timeline).</div>
+          </div>
+        </div>
+      </details>`;
+    }
+  }
+
   return `<div class="match-detail-box op-detail-wrap">
     ${verdictBanner}
     ${syncHintHtml}
     ${duelStripHtml}
     ${draftReviewHtml}
+    ${matchMapHtml}
     ${renderTeamBlock(det.allies, 'Tu Equipo', allyWin, true)}
     ${vsStripHtml}
     ${renderTeamBlock(det.enemies, 'Equipo Rival', enemyWin, false)}
     ${noteEditor}
   </div>`;
+}
+
+function _srCoordPct(x, y) {
+  const left = Math.max(2, Math.min(98, (Number(x || 0) / 14870) * 100));
+  const top = Math.max(2, Math.min(98, (1 - (Number(y || 0) / 14980)) * 100));
+  return { left: left.toFixed(2), top: top.toFixed(2) };
+}
+
+function _renderMapHaloHtml(ev) {
+  const pos = _srCoordPct(ev.x, ev.y);
+  const ph = ev.phase || 'mid';
+  return `<span class="hm-halo" data-phase="${ph}" style="left:${pos.left}%;top:${pos.top}%;"></span>`;
+}
+
+function _renderMapDotHtml(ev, kind) {
+  const pos = _srCoordPct(ev.x, ev.y);
+  const ph = ev.phase || 'mid';
+  const phLbl = ph === 'early' ? 'Early 0–14m' : (ph === 'mid' ? 'Mid 14–25m' : 'Late 25m+');
+  const opp = String(ev.opp || 'Rival').replace(/"/g, '&quot;');
+  const zone = String(ev.zone || 'Grieta').replace(/"/g, '&quot;');
+  const minTxt = String(ev.min || '0:00');
+  if (kind === 'kill') {
+    return `<span class="hm-dot hm-dot-kill" data-phase="${ph}" style="left:${pos.left}%;top:${pos.top}%;" data-tip-title="⚔️ Min ${minTxt} · vs. ${opp}" data-tip="Kill en ${zone} (${phLbl})"></span>`;
+  }
+  return `<span class="hm-dot hm-dot-death" data-phase="${ph}" style="left:${pos.left}%;top:${pos.top}%;" data-tip-title="☠️ Min ${minTxt} · vs. ${opp}" data-tip="Muerte en ${zone} (${phLbl})"></span>`;
+}
+
+let _deathMapPhase = 'all';
+function setDeathMapPhase(phase) {
+  _deathMapPhase = phase || 'all';
+  document.querySelectorAll('#dash-death-map-pills .hm-filter-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-phase') === _deathMapPhase);
+  });
+  document.querySelectorAll('#dash-death-map-canvas .hm-dot, #dash-death-map-canvas .hm-halo').forEach(el => {
+    const show = _deathMapPhase === 'all' || el.getAttribute('data-phase') === _deathMapPhase;
+    el.classList.toggle('hidden', !show);
+  });
 }
 
 function setList(elId, items) {
@@ -2569,6 +2644,60 @@ function renderIdleDashboard(prof) {
           </div>
         </div>
       ` : ''}
+      ${(() => {
+        const hm = mm.death_heatmap;
+        if (!hm || !Array.isArray(hm.deaths) || hm.deaths.length === 0) return '';
+        const cnt = hm.counts || { all: hm.deaths.length, early: 0, mid: 0, late: 0 };
+        const tot = Math.max(1, cnt.all || hm.deaths.length);
+        const pctE = Math.round(((cnt.early || 0) / tot) * 100);
+        const pctM = Math.round(((cnt.mid || 0) / tot) * 100);
+        const pctL = Math.round(((cnt.late || 0) / tot) * 100);
+        const mapUrl = hm.map_url || 'https://ddragon.leagueoflegends.com/cdn/16.24.1/img/map/map11.png';
+        const halos = hm.deaths.map(ev => _renderMapHaloHtml(ev)).join('');
+        const dots = hm.deaths.map(ev => _renderMapDotHtml(ev, 'death')).join('');
+        const topZ = Array.isArray(hm.top_zones) ? hm.top_zones : [];
+        const zonesHtml = topZ.map((z, i) => `
+          <div class="hm-zone-row">
+            <span class="hm-zone-name">${i === 0 ? '🔥 ' : ''}${z.zone}</span>
+            <div class="hm-zone-track"><div class="hm-zone-fill" style="width:${z.pct}%;"></div></div>
+            <span class="hm-zone-pct">${z.pct}% <span class="muted">(${z.count})</span></span>
+          </div>`).join('');
+        const insightHtml = (hm.hot_zone && hm.hot_zone.insight)
+          ? `<div class="hm-insight-box">🔥 <strong>Zona caliente:</strong> ${hm.hot_zone.insight}</div>`
+          : '';
+        return `
+          <div class="hm-profile-wrap">
+            <div class="hm-profile-head">
+              <div>
+                <span class="stage-plan-title">🗺️ Mapa de Calor de Muertes</span>
+                <span class="muted" style="font-size:0.74rem;margin-left:8px;">Últimas ${hm.games || 0}p en ${hm.role || mm.main_role || 'tu rol'} · Grieta del Invocador</span>
+              </div>
+              <div id="dash-death-map-pills" class="hm-pills">
+                <button type="button" class="hm-filter-btn ${_deathMapPhase === 'all' ? 'active' : ''}" data-phase="all" onclick="setDeathMapPhase('all')">Todas (${cnt.all})</button>
+                <button type="button" class="hm-filter-btn ${_deathMapPhase === 'early' ? 'active' : ''}" data-phase="early" onclick="setDeathMapPhase('early')">Early (${cnt.early})</button>
+                <button type="button" class="hm-filter-btn ${_deathMapPhase === 'mid' ? 'active' : ''}" data-phase="mid" onclick="setDeathMapPhase('mid')">Mid (${cnt.mid})</button>
+                <button type="button" class="hm-filter-btn ${_deathMapPhase === 'late' ? 'active' : ''}" data-phase="late" onclick="setDeathMapPhase('late')">Late (${cnt.late})</button>
+              </div>
+            </div>
+            <div class="hm-profile-grid">
+              <div id="dash-death-map-canvas" class="hm-canvas" style="background-image:url('${mapUrl}');">
+                <div class="hm-darken"></div>
+                ${halos}
+                ${dots}
+              </div>
+              <div class="hm-side-summary">
+                ${insightHtml}
+                <div class="hm-zones-list">${zonesHtml}</div>
+                <div class="hm-phase-strip">
+                  <span>🌅 Early: <strong>${pctE}%</strong></span>
+                  <span>☀️ Mid: <strong>${pctM}%</strong></span>
+                  <span>🌙 Late: <strong>${pctL}%</strong></span>
+                </div>
+                <div class="muted" style="font-size:0.72rem;">Pasa el mouse sobre cualquier punto rojo para ver minuto, rival y zona exacta.</div>
+              </div>
+            </div>
+          </div>`;
+      })()}
     `;
   } else if (mmCard) {
     mmCard.classList.add('hidden');

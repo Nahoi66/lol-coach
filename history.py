@@ -235,6 +235,7 @@ def _save_match_detail(match_key: str, live_snapshot: dict, source: str = "live_
         "allies": _pack_team(live_snapshot.get("allies", []), ally_win),
         "enemies": _pack_team(live_snapshot.get("enemies", []), enemy_win),
         "teams_summary": ts,
+        "match_map": live_snapshot.get("match_map") if isinstance(live_snapshot.get("match_map"), dict) else None,
     }
     # Conservar las últimas 200 partidas detalladas 5v5 para no inflar el archivo
     if len(details) > 200:
@@ -395,14 +396,20 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
         # Siempre reemplazar un snapshot temporal de live_client por el detalle completo de Match-V5
         if isinstance(ent.get("detail_snapshot"), dict):
             prev_det = existing_details.get(detail_key)
+            has_new_map = isinstance(ent["detail_snapshot"].get("match_map"), dict)
             needs_upgrade = (
                 not isinstance(prev_det, dict)
                 or prev_det.get("source") != "match_v5"
                 or not prev_det.get("teams_summary")
+                or (has_new_map and not prev_det.get("match_map"))
             )
             if needs_upgrade:
                 _save_match_detail(detail_key, ent["detail_snapshot"], source="match_v5")
-                existing_details[detail_key] = {"source": "match_v5", "teams_summary": True}
+                existing_details[detail_key] = {
+                    "source": "match_v5",
+                    "teams_summary": True,
+                    "match_map": has_new_map or bool((prev_det or {}).get("match_map")),
+                }
         if mid and mid in existing_ids:
             # Rellenar Resultado / Vision / Pinks si la fila existente los tenía vacíos (sin duplicar)
             for ex_r in existing:
