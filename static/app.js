@@ -1734,13 +1734,9 @@ function renderBlock(block) {
           },
         ];
     chkEl.innerHTML = items.map(it => `
-      <div class="check-item htip-wrap ${it.ok ? 'ok' : 'bad'}">
+      <div class="check-item ${it.ok ? 'ok' : 'bad'}" data-tip-title="${String(it.htTitle || '').replace(/"/g, '&quot;')}" data-tip="${String(it.htBody || '').replace(/"/g, '&quot;')}">
         <span>${it.ok ? '✅' : '❌'} ${it.label}</span>
         <span class="check-val">${it.value}</span>
-        <div class="htip-card">
-          <div class="htip-title">${it.htTitle}</div>
-          <div class="htip-line">${it.htBody}</div>
-        </div>
       </div>
     `).join('');
   } else {
@@ -2097,24 +2093,20 @@ function renderIdleDashboard(prof) {
   if (gpiRow && Array.isArray(prof.gpi) && prof.gpi.length === 6) {
     const kpi = prof.kpis || {};
     const gpiTips = {
-      Combate: { full: 'Combate', tip: `KDA promedio: <strong>${kpi.kda || '--'}</strong> (${prof.avg_kills}/${prof.avg_deaths}/${prof.avg_assists}).` },
-      Farmeo: { full: 'Farmeo', tip: `Promedio actual: <strong>${prof.avg_cs_min} CS/min</strong>. Más farm = ítems más rápido.` },
-      'Superv.': { full: 'Supervivencia', tip: `Promedias <strong>${prof.avg_deaths} muertes/p</strong>. Bajar a ≤4.5 sube esta barra a verde.` },
-      Visión: { full: 'Visión', tip: `Puntuación de visión: <strong>${prof.avg_vision_score || 0}</strong> · <strong>${prof.avg_pinks} Pinks/p</strong>.` },
-      Impacto: { full: 'Impacto', tip: `Aportas <strong>${kpi.dmg_share || 0}% del daño</strong> y <strong>${kpi.gold_share || 0}% del oro</strong> del equipo.` },
-      Winrate: { full: 'Winrate', tip: `Ganaste el <strong>${prof.recent_wr}%</strong> de tus últimas ${prof.games_analyzed || 0} partidas.` },
+      Combate: { full: 'Combate', tip: `KDA promedio: ${kpi.kda || '--'} (${prof.avg_kills}/${prof.avg_deaths}/${prof.avg_assists}).` },
+      Farmeo: { full: 'Farmeo', tip: `Promedio actual: ${prof.avg_cs_min} CS/min. Más farm = ítems más rápido.` },
+      'Superv.': { full: 'Supervivencia', tip: `Promedias ${prof.avg_deaths} muertes/p. Bajar a ≤4.5 sube esta barra a verde.` },
+      Visión: { full: 'Visión', tip: `Puntuación de visión: ${prof.avg_vision_score || 0} · ${prof.avg_pinks} Pinks/p.` },
+      Impacto: { full: 'Impacto', tip: `Aportas ${kpi.dmg_share || 0}% del daño y ${kpi.gold_share || 0}% del oro del equipo.` },
+      Winrate: { full: 'Winrate', tip: `Ganaste el ${prof.recent_wr}% de tus últimas ${prof.games_analyzed || 0} partidas.` },
     };
     const barsHtml = prof.gpi.map(p => {
       const col = p.val >= 75 ? '#2ecc71' : (p.val >= 50 ? '#d9a84e' : '#e84057');
-      const meta = gpiTips[p.label] || { full: p.label, tip: `Puntaje: <strong>${p.val}/100</strong>.` };
-      return `<div class="gpi-bar-line htip-wrap htip-block">
+      const meta = gpiTips[p.label] || { full: p.label, tip: `Puntaje: ${p.val}/100.` };
+      return `<div class="gpi-bar-line" data-tip-title="${meta.full} · ${p.val}/100" data-tip="${String(meta.tip).replace(/"/g, '&quot;')}">
         <span class="muted">${meta.full}</span>
         <div class="dbar-track"><div class="dbar-fill" style="width:${p.val}%;background:${col};"></div></div>
         <strong style="text-align:right;color:${col};font-variant-numeric:tabular-nums;">${p.val}<span class="muted" style="font-size:0.68rem;">/100</span></strong>
-        <div class="htip-card">
-          <div class="htip-title">${meta.full} · ${p.val}/100</div>
-          <div class="htip-line">${meta.tip}</div>
-        </div>
       </div>`;
     }).join('');
     gpiRow.innerHTML = `${renderRadarHexSvg(prof.gpi)}<div class="gpi-bars">${barsHtml}</div>`;
@@ -2144,6 +2136,17 @@ function renderIdleDashboard(prof) {
   const visTxt = Number(prof.avg_vision_score) > 0
     ? `${prof.avg_vision_score} vis · ${prof.avg_pinks} Pinks/p`
     : `${prof.avg_pinks} Pinks/p`;
+  const rankLabelHtml = String(prof.rank_label || 'Sin clasificar')
+    .replace(/\(([^)]+)\)/g, '<span class="rank-lp-nowrap">($1)</span>');
+  const seasonRecHtml = prof.ranked_record
+    ? `Temporada: ${prof.ranked_record}`
+    : (prof.queue_analyzed || '');
+  const donutTipBody = [
+    `Partidas recientes analizadas: ${prof.games_analyzed || 0}`,
+    `Récord de temporada: ${prof.ranked_record || '--'}`,
+    `Promedios: K/D/A ${prof.avg_kills} / ${prof.avg_deaths} / ${prof.avg_assists}`,
+    `Farmeo: ${prof.avg_cs_min} CS/m · Visión: ${visTxt}`,
+  ].join('\n');
   document.getElementById('dash-rank-hero').innerHTML = `
     <div class="rank-crest-img-wrap">
       <img class="rank-crest-img" src="${crest.img}" alt="${crest.label}" loading="lazy" />
@@ -2151,9 +2154,9 @@ function renderIdleDashboard(prof) {
     <div style="flex:1;min-width:190px;">
       <div style="display:flex;align-items:center;gap:12px;">
         ${avatarHtml}
-        <div>
-          <div style="font-size:1.45rem;font-weight:800;color:${crest.color};letter-spacing:-0.01em;">${prof.rank_label}</div>
-          <div class="muted" style="font-size:0.9rem;margin-top:2px;">${prof.ranked_record || prof.queue_analyzed}</div>
+        <div style="min-width:0;">
+          <div class="rank-hero-title" style="color:${crest.color};">${rankLabelHtml}</div>
+          <div class="muted" style="font-size:0.86rem;margin-top:2px;">${seasonRecHtml}</div>
         </div>
       </div>
       <div style="margin-top:8px;font-size:0.95rem;">
@@ -2161,16 +2164,7 @@ function renderIdleDashboard(prof) {
         <span class="muted"> · ${prof.avg_cs_min} CS/m · ${visTxt}</span>
       </div>
     </div>
-    ${renderDonutSvg(prof.recent_wr, `WR · ${prof.games_analyzed || 0}p`, `
-      <div class="htip-title">Winrate (${prof.recent_wr}%)</div>
-      <div class="htip-line">Partidas analizadas: <strong>${prof.games_analyzed || 0}</strong></div>
-      <div class="htip-line">Récord: <strong>${prof.ranked_record || '--'}</strong></div>
-      <div class="htip-sep"></div>
-      <div class="htip-title">Promedios</div>
-      <div class="htip-line">K/D/A: <strong>${prof.avg_kills} / ${prof.avg_deaths} / ${prof.avg_assists}</strong></div>
-      <div class="htip-line">Farmeo: <strong>${prof.avg_cs_min} CS/m</strong></div>
-      <div class="htip-line">Visión: <strong>${visTxt}</strong></div>
-    `)}
+    ${renderDonutSvg(prof.recent_wr, `Reciente · ${prof.games_analyzed || 0}p`, `Winrate reciente (${prof.recent_wr}%)`, donutTipBody)}
   `;
 
   const styleEl = document.getElementById('dash-style-line');
@@ -2244,7 +2238,11 @@ function renderIdleDashboard(prof) {
   }
 
   document.getElementById('dash-player-tags').innerHTML = tags
-    .map(t => `<span class="htip-wrap ${t.cls}">${t.txt}<div class="htip-card"><div class="htip-title">${t.txt}</div><div class="htip-line">${t.tip}</div></div></span>`)
+    .map(t => {
+      const cleanTip = String(t.tip || '').replace(/<[^>]+>/g, '').replace(/"/g, '&quot;');
+      const cleanTxt = String(t.txt || '').replace(/"/g, '&quot;');
+      return `<span class="${t.cls}" data-tip-title="${cleanTxt}" data-tip="${cleanTip}">${t.txt}</span>`;
+    })
     .join('');
 
   // Barras visuales de Top Campeones con rol, métrica clave por rol y acordeón desplegable (1 a la vez)
@@ -2382,7 +2380,7 @@ function renderIdleDashboard(prof) {
       const wH = w > 0 ? Math.max(8, Math.round((w / maxVal) * 82)) : 2;
       const lH = l > 0 ? Math.max(8, Math.round((l / maxVal) * 82)) : 2;
       const wrCol = g === 0 ? 'var(--muted)' : (wr >= 53 ? '#10b981' : (wr < 46 ? '#e84057' : '#f3f4f8'));
-      return `<div class="role-col htip-wrap" title="${r.role}: ${w}V - ${l}D (${wr}%)">
+      return `<div class="role-col" data-tip-title="${r.role} · ${g} partidas" data-tip="${w}V - ${l}D (${wr.toFixed(1)}% WR)">
         <div class="role-bars-box">
           <div class="role-bar win ${w === 0 ? 'zero' : ''}" style="height:${wH}px;"></div>
           <div class="role-bar loss ${l === 0 ? 'zero' : ''}" style="height:${lH}px;"></div>
@@ -2390,10 +2388,6 @@ function renderIdleDashboard(prof) {
         ${ROLE_SVGS[r.role] || ''}
         <div class="role-games-num">${g}</div>
         <div class="role-wr-num" style="color:${wrCol};">${g > 0 ? wr.toFixed(1) + '%' : '0.0%'}</div>
-        <div class="htip-card">
-          <div class="htip-title">${r.role} · ${g} partidas</div>
-          <div class="htip-line"><span class="k-num">${w}V</span> - <span class="d-num">${l}D</span> (${wr.toFixed(1)}% WR)</div>
-        </div>
       </div>`;
     }).join('');
   }
@@ -2485,12 +2479,12 @@ function renderIdleDashboard(prof) {
     const asCol = cmpColor(Number(roleAss) || 0, bc.assists ?? 11.0, bn.assists ?? 12.5, false);
 
     const microBox1 = mm.is_sup
-      ? `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${asCol};">${roleAss}</div><div class="mm-lbl">Asist./p</div>${bmLine(bc.assists ?? '11.0', bn.assists ?? '12.5')}<div class="htip-card"><div class="htip-title">Impacto en Asistencias (Support)</div><div class="htip-line">Promedio ${cL}: <strong>${bc.assists ?? 11.0}</strong> · Meta ${nL}: <strong>${bn.assists ?? 12.5}+</strong> asistencias por partida.</div></div></div>`
-      : `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${cs10Col};">${mm.cs10}</div><div class="mm-lbl">CS@10</div>${bmLine(bc.cs10 ?? 60, bn.cs10 ?? 66)}<div class="htip-card"><div class="htip-title">Farmeo al min 10 (${mm.main_role || 'Carril'})</div><div class="htip-line">Promedio ${cL}: <strong>${bc.cs10 ?? 60}</strong> · Meta ${nL}: <strong>${bn.cs10 ?? 66}+ CS</strong>.</div></div></div>`;
+      ? `<div class="mm-box" data-tip-title="Impacto en Asistencias (Support)" data-tip="Promedio ${cL}: ${bc.assists ?? 11.0} · Meta ${nL}: ${bn.assists ?? 12.5}+ asistencias por partida."><div class="mm-val" style="color:${asCol};">${roleAss}</div><div class="mm-lbl">Asist./p</div>${bmLine(bc.assists ?? '11.0', bn.assists ?? '12.5')}</div>`
+      : `<div class="mm-box" data-tip-title="Farmeo al min 10 (${mm.main_role || 'Carril'})" data-tip="Promedio ${cL}: ${bc.cs10 ?? 60} · Meta ${nL}: ${bn.cs10 ?? 66}+ CS."><div class="mm-val" style="color:${cs10Col};">${mm.cs10}</div><div class="mm-lbl">CS@10</div>${bmLine(bc.cs10 ?? 60, bn.cs10 ?? 66)}</div>`;
 
     const macroBox2 = mm.is_sup
-      ? `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${kpCol};">${roleKp}%</div><div class="mm-lbl">KP%</div>${bmLine((bc.kp ?? 58) + '%', (bn.kp ?? 61) + '%')}<div class="htip-card"><div class="htip-title">Participación en Kills (Support)</div><div class="htip-line">Promedio ${cL}: <strong>${bc.kp ?? 58}%</strong> · Meta ${nL}: <strong>${bn.kp ?? 61}%+</strong>.</div></div></div>`
-      : `<div class="mm-box htip-wrap"><div class="mm-val" style="color:${convCol};">${mm.dmg_gold_ratio}x</div><div class="mm-lbl">Daño / Oro</div>${bmLine((bc.dmg_gold_ratio ?? 0.98) + 'x', (bn.dmg_gold_ratio ?? 1.02) + 'x')}<div class="htip-card"><div class="htip-title">Conversión de Oro en Daño</div><div class="htip-line">% Daño dividido por % Oro. Meta ${nL}: <strong>${bn.dmg_gold_ratio ?? 1.02}x+</strong>.</div></div></div>`;
+      ? `<div class="mm-box" data-tip-title="Participación en Kills (Support)" data-tip="Promedio ${cL}: ${bc.kp ?? 58}% · Meta ${nL}: ${bn.kp ?? 61}%+."><div class="mm-val" style="color:${kpCol};">${roleKp}%</div><div class="mm-lbl">KP%</div>${bmLine((bc.kp ?? 58) + '%', (bn.kp ?? 61) + '%')}</div>`
+      : `<div class="mm-box" data-tip-title="Conversión de Oro en Daño" data-tip="% Daño dividido por % Oro. Meta ${nL}: ${bn.dmg_gold_ratio ?? 1.02}x+."><div class="mm-val" style="color:${convCol};">${mm.dmg_gold_ratio}x</div><div class="mm-lbl">Daño / Oro</div>${bmLine((bc.dmg_gold_ratio ?? 0.98) + 'x', (bn.dmg_gold_ratio ?? 1.02) + 'x')}</div>`;
 
     const basisStrip = (mm.role_basis || bm)
       ? `<div class="mm-basis-strip"><span>📊 Base filtrada por rol: <strong>${mm.role_basis || (mm.main_role || 'Principal')}</strong></span><span>🎯 Comparativa: <strong>${bm ? bm.tier_summary : 'Estándar'}</strong></span></div>`
@@ -2507,23 +2501,20 @@ function renderIdleDashboard(prof) {
           <div class="mm-bar-bg"><div class="mm-bar-fill" style="width:${mm.micro_score}%;background:${miCol};"></div></div>
           <div class="mm-metrics">
             ${microBox1}
-            <div class="mm-box htip-wrap">
+            <div class="mm-box" data-tip-title="Diferencia de Oro al min 15" data-tip="Tu oro menos el de tu rival directo (${mm.tl_games || 8}p). Meta ${nL}: +${bn.gd15 ?? 150}g.">
               <div class="mm-val" style="color:${gdCol};">${gdSign}g</div>
               <div class="mm-lbl">GD@15</div>
               ${bmLine((bc.gd15 ?? 0) + 'g', '+' + (bn.gd15 ?? 150) + 'g')}
-              <div class="htip-card"><div class="htip-title">Diferencia de Oro al min 15</div><div class="htip-line">Tu oro menos el de tu rival directo (${mm.tl_games || 8}p). Meta ${nL}: <strong>+${bn.gd15 ?? 150}g</strong>.</div></div>
             </div>
-            <div class="mm-box htip-wrap">
+            <div class="mm-box" data-tip-title="Muertes en Fase de Líneas" data-tip="Promedio ${cL}: ${bc.early_deaths ?? 2.2} · Meta ${nL}: ≤ ${bn.early_deaths ?? 1.9}.">
               <div class="mm-val" style="color:${edCol};">${mm.early_deaths}</div>
               <div class="mm-lbl">Muertes 0–14m</div>
               ${bmLine('≤' + (bc.early_deaths ?? 2.2), '≤' + (bn.early_deaths ?? 1.9))}
-              <div class="htip-card"><div class="htip-title">Muertes en Fase de Líneas</div><div class="htip-line">Promedio ${cL}: <strong>${bc.early_deaths ?? 2.2}</strong> · Meta ${nL}: <strong>≤ ${bn.early_deaths ?? 1.9}</strong>.</div></div>
             </div>
-            <div class="mm-box htip-wrap">
+            <div class="mm-box" data-tip-title="Muertes en Solitario" data-tip="Veces que mueres sin asistencias enemigas. Meta ${nL}: ≤ ${bn.solo_deaths ?? 0.9}.">
               <div class="mm-val" style="color:${sdCol};">${mm.solo_deaths}</div>
               <div class="mm-lbl">Muertes 1v1</div>
               ${bmLine('≤' + (bc.solo_deaths ?? 1.1), '≤' + (bn.solo_deaths ?? 0.9))}
-              <div class="htip-card"><div class="htip-title">Muertes en Solitario</div><div class="htip-line">Veces que mueres sin asistencias enemigas. Meta ${nL}: <strong>≤ ${bn.solo_deaths ?? 0.9}</strong>.</div></div>
             </div>
           </div>
         </div>
@@ -2535,24 +2526,21 @@ function renderIdleDashboard(prof) {
           </div>
           <div class="mm-bar-bg"><div class="mm-bar-fill" style="width:${mm.macro_score}%;background:${maCol};"></div></div>
           <div class="mm-metrics">
-            <div class="mm-box htip-wrap">
+            <div class="mm-box" data-tip-title="Muertes en Mid/Late Game" data-tip="Promedio ${cL}: ${bc.late_deaths ?? 3.4} · Meta ${nL}: ≤ ${bn.late_deaths ?? 3.0}.">
               <div class="mm-val" style="color:${ldCol};">${mm.late_deaths}</div>
               <div class="mm-lbl">Muertes 14m+</div>
               ${bmLine('≤' + (bc.late_deaths ?? 3.4), '≤' + (bn.late_deaths ?? 3.0))}
-              <div class="htip-card"><div class="htip-title">Muertes en Mid/Late Game</div><div class="htip-line">Promedio ${cL}: <strong>${bc.late_deaths ?? 3.4}</strong> · Meta ${nL}: <strong>≤ ${bn.late_deaths ?? 3.0}</strong>.</div></div>
             </div>
             ${macroBox2}
-            <div class="mm-box htip-wrap">
+            <div class="mm-box" data-tip-title="Conversión a Objetivos" data-tip="Promedio ${cL}: ${(bc.turret_dmg ?? 3000).toLocaleString()} · Meta ${nL}: ${(bn.turret_dmg ?? 3400).toLocaleString()}.">
               <div class="mm-val" style="color:${turCol};">${(mm.turret_dmg || 0).toLocaleString()}</div>
               <div class="mm-lbl">Daño Torres</div>
               ${bmLine((bc.turret_dmg ?? 3000).toLocaleString(), (bn.turret_dmg ?? 3400).toLocaleString())}
-              <div class="htip-card"><div class="htip-title">Conversión a Objetivos</div><div class="htip-line">Promedio ${cL}: <strong>${(bc.turret_dmg ?? 3000).toLocaleString()}</strong> · Meta ${nL}: <strong>${(bn.turret_dmg ?? 3400).toLocaleString()}</strong>.</div></div>
             </div>
-            <div class="mm-box htip-wrap">
+            <div class="mm-box" data-tip-title="Control de Visión (${mm.main_role || 'Rol'})" data-tip="Promedio ${cL}: ${bc.vision ?? 21} · Meta ${nL}: ${bn.vision ?? 23}+.">
               <div class="mm-val" style="color:${visCol};">${roleVis}</div>
               <div class="mm-lbl">Visión/p</div>
               ${bmLine(bc.vision ?? 21, bn.vision ?? 23)}
-              <div class="htip-card"><div class="htip-title">Control de Visión (${mm.main_role || 'Rol'})</div><div class="htip-line">Promedio ${cL}: <strong>${bc.vision ?? 21}</strong> · Meta ${nL}: <strong>${bn.vision ?? 23}+</strong>.</div></div>
             </div>
           </div>
         </div>
@@ -2637,15 +2625,17 @@ function renderSkillGrid(maxStr, lvl13) {
   grid.innerHTML = html;
 }
 
-function renderDonutSvg(pct, subLabel, tooltipHtml) {
+function renderDonutSvg(pct, subLabel, tipTitle, tipBody) {
   const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
   const r = 34;
   const circ = 2 * Math.PI * r;
   const fill = (clamped / 100) * circ;
   const strokeColor = clamped >= 52 ? '#5383e8' : (clamped >= 48 ? '#d9a84e' : '#e84057');
-  const tipBlock = tooltipHtml ? `<div class="htip-card">${tooltipHtml}</div>` : '';
+  const tipAttrs = tipBody
+    ? ` data-tip-title="${String(tipTitle || '').replace(/"/g, '&quot;')}" data-tip="${String(tipBody).replace(/"/g, '&quot;').replace(/\n/g, '&#10;')}"`
+    : '';
   return `
-    <div class="donut-wrap htip-wrap">
+    <div class="donut-wrap"${tipAttrs}>
       <svg viewBox="0 0 82 82">
         <circle cx="41" cy="41" r="${r}" fill="none" stroke="rgba(232,64,87,0.32)" stroke-width="8" />
         <circle cx="41" cy="41" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="8"
@@ -2655,7 +2645,6 @@ function renderDonutSvg(pct, subLabel, tooltipHtml) {
         <span>${Math.round(clamped)}%</span>
         <span class="donut-sub">${subLabel || 'WR'}</span>
       </div>
-      ${tipBlock}
     </div>`;
 }
 
