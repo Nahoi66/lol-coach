@@ -6,7 +6,7 @@ from config import get_base_pool
 from champion_data import normalize_champ_name
 from visual_icons import get_champion_icon
 
-CSV_HEADERS = ["Fecha", "Cola", "Champ", "Rol", "K", "D", "A", "CS_min", "KP", "Duracion_min", "Resultado", "LP_delta", "Match_ID"]
+CSV_HEADERS = ["Fecha", "Cola", "Champ", "Rol", "K", "D", "A", "CS_min", "KP", "Duracion_min", "Resultado", "LP_delta", "Match_ID", "Vision", "Pinks"]
 VALID_QUEUES = ("Solo/Dúo", "Flexible", "Normal", "ARAM")
 
 
@@ -278,6 +278,8 @@ def save_game_snapshot(live_snapshot: dict, queue_label: str = "Solo/Dúo", lp_d
         "Resultado": result,
         "LP_delta": lp_clean,
         "Match_ID": str(live_snapshot.get("match_id", "") or "").strip(),
+        "Vision": "" if cola == "ARAM" else int(round(float(me.get("ward_score", 0.0) or 0.0))),
+        "Pinks": "" if cola == "ARAM" else int(me.get("pinks", 0) or 0),
     }
     existing = read_history()
     csv_path = config.get_history_csv_path()
@@ -314,6 +316,15 @@ def read_history(queue_filter: str | None = None) -> list[dict]:
                             res_val = "V"
                         else:
                             res_val = ""
+                    def _opt_int(val):
+                        s = str(val if val is not None else "").strip()
+                        if not s:
+                            return ""
+                        try:
+                            return int(round(float(s)))
+                        except Exception:
+                            return ""
+
                     rows.append(
                         {
                             "Fecha": r.get("Fecha", ""),
@@ -329,6 +340,8 @@ def read_history(queue_filter: str | None = None) -> list[dict]:
                             "Resultado": res_val,
                             "LP_delta": lp_val,
                             "Match_ID": str(r.get("Match_ID", "") or "").strip(),
+                            "Vision": _opt_int(r.get("Vision", "")),
+                            "Pinks": _opt_int(r.get("Pinks", "")),
                         }
                     )
                 except Exception:
@@ -390,6 +403,19 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
                 _save_match_detail(detail_key, ent["detail_snapshot"], source="match_v5")
                 existing_details[detail_key] = {"source": "match_v5", "teams_summary": True}
         if mid and mid in existing_ids:
+            # Rellenar Resultado / Vision / Pinks si la fila existente los tenía vacíos (sin duplicar)
+            for ex_r in existing:
+                if str(ex_r.get("Match_ID", "")).strip() == mid:
+                    if not ex_r.get("Resultado") and ent.get("Resultado"):
+                        ex_r["Resultado"] = str(ent.get("Resultado")).strip().upper()
+                        updated_ids = True
+                    if ex_r.get("Vision", "") == "" and ent.get("Vision", "") != "":
+                        ex_r["Vision"] = int(round(float(ent.get("Vision", 0) or 0)))
+                        updated_ids = True
+                    if ex_r.get("Pinks", "") == "" and ent.get("Pinks", "") != "":
+                        ex_r["Pinks"] = int(ent.get("Pinks", 0) or 0)
+                        updated_ids = True
+                    break
             continue
         # Buscar coincidencia exacta o tolerante (±2 min) con una partida recién grabada en vivo sin Match_ID
         matched_row = existing_by_sig.get(sig)
@@ -415,8 +441,22 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
                 matched_row["Duracion_min"] = dur
                 if ent.get("Resultado"):
                     matched_row["Resultado"] = str(ent.get("Resultado")).strip().upper()
+                if ent.get("Vision", "") != "":
+                    matched_row["Vision"] = int(round(float(ent.get("Vision", 0) or 0)))
+                if ent.get("Pinks", "") != "":
+                    matched_row["Pinks"] = int(ent.get("Pinks", 0) or 0)
                 existing_ids.add(mid)
                 updated_ids = True
+            else:
+                if not matched_row.get("Resultado") and ent.get("Resultado"):
+                    matched_row["Resultado"] = str(ent.get("Resultado")).strip().upper()
+                    updated_ids = True
+                if matched_row.get("Vision", "") == "" and ent.get("Vision", "") != "":
+                    matched_row["Vision"] = int(round(float(ent.get("Vision", 0) or 0)))
+                    updated_ids = True
+                if matched_row.get("Pinks", "") == "" and ent.get("Pinks", "") != "":
+                    matched_row["Pinks"] = int(ent.get("Pinks", 0) or 0)
+                    updated_ids = True
             continue
 
         row = {
@@ -433,6 +473,8 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
             "Resultado": str(ent.get("Resultado", "") or "").strip().upper(),
             "LP_delta": str(ent.get("LP_delta", "") or "").strip(),
             "Match_ID": mid,
+            "Vision": "" if cola == "ARAM" else (int(round(float(ent.get("Vision", 0) or 0))) if ent.get("Vision", "") != "" else ""),
+            "Pinks": "" if cola == "ARAM" else (int(ent.get("Pinks", 0) or 0) if ent.get("Pinks", "") != "" else ""),
         }
         existing.append(row)
         if mid:
@@ -977,17 +1019,27 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
         else:
             grade = "C"
 
-        # Diagnóstico breve de 1 línea para revisión post-partida
-        if d >= 8:
-            verdict = f"Demasiadas muertes ({d}): prioriza posicionamiento seguro y evita peleas sin visión."
-        elif not g_kp:
-            verdict = f"Participación baja ({g['KP']}% KP): rota 30s antes a objetivos con tu equipo."
-        elif not g_cs and g.get("Rol") not in ("Support", "SUP"):
-            verdict = f"Farmeo bajo ({g['CS_min']} CS/m): asegura oleadas antes de buscar peleas."
-        elif grade in ("S+", "S"):
-            verdict = f"Partidaza ({k}/{d}/{a}, {kda:.1f} KDA): excelente control de muertes e impacto."
+        # Diagnóstico breve de 1 línea para revisión post-partida (calibrado para ARAM vs Grieta)
+        if is_aram:
+            if d >= 10 or not g_deaths:
+                verdict = f"Demasiadas muertes en ARAM ({d}): gestiona mejor tus resets en base y no regales kills antes de pelear 5v5."
+            elif not g_kp:
+                verdict = f"Participación baja en ARAM ({g['KP']}% KP): acompaña los engages y mantén presencia en cada teamfight."
+            elif grade in ("S+", "S"):
+                verdict = f"Partidaza en ARAM ({k}/{d}/{a}, {kda:.1f} KDA): excelente ritmo de peleas en equipo e impacto."
+            else:
+                verdict = f"Partida sólida en ARAM ({k}/{d}/{a}, {g['KP']}% KP): buen equilibrio entre daño, resets y peleas 5v5."
         else:
-            verdict = f"Partida sólida ({k}/{d}/{a}, {g['KP']}% KP): mantén consistencia para subir."
+            if d >= 8:
+                verdict = f"Demasiadas muertes ({d}): prioriza posicionamiento seguro y evita peleas sin visión."
+            elif not g_kp:
+                verdict = f"Participación baja ({g['KP']}% KP): rota 30s antes a objetivos con tu equipo."
+            elif not g_cs and g.get("Rol") not in ("Support", "SUP"):
+                verdict = f"Farmeo bajo ({g['CS_min']} CS/m): asegura oleadas antes de buscar peleas."
+            elif grade in ("S+", "S"):
+                verdict = f"Partidaza ({k}/{d}/{a}, {kda:.1f} KDA): excelente control de muertes e impacto."
+            else:
+                verdict = f"Partida sólida ({k}/{d}/{a}, {g['KP']}% KP): mantén consistencia para subir."
         return grade, verdict
 
     all_details = _load_match_details()
@@ -1036,9 +1088,33 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
                                 for p in (raw_det.get("enemies") or [])
                             ],
                         }
+            vis_val = g.get("Vision", "")
+            pinks_val = g.get("Pinks", "")
+            res_filled = str(g.get("Resultado", "") or "").strip().upper()
+            if isinstance(raw_det, dict):
+                # Rellenar Resultado y Visión/Pinks desde match_details.json si faltaban en filas antiguas del CSV
+                if res_filled not in ("V", "D"):
+                    aw = raw_det.get("ally_win")
+                    if aw is None:
+                        aw = ((raw_det.get("teams_summary") or {}).get("ally") or {}).get("win")
+                    if aw is True:
+                        res_filled = "V"
+                    elif aw is False:
+                        res_filled = "D"
+                if not is_aram and (vis_val == "" or pinks_val == ""):
+                    me_p = next((p for p in (raw_det.get("allies") or []) if isinstance(p, dict) and p.get("is_me")), None)
+                    if me_p:
+                        if vis_val == "":
+                            wv = me_p.get("ward_score", me_p.get("vision", ""))
+                            if wv != "" and wv is not None:
+                                vis_val = int(round(float(wv)))
+                        if pinks_val == "":
+                            pv = me_p.get("pinks", "")
+                            if pv != "" and pv is not None:
+                                pinks_val = int(pv)
                 try:
                     from draft_review import analyze_post_game_draft
-                    d_rev = analyze_post_game_draft(g, raw_det)
+                    d_rev = analyze_post_game_draft({**g, "Resultado": res_filled}, raw_det)
                     if d_rev:
                         raw_det = {**raw_det, "draft_review": d_rev}
                 except Exception:
@@ -1046,6 +1122,9 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
             out.append(
                 {
                     **g,
+                    "Resultado": res_filled,
+                    "Vision": "" if is_aram else vis_val,
+                    "Pinks": "" if is_aram else pinks_val,
                     "match_key": mkey,
                     "champion_icon": get_champion_icon(c),
                     "detail": raw_det,

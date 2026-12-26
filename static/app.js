@@ -697,14 +697,18 @@ function renderMatchDetailHtml(g, matchId) {
   };
 
   // Franja exclusiva EloForge: ⚔️ Tu Duelo Directo (TÚ vs rival de misma posición/índice)
+  // Oculto en ARAM (no hay rival directo de carril); en snapshots live_client sin daño/oro omite 0 Daño / 0 Oro
+  const isAramMatch = String(g.Cola || '').toUpperCase() === 'ARAM' || Boolean(det.draft_review && det.draft_review.is_aram);
   let duelStripHtml = '';
   const alliesArr = det.allies || [];
   const enemiesArr = det.enemies || [];
   const meIdx = alliesArr.findIndex(p => p && p.is_me);
-  if (meIdx >= 0 && enemiesArr[meIdx]) {
+  if (!isAramMatch && meIdx >= 0 && enemiesArr[meIdx]) {
     const meP = alliesArr[meIdx];
     const oppP = enemiesArr[meIdx];
     const dCs = (Number(meP.cs || 0) - Number(oppP.cs || 0));
+    const hasDmgData = (Number(meP.damage || 0) > 0 || Number(oppP.damage || 0) > 0);
+    const hasGoldData = (Number(meP.gold || 0) > 0 || Number(oppP.gold || 0) > 0);
     const dDmg = (Number(meP.damage || 0) - Number(oppP.damage || 0));
     const dGold = (Number(meP.gold || 0) - Number(oppP.gold || 0));
     const dDeaths = (Number(meP.deaths || 0) - Number(oppP.deaths || 0));
@@ -718,17 +722,13 @@ function renderMatchDetailHtml(g, matchId) {
     const clsDeaths = (v) => (v < 0 ? 'duel-pos' : (v > 0 ? 'duel-neg' : 'muted'));
     const meIco = meP.champion_icon ? `<img class="duel-ico" src="${meP.champion_icon}" alt="${meP.champion}" />` : '';
     const oppIco = oppP.champion_icon ? `<img class="duel-ico" src="${oppP.champion_icon}" alt="${oppP.champion}" />` : '';
+    const statParts = [`<span class="${clsPos(dCs)}">${fmtSigned(dCs, ' CS')}</span>`];
+    if (hasDmgData) statParts.push(`<span class="${clsPos(dDmg)}">${fmtSignedK(dDmg)} Daño</span>`);
+    if (hasGoldData) statParts.push(`<span class="${clsPos(dGold)}">${fmtSignedK(dGold)} Oro</span>`);
+    statParts.push(`<span class="${clsDeaths(dDeaths)}">${fmtSigned(dDeaths, ' Muertes')}</span>`);
     duelStripHtml = `<div class="ef-duel-strip">
       <div class="ef-duel-title">⚔️ Tu duelo directo: ${meIco}<strong>${meP.champion}</strong> <span class="muted">vs</span> ${oppIco}<strong>${oppP.champion}</strong></div>
-      <div class="ef-duel-stats">
-        <span class="${clsPos(dCs)}">${fmtSigned(dCs, ' CS')}</span>
-        <span class="muted">·</span>
-        <span class="${clsPos(dDmg)}">${fmtSignedK(dDmg)} Daño</span>
-        <span class="muted">·</span>
-        <span class="${clsPos(dGold)}">${fmtSignedK(dGold)} Oro</span>
-        <span class="muted">·</span>
-        <span class="${clsDeaths(dDeaths)}">${fmtSigned(dDeaths, ' Muertes')}</span>
-      </div>
+      <div class="ef-duel-stats">${statParts.join('<span class="muted">·</span>')}</div>
     </div>`;
   }
 
@@ -776,8 +776,12 @@ function renderMatchDetailHtml(g, matchId) {
   const enemyWin = allyWin === null ? null : !allyWin;
 
   const isLiveSnapshotOnly = det.source === 'live_client' || (!ts && allP.every(p => Number(p.damage || 0) === 0));
+  const colaStr = String(g.Cola || '').trim();
+  const isUnrankedLive = colaStr === 'ARAM' || colaStr === 'Normal';
   const syncHintHtml = isLiveSnapshotOnly
-    ? `<div class="ef-sync-hint">⏳ Snapshot temporal de partida en vivo — sincronizando daño, oro y objetivos desde Riot API...</div>`
+    ? (isUnrankedLive
+        ? `<div class="ef-sync-hint">📸 Resumen de partida en vivo (${colaStr}) — registrado desde el cliente local de LoL.</div>`
+        : `<div class="ef-sync-hint">⏳ Snapshot temporal de partida en vivo — sincronizando daño, oro y objetivos desde Riot API...</div>`)
     : '';
 
   // Bloque colapsable 🧩 Análisis de Draft & Composiciones (100% determinista)
@@ -1781,7 +1785,7 @@ function renderBlock(block) {
 
   const tbody = document.getElementById('block-table-body');
   if (!rowsToShow || rowsToShow.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="11" class="muted center">Aún no hay partidas guardadas. Al terminar tu próxima partida se guardará sola.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="12" class="muted center">Aún no hay partidas guardadas. Al terminar tu próxima partida se guardará sola.</td></tr>';
     return;
   }
 
@@ -1811,22 +1815,31 @@ function renderBlock(block) {
     const grCls = gr.startsWith('S') ? 'mgrade-s' : (gr === 'A' ? 'mgrade-a' : (gr === 'C' ? 'mgrade-c' : 'mgrade-b'));
     const hasNote = Boolean(g.note && (g.note.text || (Array.isArray(g.note.tags) && g.note.tags.length)));
     const noteBadge = hasNote ? ' <span class="note-badge-ico" title="Partida con nota en tu bitácora">📝</span>' : '';
+    const isAramRow = String(g.Cola || '').toUpperCase() === 'ARAM';
+    const hasVis = !isAramRow && g.Vision !== '' && g.Vision !== null && g.Vision !== undefined;
+    const hasPinks = !isAramRow && g.Pinks !== '' && g.Pinks !== null && g.Pinks !== undefined;
+    let visCellHtml = '<span class="muted">--</span>';
+    if (hasVis) {
+      const pinkPart = hasPinks ? ` <span class="hist-vis-pink">· ${g.Pinks}p</span>` : '';
+      visCellHtml = `${g.Vision}${pinkPart}`;
+    }
     return `
       <tr class="match-row-click" onclick="toggleMatchDetail('${matchId}')" title="Clic para ver la revisión post-partida, nota y detalle 5v5">
         <td>${g.Fecha}</td>
-        <td>${cIcon}<strong>${g.Champ}</strong>${noteBadge}</td>
-        <td><span class="role-tag">${formatRoleLabel(g.Rol)}</span></td>
-        <td><span class="mgrade ${grCls}">${gr}</span></td>
+        <td><span class="hist-champ-cell">${cIcon}<strong>${g.Champ}</strong>${noteBadge}</span></td>
+        <td class="num-col"><span class="role-tag">${formatRoleLabel(g.Rol)}</span></td>
+        <td class="num-col"><span class="mgrade ${grCls}">${gr}</span></td>
         <td>${resCellHtml}</td>
-        <td><span class="k-num">${g.K}</span> / <span class="d-num">${g.D}</span> / <span class="a-num">${g.A}</span></td>
-        <td>${g.CS_min}</td>
-        <td>${g.KP}%</td>
-        <td>${g.Duracion_min} min</td>
-        <td>${tHtml}</td>
-        <td class="muted" id="md-arr-${matchId}">${isOpen ? '▴' : '▾'}</td>
+        <td class="num-col"><span class="k-num">${g.K}</span> / <span class="d-num">${g.D}</span> / <span class="a-num">${g.A}</span></td>
+        <td class="num-col">${g.CS_min}</td>
+        <td class="num-col">${g.KP}%</td>
+        <td class="num-col">${visCellHtml}</td>
+        <td class="num-col">${g.Duracion_min} min</td>
+        <td class="num-col">${tHtml}</td>
+        <td class="arr-col muted" id="md-arr-${matchId}">${isOpen ? '▴' : '▾'}</td>
       </tr>
       <tr id="md-row-${matchId}" class="match-detail-row ${isOpen ? '' : 'hidden'}">
-        <td colspan="11">${renderMatchDetailHtml(g, matchId)}</td>
+        <td colspan="12">${renderMatchDetailHtml(g, matchId)}</td>
       </tr>
     `;
   }).join('');

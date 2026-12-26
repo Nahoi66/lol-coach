@@ -445,24 +445,25 @@
       <div id="trend-chart-box" class="trend-box hidden mt-12"></div>
 
       <div class="table-wrap mt-12">
-        <table>
+        <table class="history-table">
           <thead>
             <tr>
               <th>Fecha</th>
               <th>Campeón</th>
-              <th>Rol</th>
-              <th>Nota</th>
+              <th class="num-col">Rol</th>
+              <th class="num-col">Nota</th>
               <th>Resultado / PL</th>
-              <th>K/D/A</th>
-              <th>CS/m</th>
-              <th>KP%</th>
-              <th>Duración</th>
-              <th>Tickets</th>
-              <th></th>
+              <th class="num-col">K/D/A</th>
+              <th class="num-col">CS/m</th>
+              <th class="num-col">KP%</th>
+              <th class="num-col">Visión</th>
+              <th class="num-col">Duración</th>
+              <th class="num-col">Tickets</th>
+              <th class="arr-col"></th>
             </tr>
           </thead>
           <tbody id="block-table-body">
-            <tr><td colspan="11" class="muted center">Aún no hay partidas guardadas. Al terminar tu próxima partida se guardará sola.</td></tr>
+            <tr><td colspan="12" class="muted center">Aún no hay partidas guardadas. Al terminar tu próxima partida se guardará sola.</td></tr>
           </tbody>
         </table>
       </div>
@@ -691,7 +692,7 @@
           </div>
           <div class="set-version-row">
             <div class="set-version-info">
-              <strong id="set-app-version" style="color:#e5c07b;">v1.0.12</strong>
+              <strong id="set-app-version" style="color:#e5c07b;">v1.0.13</strong>
               <span class="muted">·</span>
               <span id="set-version-state" class="muted">Estás al día</span>
             </div>

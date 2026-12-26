@@ -241,6 +241,21 @@ th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align:
 th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
 tr:last-child td { border-bottom: none; }
 
+/* Tabla principal de Historial: alineación 1 a 1 sin desfase entre th y td */
+.history-table { width: 100%; border-collapse: collapse; table-layout: auto; }
+.history-table thead th { white-space: nowrap; padding: 10px 10px; vertical-align: middle; }
+.history-table tbody tr.match-row-click > td {
+  padding: 10px 10px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.history-table .num-col { text-align: center; }
+.history-table .arr-col { width: 28px; text-align: center; padding-left: 4px; padding-right: 8px; }
+.history-table .hist-champ-cell { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.history-table .hist-vis-pink { color: #f472b6; font-size: 0.8rem; font-weight: 600; }
+.history-table .match-detail-row > td { padding: 0 !important; }
+.history-table .match-detail-box { width: 100%; box-sizing: border-box; overflow-x: auto; }
+
 .checklist-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
 .check-item {
   background: var(--surface-2); border: 1px solid var(--border);
