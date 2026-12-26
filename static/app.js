@@ -603,8 +603,8 @@ function renderMatchDetailHtml(g, matchId) {
       const meTag = p.is_me ? '<span class="op-me-pill">TÚ</span>' : '';
       const rawBadge = String(p.badge || '').toUpperCase();
       const badgeHtml = (rawBadge === 'FORJA' || rawBadge === 'MVP')
-        ? '<span class="op-badge-forja">⚒️ FORJA</span>'
-        : ((rawBadge === 'PILAR' || rawBadge === 'ACE') ? '<span class="op-badge-pilar">🛡️ PILAR</span>' : '');
+        ? '<span class="op-badge-forja" data-tip-title="⚒️ FORJA" data-tip="Mejor rendimiento EloForge del equipo ganador en esta partida.">⚒️ FORJA</span>'
+        : ((rawBadge === 'PILAR' || rawBadge === 'ACE') ? '<span class="op-badge-pilar" data-tip-title="🛡️ PILAR" data-tip="Mejor rendimiento EloForge del equipo perdedor en esta partida.">🛡️ PILAR</span>' : '');
       const rawSc = p.score !== undefined ? Number(p.score) : null;
       const sc100 = rawSc === null ? null : (rawSc <= 10 ? Math.round(rawSc * 10) : Math.round(rawSc));
       const fGrade = p.forge_grade || (sc100 === null ? '--' : (sc100 >= 90 ? 'S+' : (sc100 >= 80 ? 'S' : (sc100 >= 70 ? 'A' : (sc100 >= 55 ? 'B' : 'C')))));
@@ -679,6 +679,15 @@ function renderMatchDetailHtml(g, matchId) {
       </div>
       <div class="op-table-scroll">
         <table class="op-table">
+          <colgroup>
+            <col class="op-c-player" />
+            <col class="op-c-forge" />
+            <col class="op-c-kda" />
+            <col class="op-c-dmg" />
+            <col class="op-c-vis" />
+            <col class="op-c-cs" />
+            <col class="op-c-items" />
+          </colgroup>
           <thead>
             <tr>
               <th>Jugador</th>
@@ -738,17 +747,26 @@ function renderMatchDetailHtml(g, matchId) {
     const ag = Number(ts.ally.gold || 0), eg = Number(ts.enemy.gold || 0);
     const kPct = Math.round((ak / Math.max(1, ak + ek)) * 100);
     const gPct = Math.round((ag / Math.max(1, ag + eg)) * 100);
+    const svgTurret = '<svg class="op-obj-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3h3v3h2V3h4v3h2V3h3v6l-2 2v7l2 2v1H5v-1l2-2v-7L5 9V3zm5 11v4h4v-4h-4z"/></svg>';
+    const svgDragon = '<svg class="op-obj-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c2.2 1.8 3.6 3.7 4 6 1.8-.9 3.6-.8 5 .2-1.2 1.8-2.8 3.1-4.8 3.8.9 1.6 1.2 3.5.6 5.5-.7 2.2-2.6 3.7-4.8 4.5-2.2-.8-4.1-2.3-4.8-4.5-.6-2-.3-3.9.6-5.5-2-.7-3.6-2-4.8-3.8 1.4-1 3.2-1.1 5-.2.4-2.3 1.8-4.2 4-6zm0 6.5L9.5 12l2.5 3.5 2.5-3.5L12 8.5z"/></svg>';
+    const svgBaron = '<svg class="op-obj-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 4.2L19 5l-1.5 4.8L21 13l-4.6 1.8L15 21l-3-2.6L9 21l-1.4-6.2L3 13l3.5-3.2L5 5l4.6 1.2L12 2zm-3 9.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm6 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm-3 2.7a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2z"/></svg>';
+    const svgGrubs = '<svg class="op-obj-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm-6.5 7.5a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zm13 0a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM12 13.5c-2.5 0-4.5 1.8-4.5 4.2 0 1.4 1.1 2.3 2.5 2.3h4c1.4 0 2.5-.9 2.5-2.3 0-2.4-2-4.2-4.5-4.2z"/></svg>';
+    const fmtObj = (svg, n, sing, plur) => {
+      const num = Number(n || 0);
+      const lbl = `${num} ${num === 1 ? sing : plur}`;
+      return `<span class="op-obj-item" data-tip="${lbl}">${svg}<span>${num}</span></span>`;
+    };
     vsStripHtml = `<div class="op-vs-strip">
       <div class="op-obj-side ally">
-        <span title="Torres">🏰 ${ts.ally.towers || 0}</span>
-        <span title="Dragones">🐉 ${ts.ally.dragons || 0}</span>
-        <span title="Barón">🟣 ${ts.ally.barons || 0}</span>
-        <span title="Larvas del Vacío">🐛 ${ts.ally.hordes || 0}</span>
+        ${fmtObj(svgTurret, ts.ally.towers, 'Torre destruida', 'Torres destruidas')}
+        ${fmtObj(svgDragon, ts.ally.dragons, 'Dragón', 'Dragones')}
+        ${fmtObj(svgBaron, ts.ally.barons, 'Barón Nashor', 'Barones Nashor')}
+        ${fmtObj(svgGrubs, ts.ally.hordes, 'Larva del Vacío', 'Larvas del Vacío')}
       </div>
       <div class="op-vs-bars">
         <div class="op-vs-row">
           <span class="op-vs-num ally">${ak}</span>
-          <div class="op-vs-track" title="Asesinatos Totales">
+          <div class="op-vs-track" data-tip="Asesinatos totales del equipo (${ak} vs ${ek})">
             <div class="op-vs-fill-ally" style="width:${kPct}%;"></div>
             <span class="op-vs-lbl">Asesinatos</span>
           </div>
@@ -756,7 +774,7 @@ function renderMatchDetailHtml(g, matchId) {
         </div>
         <div class="op-vs-row">
           <span class="op-vs-num ally">${fmtK(ag)}</span>
-          <div class="op-vs-track" title="Oro Total">
+          <div class="op-vs-track" data-tip="Oro total acumulado por equipo (${fmtK(ag)} vs ${fmtK(eg)})">
             <div class="op-vs-fill-ally" style="width:${gPct}%;"></div>
             <span class="op-vs-lbl">Oro Total</span>
           </div>
@@ -764,10 +782,10 @@ function renderMatchDetailHtml(g, matchId) {
         </div>
       </div>
       <div class="op-obj-side enemy">
-        <span title="Torres">🏰 ${ts.enemy.towers || 0}</span>
-        <span title="Dragones">🐉 ${ts.enemy.dragons || 0}</span>
-        <span title="Barón">🟣 ${ts.enemy.barons || 0}</span>
-        <span title="Larvas del Vacío">🐛 ${ts.enemy.hordes || 0}</span>
+        ${fmtObj(svgTurret, ts.enemy.towers, 'Torre destruida', 'Torres destruidas')}
+        ${fmtObj(svgDragon, ts.enemy.dragons, 'Dragón', 'Dragones')}
+        ${fmtObj(svgBaron, ts.enemy.barons, 'Barón Nashor', 'Barones Nashor')}
+        ${fmtObj(svgGrubs, ts.enemy.hordes, 'Larva del Vacío', 'Larvas del Vacío')}
       </div>
     </div>`;
   }
@@ -1227,7 +1245,7 @@ function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0) {
     return;
   }
   const iconHtml = itemObj.icon
-    ? `<img class="item-icon" src="${itemObj.icon}" alt="${itemObj.name}" loading="lazy" />`
+    ? `<img class="item-icon" src="${itemObj.icon}" alt="${itemObj.name}" data-item-id="${itemObj.id || ''}" loading="lazy" />`
     : '';
   const tagHtml = itemObj.tag ? ` <span class="item-tag">(${itemObj.tag})</span>` : '';
   const st = itemObj.status || 'pending';
@@ -1551,7 +1569,7 @@ function renderLiveGame(data) {
     );
     let itemsCellHtml = '<span class="muted">Sin ítems</span>';
     if (iconItems.length > 0) {
-      itemsCellHtml = `<div class="enemy-items-icons">${iconItems.map(it => `<img class="enemy-item-icon" src="${it.icon}" alt="${it.name}" title="${it.name}" loading="lazy" onerror="this.style.display='none'" />`).join('')}</div>`;
+      itemsCellHtml = `<div class="enemy-items-icons">${iconItems.map(it => `<img class="enemy-item-icon" src="${it.icon}" alt="${it.name}" data-item-id="${it.id || ''}" loading="lazy" onerror="this.style.display='none'" />`).join('')}</div>`;
     } else if (itemsSrc.length > 0) {
       itemsCellHtml = `<span class="muted">${itemsSrc.slice(0, 3).join(', ')}</span>`;
     }
@@ -1829,7 +1847,7 @@ function renderBlock(block) {
         <td><span class="hist-champ-cell">${cIcon}<strong>${g.Champ}</strong>${noteBadge}</span></td>
         <td class="num-col"><span class="role-tag">${formatRoleLabel(g.Rol)}</span></td>
         <td class="num-col"><span class="mgrade ${grCls}">${gr}</span></td>
-        <td>${resCellHtml}</td>
+        <td class="num-col">${resCellHtml}</td>
         <td class="num-col"><span class="k-num">${g.K}</span> / <span class="d-num">${g.D}</span> / <span class="a-num">${g.A}</span></td>
         <td class="num-col">${g.CS_min}</td>
         <td class="num-col">${g.KP}%</td>
@@ -3369,6 +3387,163 @@ async function applyAppUpdate() {
   }
 }
 
+// ─── Tooltip flotante Hextech global (#ef-tooltip) ────────────────────────────
+window._efTooltipsMeta = null;
+
+async function _loadTooltipsMeta() {
+  if (window._efTooltipsMeta) return window._efTooltipsMeta;
+  try {
+    const r = await fetch('/api/tooltips-meta');
+    if (r.ok) {
+      window._efTooltipsMeta = await r.json();
+    }
+  } catch (e) {}
+  return window._efTooltipsMeta;
+}
+
+const _EF_METRIC_TIPS = {
+  'forge': { t: 'Escala FORGE (/100)', d: 'Puntaje de impacto EloForge (S+ a C) basado en KDA, daño, oro, CS/m, visión y participación.' },
+  'cs@10': { t: 'CS@10 (Minuto 10)', d: 'Promedio de súbditos (o campamentos) acumulados al minuto 10. Clave para medir tu fase de líneas.' },
+  'gd@15': { t: 'GD@15 (Ventaja de Oro)', d: 'Diferencia promedio de oro contra tu rival directo de línea al minuto 15.' },
+  'daño / oro': { t: 'Conversión Daño / Oro', d: 'Cuánto daño a campeones generas por cada moneda de oro obtenida. ≥ 1.0x indica buena eficiencia.' },
+  'daño/oro': { t: 'Conversión Daño / Oro', d: 'Cuánto daño a campeones generas por cada moneda de oro obtenida. ≥ 1.0x indica buena eficiencia.' },
+  'dpm': { t: 'DPM (Daño por Minuto)', d: 'Daño promedio infligido a campeones enemigos por cada minuto de partida.' },
+  'gpm': { t: 'GPM (Oro por Minuto)', d: 'Oro promedio ganado por minuto entre farm, placas, objetivos y asesinatos.' },
+  '% daño': { t: 'Cuota de Daño del Equipo', d: 'Porcentaje del daño total a campeones de tu equipo que aportas en promedio.' },
+  '% oro': { t: 'Cuota de Oro del Equipo', d: 'Porcentaje del oro total de tu equipo que concentras en promedio.' },
+  'kp%': { t: 'Kill Participation (KP%)', d: 'Porcentaje de los asesinatos de tu equipo en los que participaste (kills + asistencias).' },
+  'visión': { t: 'Visión & Pinks', d: 'Puntuación de visión total y Centinelas de Control (Pinks) comprados.' },
+  'visión/p': { t: 'Visión por Partida', d: 'Puntuación promedio de visión generada por partida (wards colocados y despejados).' },
+  'placas/p': { t: 'Placas de Torre / Partida', d: 'Placas de torre promedio derribadas antes del minuto 14.' },
+  'daño torres': { t: 'Daño a Estructuras', d: 'Daño promedio infligido a torres e inhibidores para convertir peleas en mapa.' },
+  'muertes 0–14m': { t: 'Muertes en Early Game', d: 'Promedio de muertes antes del minuto 14 (fase de líneas).' },
+  'muertes 14m+': { t: 'Muertes en Mid/Late Game', d: 'Promedio de muertes después del minuto 14 (rotaciones y teamfights).' },
+  'muertes 1v1': { t: 'Muertes en Solitario (1v1)', d: 'Promedio de veces que mueres en duelos 1v1 sin intervención del jungla.' },
+};
+
+function _resolveTooltipContent(target) {
+  if (!target || target.nodeType !== 1) return null;
+  const meta = window._efTooltipsMeta;
+
+  // 1) Elemento con data-tip explícito
+  const tipEl = target.closest('[data-tip]');
+  if (tipEl) {
+    const body = String(tipEl.getAttribute('data-tip') || '').trim();
+    const title = String(tipEl.getAttribute('data-tip-title') || '').trim();
+    if (body) return { title, gold: 0, body };
+  }
+
+  // 2) Ítem por data-item-id o por URL oficial de Data Dragon (/img/item/<id>.png)
+  const itemEl = target.closest('[data-item-id], img.item-icon, img.sub-comp-ico, img.enemy-item-icon, img.op-item-ico');
+  if (itemEl) {
+    let iid = String(itemEl.getAttribute('data-item-id') || '').trim();
+    if (!iid && itemEl.tagName === 'IMG') {
+      const m = String(itemEl.getAttribute('src') || '').match(/\/img\/item\/(\d+)\.png/);
+      if (m) iid = m[1];
+    }
+    if (iid && Number(iid) > 0 && meta && meta.items && meta.items[iid]) {
+      const it = meta.items[iid];
+      return { title: it.n, gold: it.g || 0, body: it.d || '' };
+    }
+    const alt = String(itemEl.getAttribute('alt') || '').trim();
+    if (alt && alt !== 'item' && alt !== 'trinket') return { title: alt, gold: 0, body: '' };
+  }
+
+  // 3) Hechizo de invocador (/img/spell/<Key>.png)
+  const spellImg = target.closest('img.spell-icon, img.op-mini-ico:not(.round)');
+  if (spellImg) {
+    const m = String(spellImg.getAttribute('src') || '').match(/\/img\/spell\/([A-Za-z0-9_]+)\.png/);
+    if (m && meta && meta.spells && meta.spells[m[1]]) {
+      const sp = meta.spells[m[1]];
+      return { title: sp.n, gold: 0, body: sp.d || '' };
+    }
+  }
+
+  // 4) Runas (perk-images/... en Fase 1 y 5v5)
+  const runeImg = target.closest('img.rb-ico, img.op-mini-ico.round');
+  if (runeImg && meta && meta.runes) {
+    const src = String(runeImg.getAttribute('src') || '');
+    const idx = src.toLowerCase().indexOf('perk-images/');
+    if (idx >= 0) {
+      const key = src.slice(idx).toLowerCase();
+      if (meta.runes[key]) return { title: meta.runes[key].n, gold: 0, body: meta.runes[key].d || '' };
+    }
+    const alt = String(runeImg.getAttribute('alt') || '').trim().toLowerCase();
+    if (alt && meta.runes[alt]) return { title: meta.runes[alt].n, gold: 0, body: meta.runes[alt].d || '' };
+  }
+
+  // 5) Etiquetas de métricas clave (FORGE, CS@10, GD@15, Daño/Oro, DPM, GPM, KP%, Visión)
+  const metricEl = target.closest('.op-table thead th, .mm-stat-lbl, .kpi-label, .mm-kpi-lbl');
+  if (metricEl) {
+    const txt = String(metricEl.textContent || '').trim().toLowerCase();
+    if (_EF_METRIC_TIPS[txt]) {
+      return { title: _EF_METRIC_TIPS[txt].t, gold: 0, body: _EF_METRIC_TIPS[txt].d };
+    }
+  }
+
+  return null;
+}
+
+function initEloForgeTooltips() {
+  const tipBox = document.getElementById('ef-tooltip');
+  if (!tipBox || window._efTooltipBound) return;
+  window._efTooltipBound = true;
+  _loadTooltipsMeta();
+
+  let activeTarget = null;
+
+  function positionTip(ev) {
+    const pad = 12;
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+    const rect = tipBox.getBoundingClientRect();
+    let x = ev.clientX + 14;
+    let y = ev.clientY + 16;
+    if (x + rect.width + pad > vw) x = ev.clientX - rect.width - 14;
+    if (x < pad) x = pad;
+    if (y + rect.height + pad > vh) y = ev.clientY - rect.height - 14;
+    if (y < pad) y = pad;
+    tipBox.style.left = `${Math.round(x)}px`;
+    tipBox.style.top = `${Math.round(y)}px`;
+  }
+
+  function hideTip() {
+    activeTarget = null;
+    tipBox.classList.add('hidden');
+  }
+
+  document.addEventListener('mouseover', (ev) => {
+    const info = _resolveTooltipContent(ev.target);
+    if (!info || (!info.title && !info.body)) {
+      hideTip();
+      return;
+    }
+    activeTarget = ev.target;
+    const goldHtml = info.gold > 0 ? `<span class="ef-tt-gold">💰 ${info.gold}g</span>` : '';
+    const headHtml = info.title
+      ? `<div class="ef-tt-head"><span class="ef-tt-title">${info.title}</span>${goldHtml}</div>`
+      : '';
+    const bodyHtml = info.body ? `<div class="ef-tt-body">${info.body}</div>` : '';
+    tipBox.innerHTML = headHtml + bodyHtml;
+    tipBox.classList.remove('hidden');
+    positionTip(ev);
+  });
+
+  document.addEventListener('mousemove', (ev) => {
+    if (!activeTarget || tipBox.classList.contains('hidden')) return;
+    positionTip(ev);
+  });
+
+  document.addEventListener('mouseout', (ev) => {
+    if (!activeTarget) return;
+    if (!ev.relatedTarget || ev.relatedTarget === document.documentElement) hideTip();
+  });
+
+  window.addEventListener('scroll', hideTip, true);
+  document.addEventListener('mousedown', hideTip);
+}
+
+initEloForgeTooltips();
 setMobileHomeTab('perfil');
 fetchState();
 setTimeout(() => checkAppUpdates(false), 1200);

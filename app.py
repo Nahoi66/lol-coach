@@ -258,7 +258,7 @@ def _build_demo_state(mode: str, demo_role: str = "bottom") -> dict:
             {"name": "AliadoTop", "champion": "Ornn", "position": "TOP", "kills": 2, "deaths": 2, "assists": 4, "cs": 120, "ward_score": 14.0, "level": 11, "items": ["Sunfire Aegis"], "is_me": False},
             {"name": "AliadoJg", "champion": "Jarvan IV", "position": "JUNGLE", "kills": 4, "deaths": 3, "assists": 6, "cs": 102, "ward_score": 19.0, "level": 10, "items": ["Eclipse"], "is_me": False},
             {"name": "AliadoMid", "champion": "Vex", "position": "MIDDLE", "kills": 3, "deaths": 4, "assists": 3, "cs": 135, "ward_score": 13.0, "level": 10, "items": ["Luden's Companion"], "is_me": False},
-            {"name": ACCOUNT_NAME, "champion": "Ashe", "position": "BOTTOM", "kills": 4, "deaths": 2, "assists": 6, "cs": 118, "ward_score": 15.0, "level": 10, "items": ["Kraken Slayer", "Berserker's Greaves"], "is_me": True},
+            {"name": ACCOUNT_NAME, "champion": "Ashe", "position": "BOTTOM", "kills": 4, "deaths": 2, "assists": 6, "cs": 118, "ward_score": 15.0, "level": 10, "items": ["Kraken Slayer", "Gluttonous Greaves"], "is_me": True},
             {"name": "AliadoSup", "champion": "Braum", "position": "UTILITY", "kills": 0, "deaths": 3, "assists": 9, "cs": 24, "ward_score": 36.0, "level": 9, "items": ["Locket of the Iron Solari"], "is_me": False},
         ]
         live = {
@@ -279,8 +279,8 @@ def _build_demo_state(mode: str, demo_role: str = "bottom") -> dict:
                 "kp_pct": 76.9,
                 "ward_score": 15.0,
                 "gold": 1450,
-                "items": ["Mercury's Treads", "Kraken Slayer", "Control Ward"],
-                "item_ids": ["3111", "6672", "2055"],
+                "items": ["Gluttonous Greaves", "Kraken Slayer", "Control Ward"],
+                "item_ids": ["3008", "6672", "2055"],
                 "has_pink_now": True,
                 "pink_bought": True,
             },
@@ -296,6 +296,7 @@ def _build_demo_state(mode: str, demo_role: str = "bottom") -> dict:
             my_items=live["me"]["items"],
             my_item_ids=live["me"]["item_ids"],
             current_gold=int(live["me"].get("gold", 0) or 0),
+            is_demo=True,
         )
         live_checklist = _build_live_checklist(live, pink_bought=True)
         prefs = load_preferences()
@@ -597,6 +598,12 @@ def index():
     )
 
 
+@app.route("/api/tooltips-meta")
+def api_tooltips_meta():
+    from item_data import get_tooltips_meta
+    return jsonify(get_tooltips_meta())
+
+
 @app.route("/api/state")
 def api_state():
     with state_lock:
@@ -646,6 +653,8 @@ def api_state():
         saved_prof = get_saved_profile_analysis()
         dash_queue = "solo"
     if saved_prof and isinstance(saved_prof, dict):
+        from riot_api import refresh_cached_micro_macro
+        refresh_cached_micro_macro(saved_prof)
         from visual_icons import get_champion_icon, get_champion_splash
         champs_out = []
         for c_row in (saved_prof.get("champions") or [])[:6]:

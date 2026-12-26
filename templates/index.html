@@ -21,29 +21,29 @@
       <span id="phase-pill" class="pill pill-idle">Esperando cliente...</span>
       <span id="mode-pill" class="pill pill-warn hidden">Modo Prueba/ARAM</span>
       <span id="patch-pill" class="pill pill-subtle">Parche -- · LAS</span>
-      <button id="btn-topbar-analyze" class="btn btn-primary" type="button" onclick="refreshProfileInline()">
+      <button id="btn-topbar-analyze" class="btn btn-primary" type="button" onclick="refreshProfileInline()" data-tip="Actualiza tus estadísticas, rango, Micro/Macro e historial desde Riot API">
         <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
         <span id="btn-topbar-analyze-txt">Analizar perfil</span>
       </button>
-      <button class="btn btn-secondary" onclick="openMobileQrModal()" title="Abrir EloForge en tu celular por Wi-Fi (código QR)">
+      <button class="btn btn-secondary" onclick="openMobileQrModal()" data-tip="Abrir EloForge como segunda pantalla en tu celular por Wi-Fi (código QR)">
         <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="#a7f3d0" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
         <span>Celular</span>
       </button>
-      <button class="btn btn-secondary" onclick="openFeedbackModal()">
+      <button class="btn btn-secondary" onclick="openFeedbackModal()" data-tip="Enviar sugerencias, capturas (Ctrl+V) o reportar un error">
         <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="#8ab4f8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        <span>Feedback</span>
+        <span class="tb-lbl-sec">Feedback</span>
       </button>
       <button id="btn-topbar-update" class="btn btn-update-gold hidden" type="button" onclick="handleTopbarUpdateClick()" title="Hay una nueva versión de EloForge disponible">
         <span>⚡ Actualizar</span>
       </button>
-      <button id="btn-open-settings" class="btn btn-secondary" style="position:relative;" onclick="openSettingsModal()">
+      <button id="btn-open-settings" class="btn btn-secondary" style="position:relative;" onclick="openSettingsModal()" data-tip="Configuración de cuenta, región, tecla de Destello y preferencias">
         <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="#e5c07b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        <span>Configuración</span>
+        <span class="tb-lbl-cfg">Configuración</span>
         <span id="settings-update-dot" class="update-dot hidden" aria-hidden="true"></span>
       </button>
-      <button class="btn btn-ghost" onclick="shutdownCoach()" title="Apagar EloForge">
+      <button class="btn btn-ghost tb-btn-shutdown" onclick="shutdownCoach()" data-tip="Cerrar completamente EloForge">
         <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
-        <span>Apagar</span>
+        <span class="tb-lbl-sec">Apagar</span>
       </button>
     </div>
   </header>
@@ -389,21 +389,21 @@
             <div class="build-row"><span class="slot-tag sit">5º Def.</span> <span id="build-sit-3" class="item-slot">--</span></div>
             <div id="build-row-6" class="build-row hidden"><span class="slot-tag" style="background:rgba(234,179,8,0.18);color:#fde047;border:1px solid rgba(234,179,8,0.4);">6º Misión</span> <span id="build-sit-4" class="item-slot">--</span></div>
           </div>
-          <div class="label mt-12">Por qué esta build ahora</div>
-          <ul id="build-reasons" class="clean-list"></ul>
-          <div id="live-gemini-box" class="gemini-box hidden">
-            <div class="label">Nota Gemini</div>
-            <p id="live-gemini-text"></p>
-          </div>
         </div>
 
-        <div class="card">
+        <div class="card live-right-card">
           <div class="card-header">
             <h2>Radar Enemigo & Resumen</h2>
             <span id="live-fed-badge" class="pill pill-danger hidden">Amenaza detectada</span>
           </div>
           <div id="enemy-dmg-profile-bar" class="dmg-profile-wrap hidden"></div>
           <div id="live-enemies-table" class="mini-table-wrap"></div>
+          <div class="label mt-12">Por qué esta build ahora</div>
+          <ul id="build-reasons" class="clean-list"></ul>
+          <div id="live-gemini-box" class="gemini-box hidden">
+            <div class="label">Nota Gemini</div>
+            <p id="live-gemini-text"></p>
+          </div>
           <div class="label mt-12">Avisos disparados en esta partida</div>
           <ul id="voice-alerts-list" class="clean-list muted">
             <li>Sin avisos todavía (Min 14 ADC · 4 muertes · Min 15 CS bajo).</li>
@@ -446,19 +446,33 @@
 
       <div class="table-wrap mt-12">
         <table class="history-table">
+          <colgroup>
+            <col class="col-fecha" />
+            <col class="col-champ" />
+            <col class="col-rol" />
+            <col class="col-nota" />
+            <col class="col-res" />
+            <col class="col-kda" />
+            <col class="col-csm" />
+            <col class="col-kp" />
+            <col class="col-vis" />
+            <col class="col-dur" />
+            <col class="col-tkt" />
+            <col class="col-arr" />
+          </colgroup>
           <thead>
             <tr>
               <th>Fecha</th>
               <th>Campeón</th>
               <th class="num-col">Rol</th>
-              <th class="num-col">Nota</th>
-              <th>Resultado / PL</th>
+              <th class="num-col" data-tip="Nota EloForge (S+ a C) según KDA, control de muertes, CS/m y KP%">Nota</th>
+              <th class="num-col">Resultado / PL</th>
               <th class="num-col">K/D/A</th>
-              <th class="num-col">CS/m</th>
-              <th class="num-col">KP%</th>
-              <th class="num-col">Visión</th>
+              <th class="num-col" data-tip="Súbditos farmeados por minuto (CS/m)">CS/m</th>
+              <th class="num-col" data-tip="Porcentaje de participación en asesinatos del equipo (KP%)">KP%</th>
+              <th class="num-col" data-tip="Puntuación de visión total y Centinelas de Control (Pinks) comprados">Visión</th>
               <th class="num-col">Duración</th>
-              <th class="num-col">Tickets</th>
+              <th class="num-col" data-tip="Metas cumplidas en esta partida: Pool, Muertes, CS/m y KP%">Tickets</th>
               <th class="arr-col"></th>
             </tr>
           </thead>
@@ -751,6 +765,7 @@
     </div>
   </div>
 
+  <div id="ef-tooltip" class="ef-tooltip hidden" role="tooltip"></div>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

@@ -835,19 +835,48 @@ def get_draft_counterpick(
 
     frontline_allies = [a for a in clean_allies if a in TANK_CHAMPS or a in SUPPORT_TANK_CHAMPS]
 
-    # 2) Tarjeta 👑 Carrileo Independiente (1v9 / Counter) — autosuficiencia, ganar línea y escalar sin depender de peel
+    # Campeones realmente autosuficientes (1v9) por rol vs hipercarries inmóviles dependientes de peel
+    _SELF_SUFFICIENT_1V9: dict[str, set[str]] = {
+        "ADC": {"Ezreal", "Xayah", "Tristana", "Lucian", "Caitlyn", "Kai'Sa", "Vayne", "Samira", "Nilah", "Zeri", "Corki"},
+        "Top": {"Fiora", "Camille", "Jax", "Aatrox", "Mordekaiser", "Gwen", "Darius", "Riven", "Ambessa", "Irelia", "Yone", "K'Sante"},
+        "Jungla": {"Viego", "Graves", "Kindred", "Kha'Zix", "Lee Sin", "Ekko", "Kayn", "Bel'Veth", "Master Yi", "Nocturne", "Vi", "Xin Zhao"},
+        "Mid": {"Ahri", "Akali", "LeBlanc", "Sylas", "Yone", "Yasuo", "Zed", "Fizz", "Ekko", "Aurora", "Locke", "Katarina", "Kassadin", "Tristana"},
+        "Support": {"Pyke", "Senna", "Brand", "Zyra", "Lux", "Bard", "Pantheon", "Swain", "Vel'Koz", "Xerath", "Camille"},
+    }
+    _IMMOBILE_PEEL_DEPENDENT = {
+        "Kog'Maw", "Jinx", "Aphelios", "Varus", "Ashe", "Twitch", "Miss Fortune", "Jhin", "Sivir", "Smolder",
+        "Xerath", "Vel'Koz", "Orianna", "Viktor", "Syndra", "Hwei", "Lux", "Brand",
+    }
+    self_suff_set = _SELF_SUFFICIENT_1V9.get(role, set())
+
+    # 2) Tarjeta 👑 Carrileo Independiente (1v9 / Counter) — autosuficiencia real o Counter de línea / Escalado
     def _build_counter_option(excluded: set[str]) -> dict:
         if opp:
             opp_entry = _lookup_champ_matchups(opp, role)
-            for cname in opp_entry.get("weak", []):
-                cn = normalize_champ_name(cname)
-                if cn.lower() not in excluded and cn.lower() != opp.lower() and (not valid_role_champs or cn.lower() in valid_role_champs):
+            weak_cands = [
+                normalize_champ_name(c)
+                for c in opp_entry.get("weak", [])
+                if normalize_champ_name(c).lower() not in excluded
+                and normalize_champ_name(c).lower() != opp.lower()
+                and (not valid_role_champs or normalize_champ_name(c).lower() in valid_role_champs)
+            ]
+            # Priorizar un counter que además sea autosuficiente si existe
+            for cn in weak_cands:
+                if cn in self_suff_set and cn not in _IMMOBILE_PEEL_DEPENDENT:
                     return {
                         "pick": cn,
-                        "reason": f"Contrarresta a {opp} sin depender de peel: gana intercambios y escala por cuenta propia.",
+                        "reason": f"Contrarresta a {opp} con autosuficiencia: gana intercambios y escala sin depender de peel.",
                         "is_blind": False,
                         "tag": "👑 Carrileo Independiente (1v9 / Counter)",
                     }
+            if weak_cands:
+                cn = weak_cands[0]
+                return {
+                    "pick": cn,
+                    "reason": f"Counter directo de línea contra {opp} y fuerte escalado (juega con tu frontline/peel en peleas).",
+                    "is_blind": False,
+                    "tag": "🎯 Counter de línea / Escalado",
+                }
         # Si no hay rival directo pero sí enemigos revelados -> pick autosuficiente / carry contra el draft enemigo
         if clean_enemies:
             if role == "ADC":
@@ -1634,7 +1663,7 @@ def get_champ_select_advice(
                 prompt = (
                     f"Eres coach de League of Legends en español Latinoamérica (LAS) natural. Responde en máximo 2 frases cortas, sin markdown. "
                     f"REGLAS ESTRICTAS: Nunca inventes nombres de habilidades ni pasivas; refiérete a ellas SIEMPRE como Q, W, E, R o pasiva. "
-                    f"No uses español de España. "
+                    f"No uses español de España. Tono de coach profesional, respetuoso y constructivo (jamás frases tóxicas ni agresivas). "
                     f"{player_profile.get('prompt_line', '')} "
                     f"Mi línea: {role}. Juego {champ}. Rival directo probable: {opp or 'no revelado'}. "
                     f"Enemigos: {', '.join(clean_enemies)}. "
@@ -2372,6 +2401,7 @@ def get_live_build_advice(
     locked_core: list[dict] | None = None,
     direct_opponent: str | None = None,
     current_gold: int = 0,
+    is_demo: bool = False,
 ) -> dict:
     """FASE 2: Build dinámica en vivo (Botas + Núcleo 1/2 + 3/4/5 situacional)."""
     champ = normalize_champ_name(my_champ)
@@ -2885,9 +2915,10 @@ def get_live_build_advice(
     enemy_full_context = " | ".join(enemy_items_lines)
     # Firma de ítems del enemigo más feedeado: si completa un ítem nuevo, dispara recálculo inmediato
     fed_items_sig = f"{most_fed_champ or 'none'}:{len(most_fed_items_es)}:{','.join(sorted(most_fed_items_es))}"
-    player_profile = get_recent_5_profile()
+    player_profile = {} if is_demo else get_recent_5_profile()
 
     # Enriquecimiento con Gemini:
+    # - En modo Demo, usar una nota coherente con la partida Demo (sin mezclar historial real del usuario).
     # - Recalcula máximo cada 5 minutos (300s) para no spamear cambios de build.
     # - Si el Core ya está congelado, Gemini solo ajusta los slots situacionales (3º, 4º, 5º).
     gemini_note = None
@@ -2897,11 +2928,18 @@ def get_live_build_advice(
         champ in ("Ashe", "Varus", "Vex", "Neeko", "Braum", "Ezreal", "Kog'Maw", "Vayne", "Kai'Sa", "Graves")
         or champ in EXPERT_CHAMPION_PROFILES
     )
-    use_gemini_full_build = bool(config.GEMINI_API_KEY) and (
+    use_gemini_full_build = (not is_demo) and bool(config.GEMINI_API_KEY) and (
         (not has_expert_local) or mode_upper != "CLASSIC"
     )
 
-    if config.GEMINI_API_KEY and champ and enemies_data:
+    if is_demo:
+        gemini_note = {
+            "tip": (
+                f"Con {champ} en ventaja (4/2/6), completa tu 2º núcleo para potenciar tu DPS en teamfights "
+                "y reserva tu R para frenar el engage de Aatrox o Amumu antes de comprometerte."
+            )
+        }
+    elif config.GEMINI_API_KEY and champ and enemies_data:
         time_bucket = int(game_time_sec // 300)
         locked_core_desc = (
             f"Core YA FIJO (no lo cambies): Botas={locked_core[0]['name']}, 1º={locked_core[1]['name']}, 2º={locked_core[2]['name']}."
@@ -2956,13 +2994,13 @@ def get_live_build_advice(
                 gemini_note = _gemini_cache.get(cache_key)
             if not gemini_note:
                 prompt = (
-                    f"Eres coach de League of Legends (Parche {patch_ver}) en español Latinoamérica (LAS) natural. Responde en máximo 2 frases cortas, sin markdown. "
+                    f"Eres coach profesional de League of Legends (Parche {patch_ver}) en español Latinoamérica (LAS) natural, tono respetuoso y constructivo (prohibido usar expresiones tóxicas o agresivas como 'deja de regalarte'). Responde en máximo 2 frases cortas, sin markdown. "
                     f"REGLAS ESTRICTAS: Prohibido inventar nombres de habilidades o pasivas (refiérete a ellas SIEMPRE como Q, W, E, R o pasiva). "
                     f"Escribe TODOS los nombres de ítems 100% en español Latinoamérica (nunca en inglés ni de España). "
                     f"{player_profile.get('prompt_line', '')} "
                     f"Minuto {int(game_time_sec // 60)}. Juego {champ} ({role}). "
                     f"Ítems REALES comprados por los 5 enemigos (es_MX): {enemy_full_context}. "
-                    f"Indica cómo counterear los ítems del rival más feedeado y ataca mi punto débil actual."
+                    f"Indica cómo counterear los ítems del rival más feedeado y qué ajuste de posicionamiento o compra priorizar ahora."
                 )
                 _request_gemini_async(cache_key, prompt)
 
@@ -3436,20 +3474,35 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
                 f"{c['champ']}[{_role_display_es(_normalize_diag_role(c.get('role') or role))}]({c['wins']}V-{c['losses']}D, {c['wr_pct']}%, KDA {c.get('kda', 0)}, {c['avg_deaths']}D, {c['avg_cs']}CS/m)"
                 for c in champs[:8]
             )
+            p_style = result.get("player_style") or {}
+            badges_txt = ", ".join(
+                f"{b.get('label')}: {b.get('value')}"
+                for b in (p_style.get("badges") or [])
+                if b.get("label")
+            )
+            farm_is_good = any(
+                "farm" in str(b.get("label", "")).lower()
+                and any(ok in str(b.get("value", "")).lower() for ok in ("bueno", "alto", "sólido", "solido", "excelente"))
+                for b in (p_style.get("badges") or [])
+            )
             role_rule = (
-                "NUNCA menciones ni pongas metas de CS/m para SOPORTE (evalúa Visión/p, Pinks/p ≥ 3-4, KP%/Asistencias y muertes)."
+                f"NUNCA menciones ni pongas metas de CS/m para SOPORTE (metas reales para {rank_label}: muertes ≤ {death_cap}, Visión ≥ {vis_target}/p, Pinks ≥ {pink_target}/p, KP ≥ {kp_target}%)."
                 if role == "Support"
                 else (
-                    "Para JUNGLA usa metas realistas de jungla (~5.4-6.2 CS/m, KP%, objetivos y Pinks), nunca 6.8 CS/m de carrilero."
+                    f"Para JUNGLA en {rank_label} usa metas realistas (CS/m ≥ {cs_target}, muertes ≤ {death_cap}, KP ≥ {kp_target}%, Pinks ≥ {pink_target}), nunca metas de carrilero."
                     if role == "Jungla"
-                    else f"Evalúa CS/m, muertes, KP% y Pinks acordes a {role_es} en {rank_label}."
+                    else f"Usa exactamente las metas calibradas de {role_es} en {rank_label}: CS/m ≥ {cs_target}, muertes ≤ {death_cap}, KP ≥ {kp_target}%, Pinks ≥ {pink_target}. Prohibido pedir metas de Diamante (como 7.5+ CS/m) en ligas de Oro o inferiores."
                 )
             )
             prompt = (
-                f'Eres coach de LoL en español Latinoamérica (LAS). Devuelve SOLO JSON con claves exactas: '
+                f'Eres coach profesional de LoL en español Latinoamérica (LAS), tono constructivo y objetivo (jamás tóxico ni agresivo). '
+                f'Devuelve SOLO JSON con claves exactas: '
                 f'"summary" (1 frase directa), "errors" (lista de 3 errores estadísticos cortos), '
-                f'"goals" (lista de 3 metas numéricas calibradas al rol {role_es}). '
-                f"REGLAS: {role_rule} Usa ÚNICAMENTE estos datos reales (prohibido inventar datos): "
+                f'"goals" (lista de 3 metas numéricas calibradas al rol {role_es} en {rank_label}). '
+                f"REGLAS ESTRICTAS: {role_rule} "
+                f"COHERENCIA OBLIGATORIA con los badges ya calculados ({badges_txt or 'N/A'}): "
+                f"si un badge marca 'Bueno', 'Alto' o 'Sólido' (ej. Farmeo: Bueno), PROHIBIDO listarlo como error ni pedirle metas irrealistas. "
+                f"Usa ÚNICAMENTE estos datos reales (prohibido inventar datos): "
                 f"Jugador: {analysis.get('riot_id')}. Rango: {rank_label}. Record: {analysis.get('ranked_record')}. "
                 f"Cola analizada: {analysis.get('queue_analyzed')} ({analysis.get('games_analyzed')}p, {wr}% WR). "
                 f"Rol principal: {role_es}. Promedios: {analysis.get('avg_kills')}/{avg_d}/{avg_a}, "
@@ -3487,6 +3540,19 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
                     if role == "Support":
                         g_errors = [e for e in g_errors if "cs/m" not in e.lower() and "farmeo" not in e.lower()] or errors[:3]
                         g_goals = [g for g in g_goals if "cs/m" not in g.lower() and "farmeo" not in g.lower()] or goals
+                    elif farm_is_good:
+                        # Blindaje coherencia: si el badge determinista dice Farmeo: Bueno/Sólido, no contradecirlo
+                        g_errors = [
+                            e for e in g_errors
+                            if not any(k in e.lower() for k in ("bajo farm", "farmeo bajo", "poco farm", "cs/m bajo"))
+                        ]
+                        for fb_e in errors:
+                            if len(g_errors) >= 3:
+                                break
+                            if fb_e not in g_errors:
+                                g_errors.append(fb_e)
+                        if not g_errors:
+                            g_errors = errors[:3]
                     result = {
                         "source": "gemini",
                         "player_style": result["player_style"],

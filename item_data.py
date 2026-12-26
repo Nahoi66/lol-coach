@@ -229,6 +229,95 @@ def get_item_icon_url(item_id: str | None) -> str | None:
     return f"https://ddragon.leagueoflegends.com/cdn/{_version}/img/item/{sid}.png"
 
 
+_tooltips_meta_cache: dict | None = None
+
+
+def _strip_ddragon_html(raw: str, max_len: int = 210) -> str:
+    if not raw:
+        return ""
+    # Convertir saltos de Data Dragon en separadores limpios
+    txt = re.sub(r"<br\s*/?>", " · ", str(raw), flags=re.I)
+    txt = re.sub(r"</?(stats|mainText|attention|passive|active|rarityMythic|rarityLegendary|status|rules|li|p)[^>]*>", " ", txt, flags=re.I)
+    txt = re.sub(r"<[^>]+>", "", txt)
+    txt = re.sub(r"\s*·\s*(·\s*)+", " · ", txt)
+    txt = re.sub(r"\s+", " ", txt).strip(" ·")
+    if len(txt) > max_len:
+        txt = txt[: max_len - 1].rstrip(" ·,;") + "…"
+    return txt
+
+
+def get_tooltips_meta() -> dict:
+    """
+    Construye un mapa ligero de tooltips (ítems, hechizos y runas en es_MX)
+    leyendo 100% desde la caché local de Data Dragon (cero llamadas externas).
+    """
+    global _tooltips_meta_cache
+    if _tooltips_meta_cache is not None:
+        return _tooltips_meta_cache
+    if not _loaded:
+        load_ddragon_items()
+
+    from ddragon_sync import RUNES_ES_MX_PATH
+
+    items_out: dict[str, dict] = {}
+    es_raw = read_json_cache(ITEM_ES_MX_PATH)
+    es_items = es_raw.get("data", {}) if isinstance(es_raw, dict) else {}
+    for iid, obj in es_items.items():
+        if not str(iid).isdigit() or int(iid) <= 0:
+            continue
+        name = str(obj.get("name", "")).strip()
+        if not name:
+            continue
+        gold = int((obj.get("gold") or {}).get("total", 0) or 0)
+        plain = str(obj.get("plaintext", "") or "").strip()
+        desc_clean = _strip_ddragon_html(obj.get("description", ""), max_len=200)
+        summary = desc_clean or plain
+        items_out[str(iid)] = {"n": name, "g": gold, "d": summary}
+
+    spells_out: dict[str, dict] = {
+        "SummonerFlash": {"n": "Destello", "d": "Teletransporta a tu campeón una corta distancia hacia el cursor."},
+        "SummonerHeal": {"n": "Curación", "d": "Restaura vida a tu campeón y a un aliado cercano y otorga velocidad de movimiento breve."},
+        "SummonerBarrier": {"n": "Barrera", "d": "Otorga un escudo temporal que absorbe daño explosivo durante 2.5 segundos."},
+        "SummonerBoost": {"n": "Purificación", "d": "Elimina todos los efectos de inmovilización y desventajas de hechizos de invocador (excepto supresión)."},
+        "SummonerExhaust": {"n": "Extenuación", "d": "Ralentiza a un campeón enemigo y reduce el daño que inflige durante 3 segundos."},
+        "SummonerDot": {"n": "Ignición", "d": "Inflige daño verdadero prolongado a un enemigo y aplica Heridas Graves (40%)."},
+        "SummonerHaste": {"n": "Fantasmal", "d": "Otorga velocidad de movimiento adicional y permite atravesar unidades durante 10 segundos."},
+        "SummonerSmite": {"n": "Castigo", "d": "Inflige daño verdadero masivo a monstruos épicos, monstruos grandes y súbditos."},
+        "SummonerTeleport": {"n": "Teletransportación", "d": "Canaliza y teletransporta a tu campeón a una torre, súbdito o centinela aliado."},
+        "SummonerMana": {"n": "Claridad", "d": "Restaura maná a tu campeón y a los aliados cercanos (ARAM)."},
+        "SummonerSnowball": {"n": "Marca (Bola de Nieve)", "d": "Lanza una bola de nieve en línea recta; si impacta, puedes reactivar para lanzarte al objetivo (ARAM)."},
+    }
+
+    runes_out: dict[str, dict] = {}
+    rn_raw = read_json_cache(RUNES_ES_MX_PATH)
+    if isinstance(rn_raw, list):
+        for tree in rn_raw:
+            t_name = str(tree.get("name", "")).strip()
+            t_icon = str(tree.get("icon", "")).strip()
+            if t_name:
+                runes_out[t_name.lower()] = {"n": t_name, "d": f"Rama de runas {t_name}."}
+                if t_icon:
+                    runes_out[t_icon.lower()] = {"n": t_name, "d": f"Rama secundaria: {t_name}."}
+            for slot in tree.get("slots", []) or []:
+                for r in slot.get("runes", []) or []:
+                    r_name = str(r.get("name", "")).strip()
+                    r_desc = _strip_ddragon_html(r.get("shortDesc") or r.get("longDesc") or "", max_len=175)
+                    r_icon = str(r.get("icon", "")).strip()
+                    if r_name:
+                        entry = {"n": r_name, "d": r_desc}
+                        runes_out[r_name.lower()] = entry
+                        if r_icon:
+                            runes_out[r_icon.lower()] = entry
+
+    _tooltips_meta_cache = {
+        "version": _version,
+        "items": items_out,
+        "spells": spells_out,
+        "runes": runes_out,
+    }
+    return _tooltips_meta_cache
+
+
 def get_item_components(item_id: str | None, map_id: str = "11", owned_ids: list[str] | set[str] | None = None) -> dict | None:
     """Devuelve la receta oficial de Data Dragon (sub-orden por mayor costo de oro) y marca qué componentes ya posees."""
     if not item_id:

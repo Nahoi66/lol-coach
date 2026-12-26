@@ -608,6 +608,106 @@ def build_stage_improvement_plan(
     return cards
 
 
+def refresh_cached_micro_macro(saved_prof: dict | None) -> dict | None:
+    """
+    Recalcula en memoria el Plan por Etapa y el Veredicto del Coach en perfiles cacheados
+    antiguos (sin esperar a que el jugador presione Analizar perfil), garantizando
+    cero contradicción con la regla v1.0.13.
+    """
+    if not isinstance(saved_prof, dict):
+        return saved_prof
+    mm = saved_prof.get("micro_macro")
+    if not isinstance(mm, dict) or mm.get("_verdict_v") == 2:
+        return saved_prof
+    bm = mm.get("benchmarks")
+    if not isinstance(bm, dict) or not bm.get("nxt"):
+        return saved_prof
+    try:
+        main_role = str(mm.get("main_role") or saved_prof.get("main_role") or "ADC")
+        is_sup_main = bool(mm.get("is_sup", main_role == "Support"))
+        micro_score = int(mm.get("micro_score", 60) or 60)
+        macro_score = int(mm.get("macro_score", 60) or 60)
+        avg_cs10 = float(mm.get("cs10", 0) or 0)
+        avg_gd15 = int(mm.get("gd15", 0) or 0)
+        avg_early_d = float(mm.get("early_deaths", 0) or 0)
+        avg_solo_d = float(mm.get("solo_deaths", 0) or 0)
+        avg_mid_d = mm.get("mid_deaths")
+        avg_late25_d = mm.get("late25_deaths")
+        avg_late_d = float(mm.get("late_deaths", 0) or 0)
+        avg_assists_role = float(mm.get("role_assists", 0) or 0)
+        avg_turret_dmg = int(mm.get("turret_dmg", 0) or 0)
+        dmg_gold_ratio = float(mm.get("dmg_gold_ratio", 0) or 0)
+        role_vision = float(mm.get("role_vision", saved_prof.get("avg_vision_score", 0)) or 0)
+        role_kp = float(mm.get("role_kp", saved_prof.get("avg_kp", 0)) or 0)
+        avg_pinks = float(saved_prof.get("avg_pinks", 0) or 0)
+        late25_games = int(mm.get("late25_games", 0) or 0)
+
+        stage_plan = build_stage_improvement_plan(
+            main_role=main_role,
+            bm=bm,
+            cs10=avg_cs10,
+            gd15=avg_gd15,
+            early_deaths=avg_early_d,
+            solo_deaths=avg_solo_d,
+            mid_deaths=avg_mid_d,
+            late25_deaths=avg_late25_d,
+            late_deaths=avg_late_d,
+            role_assists=avg_assists_role,
+            turret_dmg=avg_turret_dmg,
+            dmg_gold_ratio=dmg_gold_ratio,
+            role_vision=role_vision,
+            role_kp=role_kp,
+            avg_pinks=avg_pinks,
+            late25_games=late25_games,
+        )
+        priority_stages = [c for c in stage_plan if c.get("status") == "priority"]
+        top_focus_card = next((c for c in stage_plan if c.get("is_top_focus")), None)
+        b_nxt = bm["nxt"]
+
+        if priority_stages:
+            fc = top_focus_card if (top_focus_card and top_focus_card.get("status") == "priority") else priority_stages[0]
+            stage_clean = str(fc.get("stage", "")).split(" ", 1)[-1].split("(", 1)[0].strip() or "la partida"
+            focus_tag = f"Foco #1: {stage_clean} · {fc['title']}"
+            first_action = (fc.get("actions") or [""])[0]
+            verdict = (
+                f"Tu foco #1 en {main_role} ({bm.get('tier_summary', '')}) está en {stage_clean}: "
+                f"{fc['title']} ({fc['metric_line']}). {first_action}"
+            ).strip()
+        elif micro_score + 7 < macro_score:
+            focus_tag = "Prioridad: Micro / Fase de Líneas (0–14m)"
+            verdict = (
+                f"En {main_role} ({bm.get('tier_summary', '')}), tu punto más débil está en el Early Game ({micro_score}/100 vs {macro_score}/100 en Macro). "
+                f"Llevas {avg_early_d} muertes antes del min 14 (meta {bm.get('nxt_label', 'Meta')}: ≤{b_nxt.get('early_deaths', 1.9)}) y GD@15 de {'+' if avg_gd15 >= 0 else ''}{avg_gd15}g"
+                + (f" ({avg_cs10} CS@10 vs meta {b_nxt.get('cs10', 65)})." if not is_sup_main else ".")
+            )
+        elif macro_score + 7 < micro_score:
+            focus_tag = "Prioridad: Macro / Mid-Late Game (14m+)"
+            verdict = (
+                f"En {main_role} ({bm.get('tier_summary', '')}), sales mejor de línea ({micro_score}/100) pero pierdes ventaja en Mid/Late ({macro_score}/100). "
+                f"Promedio de {avg_late_d} muertes tras el min 14 (meta {bm.get('nxt_label', 'Meta')}: ≤{b_nxt.get('late_deaths', 3.0)}); cuida tu posicionamiento antes de objetivos."
+            )
+        elif micro_score < 60 and macro_score < 60:
+            focus_tag = "Prioridad: Supervivencia en Ambas Fases"
+            verdict = (
+                f"Ambas fases están por debajo de 60 ({micro_score} Micro · {macro_score} Macro) frente a la meta de {bm.get('nxt_label', 'Meta')}. "
+                f"Reducir muertes ({avg_early_d} Early · {avg_late_d} Mid/Late) te dará el salto más rápido de PL."
+            )
+        else:
+            focus_tag = "Perfil Equilibrado · Micro & Macro Sólidos"
+            verdict = (
+                f"Buen balance en {main_role} ({micro_score}/100 Micro · {macro_score}/100 Macro). "
+                f"Para consolidar en {bm.get('nxt_label', 'Meta')}, empuja tu GD@15 ({'+' if avg_gd15 >= 0 else ''}{avg_gd15}g) y convierte peleas en torres."
+            )
+
+        mm["stage_plan"] = stage_plan
+        mm["focus_tag"] = focus_tag
+        mm["verdict"] = verdict
+        mm["_verdict_v"] = 2
+    except Exception:
+        pass
+    return saved_prof
+
+
 def _worker_headers() -> dict[str, str]:
     import config
     h = {"Accept": "application/json"}

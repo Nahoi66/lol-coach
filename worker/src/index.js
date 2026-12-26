@@ -474,8 +474,8 @@ async function handleCoachTip(request, env) {
   // Prompt armado 100% del lado del servidor (nunca prompt libre del cliente)
   const prompt =
     phase === "in_game"
-      ? `Eres coach de League of Legends (Parche ${patch}) en español Latinoamérica (LAS). Responde en máximo 2 frases cortas, sin markdown. Nunca inventes nombres de habilidades (usa Q, W, E, R o pasiva). Juego ${champ} (${role}) contra ${enemies || opponent}. Da 1 consejo concreto de posicionamiento e ítems para ganar las próximas peleas.`
-      : `Eres coach de League of Legends (Parche ${patch}) en español Latinoamérica (LAS). Responde en máximo 2 frases cortas, sin markdown. Nunca inventes nombres de habilidades (usa Q, W, E, R o pasiva). Mi línea: ${role}. Juego ${champ} contra ${opponent} (Enemigos: ${enemies || "desconocidos"}). Da el consejo clave de runas/línea nivel 1-3.`;
+      ? `Eres coach profesional de League of Legends (Parche ${patch}) en español Latinoamérica (LAS), tono constructivo y respetuoso (jamás frases tóxicas o agresivas). Responde en máximo 2 frases cortas, sin markdown. Nunca inventes nombres de habilidades (usa Q, W, E, R o pasiva). Juego ${champ} (${role}) contra ${enemies || opponent}. Da 1 consejo concreto de posicionamiento e ítems para ganar las próximas peleas.`
+      : `Eres coach profesional de League of Legends (Parche ${patch}) en español Latinoamérica (LAS), tono constructivo y respetuoso (jamás frases tóxicas o agresivas). Responde en máximo 2 frases cortas, sin markdown. Nunca inventes nombres de habilidades (usa Q, W, E, R o pasiva). Mi línea: ${role}. Juego ${champ} contra ${opponent} (Enemigos: ${enemies || "desconocidos"}). Da el consejo clave de runas/línea nivel 1-3.`;
 
   const model = (env.GEMINI_MODEL || "gemini-2.5-flash").trim();
   const resp = await fetch(
