@@ -850,14 +850,30 @@ def get_draft_counterpick(
     }
     self_suff_set = _SELF_SUFFICIENT_1V9.get(role, set())
 
+    # Excluir picks marcados en Evitar (coach_memory + perfil guardado) del Top 3 de Draft
+    avoid_names_lower: set[str] = {
+        normalize_champ_name(c).lower()
+        for c in (memory.get("cold_picks") or [])
+        if c
+    }
+    try:
+        from history import get_saved_profile_analysis as _get_saved_pa
+        _pa_cold = (_get_saved_pa() or {}).get("cold_champs") or []
+        for _cc in _pa_cold:
+            if _cc:
+                avoid_names_lower.add(normalize_champ_name(_cc).lower())
+    except Exception:
+        pass
+
     # 2) Tarjeta 👑 Carrileo Independiente (1v9 / Counter) — autosuficiencia real o Counter de línea / Escalado
     def _build_counter_option(excluded: set[str]) -> dict:
+        strict_excl = excluded | avoid_names_lower
         if opp:
             opp_entry = _lookup_champ_matchups(opp, role)
             weak_cands = [
                 normalize_champ_name(c)
                 for c in opp_entry.get("weak", [])
-                if normalize_champ_name(c).lower() not in excluded
+                if normalize_champ_name(c).lower() not in strict_excl
                 and normalize_champ_name(c).lower() != opp.lower()
                 and (not valid_role_champs or normalize_champ_name(c).lower() in valid_role_champs)
             ]
@@ -882,12 +898,12 @@ def get_draft_counterpick(
         if clean_enemies:
             if role == "ADC":
                 cands = (
-                    [("Vayne", f"Carrileo 1v9 contra tanques ({', '.join(tanks[:2])}) con daño verdadero (W) y autopeel (E/Q)."), ("Varus", f"Derrite a {', '.join(tanks[:2])} con % vida (W) y presión propia en línea.")]
+                    [("Vayne", f"Carrileo 1v9 contra tanques ({', '.join(tanks[:2])}) con daño verdadero (W) y autopeel (E/Q)."), ("Kai'Sa", f"Escala contra {', '.join(tanks[:2])} con % vida en pasiva y movilidad propia (E/R).")]
                     if len(tanks) >= 2
                     else (
                         [("Xayah", f"Autosuficiente ante el dive de {', '.join(divers[:2])} gracias a tu R + root en área (E)."), ("Ezreal", f"Carrileo seguro sin depender de peel frente a {', '.join(divers[:2])} gracias a tu E.")]
                         if len(divers) >= 2
-                        else [("Caitlyn", f"Domina línea por rango contra {', '.join(clean_enemies[:2])} y genera ventaja individual."), ("Jinx", "Escalado individual 1v9 con resets de pasiva en peleas.")]
+                        else [("Caitlyn", f"Domina línea por rango contra {', '.join(clean_enemies[:2])} y genera ventaja individual."), ("Ezreal", "Autosuficiente en línea y teamfights gracias a su E sin depender de peel.")]
                     )
                 )
             elif role == "Support":
@@ -900,7 +916,7 @@ def get_draft_counterpick(
                 cands = (
                     [("Vex", f"Corta en seco los dashes de {', '.join(divers[:2])} y snowball en solitario con R."), ("Lissandra", f"Congela el dive de {', '.join(divers[:2])} y decide peleas con W + R.")]
                     if len(divers) >= 2
-                    else [("Syndra", f"Presión de línea y burst individual sobre {', '.join(clean_enemies[:2])}."), ("Ahri", "Movilidad propia con R para carrear escaramuzas sin depender de peel.")]
+                    else [("Ahri", f"Movilidad propia con R para presionar a {', '.join(clean_enemies[:2])} sin depender de peel."), ("Syndra", f"Presión de línea y burst individual sobre {', '.join(clean_enemies[:2])}.")]
                 )
             elif role == "Top":
                 cands = (
@@ -916,18 +932,20 @@ def get_draft_counterpick(
                 )
             for cn_raw, creason in cands:
                 cn = normalize_champ_name(cn_raw)
-                if cn.lower() not in excluded:
+                if cn.lower() not in strict_excl:
+                    is_imm = cn in _IMMOBILE_PEEL_DEPENDENT
                     return {
                         "pick": cn,
                         "reason": creason,
                         "is_blind": False,
-                        "tag": "👑 Carrileo Independiente (1v9 / Counter)",
+                        "tag": "🎯 Counter de línea / Escalado" if is_imm else "👑 Carrileo Independiente (1v9 / Counter)",
                     }
-        # Sin enemigos revelados -> mejor pick autosuficiente / blind del rol
-        for cn_raw, ctag, creason in role_meta_pools.get(role, role_meta_pools["ADC"]):
+        # Sin enemigos revelados -> priorizar SIEMPRE un pick realmente autosuficiente (no inmóvil ni en Evitar)
+        is_bl = not bool(clean_enemies or opp)
+        pool_entries = role_meta_pools.get(role, role_meta_pools["ADC"])
+        for cn_raw, ctag, creason in pool_entries:
             cn = normalize_champ_name(cn_raw)
-            if cn.lower() not in excluded:
-                is_bl = not bool(clean_enemies or opp)
+            if cn.lower() not in strict_excl and cn in self_suff_set and cn not in _IMMOBILE_PEEL_DEPENDENT:
                 return {
                     "pick": cn,
                     "reason": (
@@ -938,18 +956,36 @@ def get_draft_counterpick(
                     "is_blind": is_bl,
                     "tag": "👑 Carrileo Independiente (Blind)" if is_bl else "👑 Carrileo Independiente (1v9 / Counter)",
                 }
-        fallback_p = role_meta_pools.get(role, role_meta_pools["ADC"])[0]
+        for cn_raw, ctag, creason in pool_entries:
+            cn = normalize_champ_name(cn_raw)
+            if cn.lower() not in strict_excl:
+                is_imm = cn in _IMMOBILE_PEEL_DEPENDENT
+                return {
+                    "pick": cn,
+                    "reason": (
+                        f"Pick sólido de blind-pick en {role} mientras se revela el draft rival: {creason[0].lower() + creason[1:]}"
+                        if (is_bl and is_imm)
+                        else (
+                            f"Autosuficiente como blind-pick en {role} mientras se revela el draft rival: {creason[0].lower() + creason[1:]}"
+                            if is_bl
+                            else creason
+                        )
+                    ),
+                    "is_blind": is_bl,
+                    "tag": "🛡️ Blind Pick Sólido" if (is_bl and is_imm) else ("👑 Carrileo Independiente (Blind)" if is_bl else "👑 Carrileo Independiente (1v9 / Counter)"),
+                }
+        fallback_p = pool_entries[0]
         return {"pick": fallback_p[0], "reason": fallback_p[2], "is_blind": True, "tag": "👑 Carrileo Independiente (Blind)"}
 
     counter_opt = _build_counter_option(unavailable | {safe_lower})
     counter_lower = normalize_champ_name(counter_opt["pick"]).lower()
 
-    # 3) Tarjeta 🤝 Sinergia de Equipo — potencia a tus aliados y cubre huecos de comp
-    used_main_2 = unavailable | {safe_lower, counter_lower}
+    # 3) Tarjeta 🤝 Sinergia de Equipo — potencia a tus aliados y cubre huecos de comp (excluye Evitar)
+    used_main_2 = unavailable | avoid_names_lower | {safe_lower, counter_lower}
     if normalize_champ_name(flex_opt["pick"]).lower() in used_main_2:
         flex_opt = _build_flex_option(role, comp, used_main_2, divers, tanks)
     # Si _build_flex_option agotó sus 2 opciones por bans/colisión, tomar del pool del rol sin repetir
-    if normalize_champ_name(flex_opt["pick"]).lower() in {safe_lower, counter_lower}:
+    if normalize_champ_name(flex_opt["pick"]).lower() in used_main_2:
         for cn_raw, ctag, creason in role_meta_pools.get(role, role_meta_pools["ADC"]):
             cn = normalize_champ_name(cn_raw)
             if cn.lower() not in used_main_2:
@@ -3470,16 +3506,25 @@ def get_live_build_advice(
     sit_objs = [final_resolved_6[3], final_resolved_6[4], final_resolved_6[5]]
 
     # Misión de Carril 2026 (ADC en Grieta): las Botas van a su slot dedicado -> 6º ítem completo
+    # Evitar overcap de crítico (> 100%): si ya hay >= 4 ítems de crítico (25% c/u), prohibir un 5º ítem de crítico
     quest_item_6 = None
     if role == "ADC" and mode_upper == "CLASSIC":
         used_6 = {str(x.get("id")) for x in final_resolved_6 if x.get("id")}
+        crit_count_in_6 = sum(1 for x in final_resolved_6 if str(x.get("id") or "") in CRIT_ITEM_IDS)
+        extra_crit_excl = set(CRIT_ITEM_IDS) if crit_count_in_6 >= 4 else set()
         # Si el jugador ya compró un 6º ítem completo real, respetarlo
         extra_owned = [iid for iid in owned_completed_ids if iid not in used_6]
         if extra_owned:
             quest_item_6 = resolve_item(extra_owned[0], map_id=map_id, archetype=archetype)
         else:
+            has_hp_tanks = len(threats.get("armor_stackers") or []) >= 1 or any(
+                normalize_champ_name(e.get("champion", "")) in TANK_CHAMPS
+                for e in (enemies_data or [])
+            )
             if heavy_cc:
                 cand_6 = "Mercurial Scimitar (Anti-CC)"
+            elif crit_count_in_6 >= 4 and has_hp_tanks:
+                cand_6 = "Blade of the Ruined King (Anti-Tanques / HP)"
             elif fed_ap:
                 cand_6 = "Wit's End (Vel. Ataque + RM)" if build_class == "on_hit_hybrid" else "Maw of Malmortius (Anti-AP)"
             elif fed_ad:
@@ -3490,7 +3535,7 @@ def get_live_build_advice(
                 cand_6 = "Bloodthirster"
             fb_6 = (
                 "Guardian Angel (Supervivencia)"
-                if build_class in ("on_hit_hybrid", "ad_caster")
+                if (build_class in ("on_hit_hybrid", "ad_caster") or crit_count_in_6 >= 4)
                 else "Rapid Firecannon (Alcance / Crítico)"
             )
             quest_item_6 = resolve_item(
@@ -3500,7 +3545,7 @@ def get_live_build_advice(
                 archetype=archetype,
                 is_boots=False,
                 is_defensive=False,
-                exclude_ids=used_6 | forbidden_ids,
+                exclude_ids=used_6 | forbidden_ids | extra_crit_excl,
             )
 
     # Marcar tickets visuales ESTRICTAMENTE contra itemIDs reales del inventario (sin fallbacks ni fuzzy)

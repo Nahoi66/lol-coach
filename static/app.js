@@ -2891,7 +2891,7 @@ function renderIdleDashboard(prof) {
         const tot = Math.max(1, cnt.all || hm.deaths.length);
         const pctE = Math.round(((cnt.early || 0) / tot) * 100);
         const pctM = Math.round(((cnt.mid || 0) / tot) * 100);
-        const pctL = Math.round(((cnt.late || 0) / tot) * 100);
+        const pctL = Math.max(0, 100 - pctE - pctM);
         const mapUrl = hm.map_url || 'https://ddragon.leagueoflegends.com/cdn/16.24.1/img/map/map11.png';
         const halos = hm.deaths.map(ev => _renderMapHaloHtml(ev)).join('');
         const dots = hm.deaths.map(ev => _renderMapDotHtml(ev, 'death')).join('');

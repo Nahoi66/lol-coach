@@ -2696,6 +2696,12 @@ body.compact-mode .mm-metrics {
 .champ-acc-detail > span[data-tip] {
   cursor: help;
 }
+#section-champ-select button:disabled {
+  opacity: 0.42 !important;
+  cursor: not-allowed !important;
+  filter: grayscale(0.45);
+  box-shadow: none !important;
+}
 .hm-pill-d { color: #fca5a5; font-size: 0.75rem; font-weight: 700; }
 .hm-pill-k { color: #fde047; font-size: 0.75rem; font-weight: 700; margin-left: 10px; }
 .hm-match-body {

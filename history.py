@@ -804,21 +804,49 @@ def get_coach_memory(rows: list[dict] | None = None) -> dict:
 
 
 def get_champ_memory_status(champ: str, memory: dict | None = None) -> dict:
-    """Clasifica un campeón en 'hot' (En forma), 'cold' (Pick frío) o 'experimental' (0-2p)."""
+    """Clasifica un campeón en 'hot' (En forma / Confort), 'cold' (Pick frío) o 'experimental' (<5p)."""
     mem = memory or get_coach_memory()
     c = normalize_champ_name(champ)
-    if c in mem.get("cold_picks", []):
-        st = mem.get("champions", {}).get(c, {})
-        wr = st.get("wr_pct")
-        wr_txt = f"{wr}% WR en {st.get('games', 0)}p" if wr is not None else f"{st.get('games', 0)}p"
-        return {"tier": "cold", "label": f"Pick frío ({wr_txt})", "games": st.get("games", 0)}
+    st = dict(mem.get("champions", {}).get(c, {}) or {})
+    games = int(st.get("games", 0) or 0)
+    wr = st.get("wr_pct")
+
+    # Enriquecer con el volumen del perfil guardado si tiene más partidas del mismo campeón
+    prof = get_saved_profile_analysis()
+    is_top_role_champ = False
+    if isinstance(prof, dict) and isinstance(prof.get("champions"), list):
+        p_champs = prof["champions"]
+        p_row = next((x for x in p_champs if normalize_champ_name(x.get("champ", "")) == c), None)
+        if p_row:
+            pg = int(p_row.get("games", 0) or 0)
+            if pg > games:
+                games = pg
+                wr = p_row.get("wr_pct")
+            p_role = str(p_row.get("role") or "").strip().lower()
+            same_role_max = max(
+                (int(x.get("games", 0) or 0) for x in p_champs if str(x.get("role") or "").strip().lower() == p_role),
+                default=0,
+            )
+            if pg >= 6 and pg >= same_role_max:
+                is_top_role_champ = True
+
+    if c in mem.get("cold_picks", []) or (games >= 3 and wr is not None and float(wr) < 42.0):
+        wr_txt = f"{wr}% WR en {games}p" if wr is not None else f"{games}p"
+        return {"tier": "cold", "label": f"Pick frío ({wr_txt})", "games": games}
+
+    # Confort: alto volumen y WR positivo (>=8p con >=50% WR, o pick más jugado del rol con >=6p y >=50% WR)
+    if wr is not None and float(wr) >= 50.0 and (games >= 8 or (is_top_role_champ and games >= 6)):
+        return {"tier": "hot", "label": f"Confort ({games}p)", "games": games}
+
     if c in mem.get("hot_pool", []):
-        st = mem.get("champions", {}).get(c, {})
-        wr = st.get("wr_pct")
         detail = f"{wr}% WR" if wr is not None else "En forma"
-        return {"tier": "hot", "label": f"En forma ({detail})", "games": st.get("games", 0)}
-    st = mem.get("champions", {}).get(c, {})
-    return {"tier": "experimental", "label": f"Experimental ({st.get('games', 0)}p)", "games": st.get("games", 0)}
+        return {"tier": "hot", "label": f"En forma ({detail})", "games": games}
+
+    if games >= 5:
+        wr_s = f" · {wr}% WR" if wr is not None else ""
+        return {"tier": "experimental", "label": f"En rotación ({games}p{wr_s})", "games": games}
+
+    return {"tier": "experimental", "label": f"Experimental ({games}p)", "games": games}
 
 
 def get_recent_5_profile(rows: list[dict] | None = None) -> dict:
@@ -1210,6 +1238,22 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
                             pv = me_p.get("pinks", "")
                             if pv != "" and pv is not None:
                                 pinks_val = int(pv)
+                # Unificar NOTA del Historial con FORGE del 5v5 (fuente única de verdad para la fila TÚ)
+                me_p_grade = next(
+                    (
+                        p
+                        for p in (list(raw_det.get("allies") or []) + list(raw_det.get("enemies") or []))
+                        if isinstance(p, dict) and p.get("is_me")
+                    ),
+                    None,
+                )
+                if me_p_grade:
+                    fg = str(me_p_grade.get("forge_grade") or "").strip()
+                    if not fg and me_p_grade.get("score") is not None:
+                        sc_v = int(round(float(me_p_grade["score"]) * (10 if float(me_p_grade["score"]) <= 10 else 1)))
+                        fg = "S+" if sc_v >= 92 else ("S" if sc_v >= 85 else ("A" if sc_v >= 72 else ("B" if sc_v >= 55 else "C")))
+                    if fg in ("S+", "S", "A", "B", "C"):
+                        grade = fg
                 try:
                     from draft_review import analyze_post_game_draft
                     d_rev = analyze_post_game_draft({**g, "Resultado": res_filled}, raw_det)

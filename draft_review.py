@@ -320,7 +320,12 @@ def analyze_post_game_draft(match_row: dict, detail: dict | None) -> dict | None
             pick_verdict = "⚖️ Situacional"
             pick_verdict_cls = "mid"
 
-        seen_ideals = {my_champ.lower()}
+        # Excluir estrictamente los 10 campeones presentes en la partida (tu pick + 4 aliados + 5 enemigos)
+        seen_ideals = {
+            normalize_champ_name(x).lower()
+            for x in ([my_champ] + list(ally_others or []) + list(enemy_champs or []))
+            if x
+        }
         for cand in main_recs + extra_recs:
             cname = normalize_champ_name(cand.get("pick", ""))
             if not cname or cname.lower() in seen_ideals:

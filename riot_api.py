@@ -326,16 +326,25 @@ def build_stage_improvement_plan(
                 ),
             })
         if gd_gap >= 0.08:
+            if gd15 < -150 and early_deaths > 1.8:
+                gd_title = "Frenar pérdida de oro en línea"
+                gd_actions = [
+                    "Evita intercambios 50/50 sin ventaja de oleada o jungla; prioriza asegurar oleadas sin morir antes del min 14.",
+                    "Vuelve a base tras estampar oleada en torre en vez de quedarte con poca vida regalando kills y súbditos.",
+                ]
+            else:
+                gd_title = "Más iniciativa en intercambios"
+                gd_actions = [
+                    "Castiga al rival cada vez que gaste su habilidad clave en la oleada.",
+                    "Convierte cada back enemigo en placas de torre o ventaja de oleada.",
+                ]
             early_other_cands.append({
                 "theme": "other",
                 "gap": gd_gap,
                 "below_cur": gd15 < gd_cur,
-                "title": "Más agresividad en intercambios",
+                "title": gd_title,
                 "metric": f"GD@15 {'+' if gd15 >= 0 else ''}{gd15}g · Meta {nxt_lbl}: {'+' if gd_target >= 0 else ''}{int(gd_target)}g",
-                "actions": [
-                    "Castiga al rival cada vez que gaste su habilidad clave en la oleada.",
-                    "Convierte cada back enemigo en placas de torre o ventaja de oleada.",
-                ],
+                "actions": gd_actions,
             })
         early_solid = {
             "theme": "solid",
@@ -1216,7 +1225,8 @@ def refresh_cached_micro_macro(saved_prof: dict | None) -> dict | None:
 
         if priority_stages:
             fc = top_focus_card if (top_focus_card and top_focus_card.get("status") == "priority") else priority_stages[0]
-            stage_clean = str(fc.get("stage", "")).split(" ", 1)[-1].split("(", 1)[0].strip() or "la partida"
+            raw_st = str(fc.get("stage", "")).lstrip("🌅☀️🌙 ").strip()
+            stage_clean = raw_st.split("(", 1)[0].strip() or "la partida"
             focus_tag = f"Foco #1: {stage_clean} · {fc['title']}"
             first_action = (fc.get("actions") or [""])[0]
             verdict = (
@@ -2054,7 +2064,8 @@ def fetch_riot_api_profile_analysis(
 
     if priority_stages:
         fc = top_focus_card if (top_focus_card and top_focus_card.get("status") == "priority") else priority_stages[0]
-        stage_clean = str(fc.get("stage", "")).split(" ", 1)[-1].split("(", 1)[0].strip() or "la partida"
+        raw_st = str(fc.get("stage", "")).lstrip("🌅☀️🌙 ").strip()
+        stage_clean = raw_st.split("(", 1)[0].strip() or "la partida"
         focus_tag = f"Foco #1: {stage_clean} · {fc['title']}"
         first_action = (fc.get("actions") or [""])[0]
         verdict = (

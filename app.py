@@ -241,13 +241,14 @@ def _build_live_checklist(live_data: dict, pink_bought: bool) -> dict:
 
     cs_status = "neutral" if (role_min_cs > 0 and is_early_neutral) else ("ok" if cs_ok else "bad")
     kp_status = "neutral" if kp_neutral else ("ok" if kp_ok else "bad")
+    vis_status = "neutral" if is_early_neutral else ("ok" if vis_ok else "warn")
 
     items = [
         {"key": "draft", "label": "Draft/Pick", "ok": draft_status == "ok", "status": draft_status, "detail": draft_detail},
         {"key": "deaths", "label": "Muertes", "ok": deaths_ok, "status": "ok" if deaths_ok else "bad", "detail": f"{deaths} (≤{lvl['max_deaths']})"},
         {"key": "cs", "label": "CS/m", "ok": cs_ok, "status": cs_status, "detail": f"{cs_min} (≥{role_min_cs})" if role_min_cs > 0 else "N/A"},
         {"key": "kp", "label": "KP%", "ok": kp_ok, "status": kp_status, "detail": f"{kp}% (≥{role_min_kp}%)"},
-        {"key": "vision", "label": "Visión", "ok": vis_ok, "status": "ok" if vis_ok else "warn", "detail": f"{ward_score} (meta ≥{expected_vis})"},
+        {"key": "vision", "label": "Visión", "ok": vis_ok, "status": vis_status, "detail": f"{ward_score} (meta ≥{expected_vis})"},
     ]
     passed = sum(1 for it in items if it["status"] == "ok")
     return {
