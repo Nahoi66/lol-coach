@@ -350,7 +350,7 @@ def read_history(queue_filter: str | None = None) -> list[dict]:
                     continue
     except Exception:
         return []
-    return rows
+    return _dedup_history_rows(rows)
 
 
 def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo") -> int:
@@ -1298,19 +1298,90 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
     }
 
 
-def get_recent_loss_streak(queue_filter: str | None = None) -> int:
-    """Cuenta cuántas derrotas seguidas ('D') lleva el jugador en sus últimas partidas guardadas."""
-    rows = read_history(queue_filter=queue_filter)
+def _dedup_history_rows(rows: list[dict]) -> list[dict]:
+    """Elimina filas fantasma sin Match_ID cuando ya existe su par enriquecido con Match_ID."""
+    enriched = [r for r in rows if str(r.get("Match_ID") or "").strip()]
+    out: list[dict] = []
+    seen_ids: set[str] = set()
+    for r in rows:
+        mid = str(r.get("Match_ID") or "").strip()
+        if mid:
+            if mid in seen_ids:
+                continue
+            seen_ids.add(mid)
+            out.append(r)
+            continue
+        # Si no tiene Match_ID, descartar si coincide con una fila enriquecida del mismo día/cola/champ/KDA
+        r_date = str(r.get("Fecha") or "")[:10]
+        r_cola = str(r.get("Cola") or "")
+        r_champ = str(r.get("Champ") or "")
+        rk, rd, ra = int(r.get("K", 0) or 0), int(r.get("D", 0) or 0), int(r.get("A", 0) or 0)
+        rdur = float(r.get("Duracion_min", 0.0) or 0.0)
+        is_ghost = any(
+            str(e.get("Fecha") or "")[:10] == r_date
+            and str(e.get("Cola") or "") == r_cola
+            and str(e.get("Champ") or "") == r_champ
+            and int(e.get("K", 0) or 0) == rk
+            and int(e.get("D", 0) or 0) == rd
+            and int(e.get("A", 0) or 0) == ra
+            and abs(float(e.get("Duracion_min", 0.0) or 0.0) - rdur) <= 2.5
+            for e in enriched
+        )
+        if not is_ghost:
+            out.append(r)
+    return out
+
+
+def compute_loss_streak(items: list) -> int:
+    """
+    Calcula la racha ACTUAL de derrotas consecutivas ordenando de más reciente a más antigua.
+    Soporta listas de dicts (historial / Match-V5) o strings ('V'/'D').
+    Corta inmediatamente en la primera Victoria y devuelve 0 si la partida más reciente fue Victoria.
+    """
+    if not items:
+        return 0
+    if isinstance(items[0], dict):
+        cleaned = _dedup_history_rows(list(items))
+        # Si traen timestamp o Fecha, ordenar estrictamente de más reciente a más antigua
+        has_ts = any(
+            (x.get("gameEndTimestamp") or x.get("gameCreation") or x.get("Fecha"))
+            for x in cleaned
+        )
+        if has_ts:
+            def _sort_key(x: dict):
+                ts = int(x.get("gameEndTimestamp") or x.get("gameCreation") or 0)
+                f_str = str(x.get("Fecha") or "").strip()
+                return (ts, f_str)
+            cleaned.sort(key=_sort_key, reverse=True)
+        ordered = cleaned
+    else:
+        ordered = list(items)
+
     streak = 0
-    for g in reversed(rows):
-        res = str(g.get("Resultado", "") or "").strip().upper()
-        if res == "D":
+    for g in ordered:
+        if isinstance(g, dict):
+            if "Resultado" in g and str(g.get("Resultado") or "").strip():
+                res = str(g.get("Resultado")).strip().upper()
+            elif "win" in g:
+                res = "V" if bool(g.get("win")) else "D"
+            else:
+                res = ""
+        else:
+            res = str(g or "").strip().upper()
+
+        if res in ("D", "LOSS", "L", "FALSE", "0"):
             streak += 1
-        elif res == "V":
+        elif res in ("V", "WIN", "W", "TRUE", "1"):
             break
         else:
             break
     return streak
+
+
+def get_recent_loss_streak(queue_filter: str | None = None) -> int:
+    """Cuenta cuántas derrotas seguidas ('D') lleva el jugador en sus últimas partidas reales de la cola activa."""
+    rows = read_history(queue_filter=queue_filter)
+    return compute_loss_streak(rows)
 
 
 def build_live_micro_challenge(live_data: dict, pink_bought: bool = False) -> dict:

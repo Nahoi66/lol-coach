@@ -6,20 +6,43 @@ let selectedDashQueue = 'solo';
 let _flexQueueNotice = '';
 let _autoAnalyzeTriggered = false;
 
+function _getAnalysisAgeMinutes(analyzedAt) {
+  if (!analyzedAt) return Infinity;
+  const s = String(analyzedAt).trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+  let dt = null;
+  if (m) {
+    dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6] || 0));
+  } else {
+    const parsed = new Date(s);
+    if (!Number.isNaN(parsed.getTime())) dt = parsed;
+  }
+  if (!dt || Number.isNaN(dt.getTime())) return Infinity;
+  return (Date.now() - dt.getTime()) / 60000;
+}
+
 function maybeAutoAnalyzeProfile(prof) {
   if (_autoAnalyzeTriggered) return;
+  const ageMin = prof ? _getAnalysisAgeMinutes(prof.analyzed_at) : Infinity;
+  const isStale = ageMin > 15;
   const needsRefresh = !prof
     || Number(prof.games_analyzed || 0) < 12
     || !prof.micro_macro
     || !Array.isArray(prof.roles_breakdown)
-    || prof.roles_breakdown.length === 0;
+    || prof.roles_breakdown.length === 0
+    || isStale;
   if (!needsRefresh) {
     _autoAnalyzeTriggered = true;
     return;
   }
   _autoAnalyzeTriggered = true;
   const atEl = document.getElementById('dash-analyzed-at');
-  if (atEl && !atEl.textContent.includes('Cargando')) {
+  const topTxt = document.getElementById('btn-topbar-analyze-txt');
+  const hadData = Boolean(prof && Number(prof.games_analyzed || 0) >= 12);
+  if (topTxt && topTxt.textContent === 'Analizar perfil') {
+    topTxt.textContent = '🔄 Actualizando...';
+  }
+  if (!hadData && atEl && !atEl.textContent.includes('Cargando')) {
     atEl.textContent = '⏳ Actualizando perfil desde servidor...';
     atEl.style.color = '#93c5fd';
   }
@@ -30,16 +53,23 @@ function maybeAutoAnalyzeProfile(prof) {
   })
     .then(r => r.json().then(j => ({ ok: r.ok, data: j })).catch(() => ({ ok: false, data: {} })))
     .then(({ ok, data: res }) => {
+      if (topTxt && topTxt.textContent === '🔄 Actualizando...') {
+        topTxt.textContent = 'Analizar perfil';
+      }
       if (ok && res && res.ok) {
         if (atEl) atEl.style.color = '';
         _lastIdleDashSig = '';
         fetchState();
-      } else if (atEl && res && res.error) {
+      } else if (!hadData && atEl && res && res.error) {
         atEl.textContent = `⚠️ ${res.error}`;
         atEl.style.color = '#fca5a5';
       }
     })
-    .catch(() => {});
+    .catch(() => {
+      if (topTxt && topTxt.textContent === '🔄 Actualizando...') {
+        topTxt.textContent = 'Analizar perfil';
+      }
+    });
 }
 
 function toggleCompactMode(forceState) {
@@ -2399,7 +2429,7 @@ function renderIdleDashboard(prof) {
   const rankLabelHtml = String(prof.rank_label || 'Sin clasificar')
     .replace(/\(([^)]+)\)/g, '<span class="rank-lp-nowrap">($1)</span>');
   const seasonRecHtml = prof.ranked_record
-    ? `Temporada: ${String(prof.ranked_record).replace(/\s*\(([^)]+)\)/, ' · <span class="rank-lp-nowrap">$1</span>')}`
+    ? `<span class="rank-lp-nowrap">Temp.: ${String(prof.ranked_record).replace(/\s*\(([^)]+)\)/, ' · $1')}</span>`
     : (prof.queue_analyzed || '');
   const filterChipHtml = prof.role_filter_label
     ? `<span class="role-basis-pill">${prof.role_filter_label}</span>`
@@ -2510,8 +2540,8 @@ function renderIdleDashboard(prof) {
       tip: `${c.champ} (${mainRoleTag}): solo ${c.wr_pct}% WR en ${c.games} partidas. Te está haciendo perder LP.`,
     });
   });
-  if (Number(prof.loss_streak) >= 2) {
-    tags.push({ cls: 'ptag ptag-bad', txt: `Mala racha (${prof.loss_streak}D)`, tip: 'Llevas derrotas seguidas recientes. Considera una pausa de 10 minutos.' });
+  if (Number(prof.loss_streak) >= 3) {
+    tags.push({ cls: 'ptag ptag-bad', txt: `Mala racha (${prof.loss_streak}D)`, tip: 'Llevas 3 o más derrotas seguidas recientes. Considera una pausa de 10 minutos.' });
   }
 
   document.getElementById('dash-player-tags').innerHTML = tags
