@@ -210,7 +210,7 @@ def _build_stage_plan_lines(
     if enemy_comp["id"] in ("burst", "engage_pick"):
         early = f"Sobrevive picos nivel 3–6{opp_txt}; prioriza oleada limpia y evita regalar kills al burst rival."
     elif enemy_comp["id"] == "poke":
-        sustain_hint = " y sostiene con Grebas Glotonas (3008)" if is_adc else " usando tu sustain/oleada"
+        sustain_hint = " y sostiene con Grebas Glotonas" if is_adc else " usando tu sustain/oleada"
         early = f"Mantén vida alta{opp_txt} esquivando desgaste{sustain_hint}; castiga cuando fallen su habilidad clave."
     elif enemy_comp["id"] == "engage":
         early = f"Respeta el engage nivel 2–3{opp_txt}; congela cerca de torre y castiga cuando gasten su iniciación."

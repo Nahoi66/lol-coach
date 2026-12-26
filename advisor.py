@@ -1704,9 +1704,9 @@ def get_champ_select_advice(
         elif ep_id == "tank_frontline":
             synergy_note = f"Lectura ({enemy_profile['label']}): Derribar (Corte) + Matakrakens / % Penetración para derretir frontline."
         elif ep_id == "heavy_poke":
-            synergy_note = f"Lectura ({enemy_profile['label']}): Sustain en runas + Grebas Glotonas (3008) para aguantar desgaste."
+            synergy_note = f"Lectura ({enemy_profile['label']}): Sustain en runas + Grebas Glotonas para aguantar desgaste."
         else:
-            synergy_note = f"Lectura ({enemy_profile['label']}): {runes.get('clave', 'Runas')} en sinergia con tu núcleo y Grebas Glotonas (3008)."
+            synergy_note = f"Lectura ({enemy_profile['label']}): {runes.get('clave', 'Runas')} en sinergia con tu núcleo y Grebas Glotonas."
     elif durability == "bruiser_tank_frontline":
         boot_hint = "Botas de Mercurio" if len(cc_enemies) >= 2 else "Punteras de Acero Revestidas"
         synergy_note = f"Lectura ({enemy_profile['label']}): {runes.get('clave', 'Runas')} + {boot_hint} para aguantar peleas frontales."

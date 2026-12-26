@@ -1075,14 +1075,21 @@ function renderChampSelect(data) {
   }
 
   const csEnemiesEl = document.getElementById('cs-enemies');
-  if (adv && Array.isArray(adv.enemy_icons) && adv.enemy_icons.length) {
-    csEnemiesEl.innerHTML = `<span class="enemy-chips-row">${adv.enemy_icons.map(en => {
-      const img = en.icon ? `<img class="champ-icon-xs" style="margin-right:0;" src="${en.icon}" alt="${en.name}" />` : '';
-      return `<span class="enemy-chip">${img}${en.name}</span>`;
-    }).join('')}</span>`;
+  const csEnemiesWrap = document.getElementById('cs-enemies-wrap');
+  const hasEnemyIcons = Boolean(adv && Array.isArray(adv.enemy_icons) && adv.enemy_icons.length);
+  const hasEnemyNames = Boolean(cs.enemies && cs.enemies.length);
+  if (isAramCs || (!hasEnemyIcons && !hasEnemyNames)) {
+    if (csEnemiesWrap) csEnemiesWrap.classList.add('hidden');
   } else {
-    csEnemiesEl.textContent =
-      (cs.enemies && cs.enemies.length) ? cs.enemies.join(', ') : 'Esperando picks enemigos...';
+    if (csEnemiesWrap) csEnemiesWrap.classList.remove('hidden');
+    if (hasEnemyIcons) {
+      csEnemiesEl.innerHTML = `<span class="enemy-chips-row">${adv.enemy_icons.map(en => {
+        const img = en.icon ? `<img class="champ-icon-xs" style="margin-right:0;" src="${en.icon}" alt="${en.name}" />` : '';
+        return `<span class="enemy-chip">${img}${en.name}</span>`;
+      }).join('')}</span>`;
+    } else {
+      csEnemiesEl.textContent = cs.enemies.join(', ');
+    }
   }
 
   if (!adv) {
