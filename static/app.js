@@ -2081,24 +2081,32 @@ function renderIdleDashboard(prof) {
   const gpiRow = document.getElementById('dash-gpi-row');
   if (gpiRow && Array.isArray(prof.gpi) && prof.gpi.length === 6) {
     const kpi = prof.kpis || {};
-    const gpiTips = {
-      Combate: { full: 'Combate', tip: `KDA promedio: ${kpi.kda || '--'} (${prof.avg_kills}/${prof.avg_deaths}/${prof.avg_assists}).` },
-      Farmeo: { full: 'Farmeo', tip: `Promedio actual: ${prof.avg_cs_min} CS/min. Más farm = ítems más rápido.` },
-      'Superv.': { full: 'Supervivencia', tip: `Promedias ${prof.avg_deaths} muertes/p. Bajar a ≤4.5 sube esta barra a verde.` },
-      Visión: { full: 'Visión', tip: `Puntuación de visión: ${prof.avg_vision_score || 0} · ${prof.avg_pinks} Pinks/p.` },
-      Impacto: { full: 'Impacto', tip: `Aportas ${kpi.dmg_share || 0}% del daño y ${kpi.gold_share || 0}% del oro del equipo.` },
-      Winrate: { full: 'Winrate', tip: `Ganaste el ${prof.recent_wr}% de tus últimas ${prof.games_analyzed || 0} partidas.` },
+    const fallbackTips = {
+      Combate: { full: 'Combate', sub: 'KDA · KP%', tip: `KDA promedio: ${kpi.kda || '--'} (${prof.avg_kills}/${prof.avg_deaths}/${prof.avg_assists}).` },
+      Farmeo: { full: 'Farmeo', sub: 'CS/m', tip: `Promedio actual: ${prof.avg_cs_min} CS/min.` },
+      Utilidad: { full: 'Utilidad', sub: 'KP% · Oro', tip: `KP% promedio: ${kpi.kp || 0}%.` },
+      'Superv.': { full: 'Supervivencia', sub: 'Muertes', tip: `Promedias ${prof.avg_deaths} muertes/p.` },
+      Visión: { full: 'Visión', sub: 'VSPM · Pinks', tip: `Visión: ${prof.avg_vision_score || 0} · ${prof.avg_pinks} Pinks/p.` },
+      Impacto: { full: 'Impacto', sub: 'Daño · Oro', tip: `Aportas ${kpi.dmg_share || 0}% del daño y ${kpi.gold_share || 0}% del oro.` },
+      Winrate: { full: 'Winrate', sub: 'WR%', tip: `Ganaste el ${prof.recent_wr}% de tus últimas ${prof.games_analyzed || 0} partidas.` },
     };
     const barsHtml = prof.gpi.map(p => {
       const col = p.val >= 75 ? '#2ecc71' : (p.val >= 50 ? '#d9a84e' : '#e84057');
-      const meta = gpiTips[p.label] || { full: p.label, tip: `Puntaje: ${p.val}/100.` };
-      return `<div class="gpi-bar-line" data-tip-title="${meta.full} · ${p.val}/100" data-tip="${String(meta.tip).replace(/"/g, '&quot;')}">
-        <span class="muted">${meta.full}</span>
+      const fb = fallbackTips[p.label] || { full: p.label, sub: '', tip: `Puntaje: ${p.val}/100.` };
+      const fullName = p.full || fb.full;
+      const subName = p.sub || fb.sub;
+      const tipText = String(p.tip || fb.tip || '').replace(/"/g, '&quot;').replace(/\n/g, '&#10;');
+      const subSpan = subName ? ` <span class="gpi-sub">(${subName})</span>` : '';
+      return `<div class="gpi-bar-line" data-tip-title="${fullName} · ${p.val}/100" data-tip="${tipText}">
+        <span class="gpi-lbl-wrap"><span class="gpi-lbl-main">${fullName}</span>${subSpan}</span>
         <div class="dbar-track"><div class="dbar-fill" style="width:${p.val}%;background:${col};"></div></div>
         <strong style="text-align:right;color:${col};font-variant-numeric:tabular-nums;">${p.val}<span class="muted" style="font-size:0.68rem;">/100</span></strong>
       </div>`;
     }).join('');
-    gpiRow.innerHTML = `${renderRadarHexSvg(prof.gpi)}<div class="gpi-bars">${barsHtml}</div>`;
+    const metaSub = (prof.gpi_meta && prof.gpi_meta.subtitle)
+      ? `<div class="gpi-meta-note">${prof.gpi_meta.subtitle}</div>`
+      : '';
+    gpiRow.innerHTML = `${metaSub}<div class="gpi-body-grid">${renderRadarHexSvg(prof.gpi)}<div class="gpi-bars">${barsHtml}</div></div>`;
   }
 
   const kpiEl = document.getElementById('dash-kpi-strip');

@@ -608,6 +608,304 @@ def build_stage_improvement_plan(
     return cards
 
 
+def _gpi_piecewise_score(
+    val: float,
+    cur_avg: float,
+    nxt_target: float,
+    elite_cap: float,
+    lower_is_better: bool = False,
+) -> int:
+    """
+    Escala calibrada y suave 10–100:
+      - cur_avg    = 50/100 (promedio de tu liga actual en tu rol)
+      - nxt_target = 73/100 (meta de la siguiente liga)
+      - elite_cap  = 100/100 (2+ ligas por encima / élite en ese rol)
+      - Debajo de cur_avg cae de forma progresiva (2.6x el paso hasta 10/100)
+        para no castigar de golpe pequeñas variaciones.
+    """
+    if lower_is_better:
+        if val <= elite_cap:
+            return 100
+        if val <= nxt_target:
+            span = max(0.05, nxt_target - elite_cap)
+            return int(round(73.0 + 27.0 * (nxt_target - val) / span))
+        if val <= cur_avg:
+            span = max(0.05, cur_avg - nxt_target)
+            return int(round(50.0 + 23.0 * (cur_avg - val) / span))
+        span = max(0.15, (cur_avg - nxt_target) * 2.6)
+        raw = 50.0 - 40.0 * (val - cur_avg) / span
+        return int(max(10, min(100, round(raw))))
+
+    if val >= elite_cap:
+        return 100
+    if val >= nxt_target:
+        span = max(0.01, elite_cap - nxt_target)
+        return int(round(73.0 + 27.0 * (val - nxt_target) / span))
+    if val >= cur_avg:
+        span = max(0.01, nxt_target - cur_avg)
+        return int(round(50.0 + 23.0 * (val - cur_avg) / span))
+    span = max(0.08, (nxt_target - cur_avg) * 2.6)
+    raw = 50.0 - 40.0 * (cur_avg - val) / span
+    return int(max(10, min(100, round(raw))))
+
+
+def build_calibrated_gpi(saved_prof: dict | None, dash_queue: str = "solo") -> tuple[list[dict], dict]:
+    """
+    Calcula las 6 barras del Radar GPI calibradas al rol principal (si tiene >= 3 partidas)
+    y a la liga actual del jugador (50 = promedio liga, 75 = meta siguiente liga, 90-100 = élite).
+    100% universal para TOP, JUNGLA, MID, ADC y SOPORTE.
+    """
+    if not isinstance(saved_prof, dict):
+        return [], {}
+
+    main_role_raw = str(saved_prof.get("main_role") or "ADC").strip()
+    role_norm_map = {
+        "top": "Top",
+        "jungla": "Jungla",
+        "jungle": "Jungla",
+        "mid": "Mid",
+        "middle": "Mid",
+        "adc": "ADC",
+        "bottom": "ADC",
+        "bot": "ADC",
+        "support": "Support",
+        "sup": "Support",
+        "soporte": "Support",
+        "utility": "Support",
+    }
+    main_role = role_norm_map.get(main_role_raw.lower(), "ADC")
+    is_sup = main_role == "Support"
+    is_jg = main_role == "Jungla"
+
+    rank_lbl = (
+        saved_prof.get("flex_rank_label") or saved_prof.get("rank_label", "Sin clasificar")
+        if dash_queue == "flex"
+        else saved_prof.get("rank_label", "Sin clasificar")
+    )
+    bm = _build_rank_benchmarks(str(rank_lbl or ""), main_role)
+    cur_label = bm.get("cur_label") or "Oro"
+    nxt_label = bm.get("nxt_label") or "Platino"
+    detected_tier = cur_label.replace("Ref. ", "").strip()
+    tier_idx = _TIER_ORDER.index(detected_tier) if detected_tier in _TIER_ORDER else 3
+
+    # 1) Extraer métricas estrictamente aisladas al rol principal (cuando tiene >= 3 partidas)
+    rgm = saved_prof.get("role_gpi_metrics") if isinstance(saved_prof.get("role_gpi_metrics"), dict) else None
+    mm = saved_prof.get("micro_macro") if isinstance(saved_prof.get("micro_macro"), dict) else {}
+    total_games = int(saved_prof.get("games_analyzed", 0) or 0)
+
+    filtered = False
+    used_games = total_games
+    avg_dur = 30.0
+    kda_val = 0.0
+    deaths_val = float(saved_prof.get("avg_deaths", 0) or 0)
+    cs_val = float(saved_prof.get("avg_cs_min", 0) or 0)
+    vis_val = float(saved_prof.get("avg_vision_score", 0) or 0)
+    vspm_val = 0.0
+    pinks_val = float(saved_prof.get("avg_pinks", 0) or 0)
+    kp_val = float(saved_prof.get("avg_kp", 0) or 0)
+    dmg_sh = float(saved_prof.get("avg_dmg_share", 0) or 0)
+    gold_sh = float(saved_prof.get("avg_gold_share", 0) or 0)
+    gpm_val = float(saved_prof.get("avg_gpm", 0) or 0)
+    assists_val = float(saved_prof.get("avg_assists", 0) or 0)
+    wr_val = float(saved_prof.get("recent_wr", 50.0) or 50.0)
+
+    if rgm and int(rgm.get("games", 0) or 0) >= 3:
+        filtered = True
+        used_games = int(rgm.get("games", 0))
+        avg_dur = max(15.0, float(rgm.get("avg_dur_min", 30.0) or 30.0))
+        kda_val = float(rgm.get("kda", 0) or 0)
+        deaths_val = float(rgm.get("avg_deaths", deaths_val) or 0)
+        cs_val = float(rgm.get("avg_cs_min", cs_val) or 0)
+        vis_val = float(rgm.get("avg_vision", vis_val) or 0)
+        vspm_val = float(rgm.get("vspm", 0) or 0) or (vis_val / avg_dur)
+        pinks_val = float(rgm.get("avg_pinks", pinks_val) or 0)
+        kp_val = float(rgm.get("avg_kp", kp_val) or 0)
+        dmg_sh = float(rgm.get("avg_dmg_share", dmg_sh) or 0)
+        gold_sh = float(rgm.get("avg_gold_share", gold_sh) or 0)
+        gpm_val = float(rgm.get("avg_gpm", gpm_val) or 0)
+        assists_val = float(rgm.get("avg_assists", assists_val) or 0)
+        wr_val = float(rgm.get("wr_pct", wr_val) or wr_val)
+    else:
+        # Reconstrucción fiel por rol desde champions[] (para perfiles cacheados previos / LCU)
+        champs = saved_prof.get("champions") or []
+        role_champs = [
+            c for c in champs
+            if role_norm_map.get(str(c.get("role") or "").strip().lower(), "") == main_role
+            and int(c.get("games", 0) or 0) > 0
+        ]
+        rc_games = sum(int(c.get("games", 0) or 0) for c in role_champs)
+        if rc_games >= 3:
+            filtered = True
+            used_games = rc_games
+            w_wins = sum(int(c.get("wins", 0) or 0) for c in role_champs)
+            kda_val = round(sum(float(c.get("kda", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 2)
+            deaths_val = round(sum(float(c.get("avg_deaths", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 1)
+            cs_val = round(sum(float(c.get("avg_cs", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 1)
+            vis_val = round(sum(float(c.get("avg_vision", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 1)
+            pinks_val = round(sum(float(c.get("avg_pinks", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 1)
+            kp_val = round(sum(float(c.get("avg_kp", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 1)
+            dmg_sh = round(sum(float(c.get("avg_dmg_share", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 1)
+            gpm_val = round(sum(float(c.get("avg_gpm", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 0)
+            wr_val = round((w_wins / rc_games) * 100.0, 1)
+            # Usar role_vision / role_kp / role_assists exactos de micro_macro si están presentes
+            if mm.get("role_vision") is not None and float(mm.get("role_vision") or 0) > 0:
+                vis_val = float(mm["role_vision"])
+            if mm.get("role_kp") is not None and float(mm.get("role_kp") or 0) > 0:
+                kp_val = float(mm["role_kp"])
+            if mm.get("role_assists") is not None and float(mm.get("role_assists") or 0) > 0:
+                assists_val = float(mm["role_assists"])
+            vspm_val = round(vis_val / avg_dur, 2)
+        else:
+            ak = float(saved_prof.get("avg_kills", 0) or 0)
+            aa = float(saved_prof.get("avg_assists", 0) or 0)
+            kda_val = round((ak + aa) / max(1.0, deaths_val), 2)
+            vspm_val = round(vis_val / avg_dur, 2)
+
+    # 2) Benchmarks realistas por rol + liga (anclados en Oro = tier_idx 3; 50 = liga actual, 73 = siguiente liga)
+    off = tier_idx - 3
+    if is_sup:
+        kda_c, kda_n, kda_e = 2.65 + 0.12 * off, 3.15 + 0.12 * off, 4.35 + 0.12 * off
+        kp_c, kp_n, kp_e = 53.0 + 1.2 * off, 58.0 + 1.2 * off, 70.0 + 1.2 * off
+        vspm_c, vspm_n, vspm_e = 1.75 + 0.08 * off, 2.05 + 0.08 * off, 2.55 + 0.08 * off
+        pk_c, pk_n, pk_e = 3.0 + 0.22 * off, 4.1 + 0.22 * off, 5.8 + 0.22 * off
+    elif is_jg:
+        kda_c, kda_n, kda_e = 2.55 + 0.12 * off, 3.00 + 0.12 * off, 4.15 + 0.12 * off
+        kp_c, kp_n, kp_e = 52.0 + 1.2 * off, 57.0 + 1.2 * off, 69.0 + 1.2 * off
+        vspm_c, vspm_n, vspm_e = 0.98 + 0.05 * off, 1.18 + 0.05 * off, 1.50 + 0.05 * off
+        pk_c, pk_n, pk_e = 1.7 + 0.18 * off, 2.5 + 0.18 * off, 3.8 + 0.18 * off
+    else:
+        kda_c, kda_n, kda_e = 2.40 + 0.12 * off, 2.85 + 0.12 * off, 3.95 + 0.12 * off
+        kp_c, kp_n, kp_e = 46.0 + 1.0 * off, 51.0 + 1.0 * off, 63.0 + 1.0 * off
+        vspm_c, vspm_n, vspm_e = 0.72 + 0.04 * off, 0.88 + 0.04 * off, 1.22 + 0.04 * off
+        pk_c, pk_n, pk_e = 1.1 + 0.15 * off, 1.85 + 0.15 * off, 3.0 + 0.15 * off
+
+    # Combate (KDA · KP%)
+    s_kda = _gpi_piecewise_score(kda_val, kda_c, kda_n, kda_e)
+    s_kp = _gpi_piecewise_score(kp_val, kp_c, kp_n, kp_e) if kp_val > 0 else s_kda
+    combat_score = int(round(0.60 * s_kda + 0.40 * s_kp))
+    combat_tip = (
+        f"Tu KDA: {kda_val:.2f} (meta {nxt_label}: {kda_n:.2f}+)\n"
+        f"Tu KP%: {kp_val:.1f}% (meta {nxt_label}: {kp_n:.0f}%+)"
+        if kp_val > 0
+        else f"Tu KDA en {main_role}: {kda_val:.2f} (meta {nxt_label}: {kda_n:.2f}+)"
+    )
+
+    # Farmeo (CS/m) o Utilidad (KP% · Oro) en Soporte
+    if is_sup:
+        gpm_c, gpm_n, gpm_e = 270.0 + 8.0 * off, 300.0 + 8.0 * off, 355.0 + 8.0 * off
+        if gpm_val > 0:
+            s_econ = _gpi_piecewise_score(gpm_val, gpm_c, gpm_n, gpm_e)
+            farm_score = int(round(0.60 * s_kp + 0.40 * s_econ))
+            farm_tip = (
+                f"KP% en Soporte: {kp_val:.1f}% (meta {nxt_label}: {kp_n:.0f}%+)\n"
+                f"Oro/min misión y peleas: {int(round(gpm_val))} GPM (meta {nxt_label}: {int(round(gpm_n))}+)"
+            )
+        else:
+            as_c, as_n, as_e = 10.5 + 0.4 * off, 12.5 + 0.4 * off, 16.5 + 0.4 * off
+            s_as = _gpi_piecewise_score(assists_val, as_c, as_n, as_e)
+            farm_score = int(round(0.55 * s_kp + 0.45 * s_as))
+            farm_tip = (
+                f"KP% en Soporte: {kp_val:.1f}% (meta {nxt_label}: {kp_n:.0f}%+)\n"
+                f"Asistencias/p: {assists_val:.1f} (meta {nxt_label}: {as_n:.1f}+)"
+            )
+        farm_label = "Utilidad"
+        farm_full = "Utilidad"
+        farm_sub = "KP% · Oro"
+    else:
+        if is_jg:
+            cs_c, cs_n, cs_e = 5.7 + 0.25 * off, 6.25 + 0.25 * off, 7.35 + 0.25 * off
+        elif main_role == "Top":
+            cs_c, cs_n, cs_e = 6.2 + 0.30 * off, 6.85 + 0.30 * off, 8.1 + 0.30 * off
+        else:  # ADC / Mid
+            cs_c, cs_n, cs_e = 6.5 + 0.32 * off, 7.15 + 0.32 * off, 8.4 + 0.32 * off
+        farm_score = _gpi_piecewise_score(cs_val, cs_c, cs_n, cs_e)
+        farm_label = "Farmeo"
+        farm_full = "Farmeo"
+        farm_sub = "CS/m"
+        farm_tip = f"Tu farm en {main_role}: {cs_val:.1f} CS/m\nPromedio {cur_label}: {cs_c:.1f} · Meta {nxt_label}: {cs_n:.1f}+ CS/m"
+
+    # Supervivencia (Muertes) — pendiente suave (~22-30/100 si estás +1.5-2 muertes sobre tu liga; 10-15 solo en >=9-10)
+    d_c = max(4.3, 5.6 - 0.25 * off)
+    d_n = max(3.5, d_c - 0.9)
+    d_e = max(2.2, d_c - 2.4)
+    surv_score = _gpi_piecewise_score(deaths_val, d_c, d_n, d_e, lower_is_better=True)
+    surv_tip = f"Tus muertes en {main_role}: {deaths_val:.1f}/p\nPromedio {cur_label}: ≤ {d_c:.1f} · Meta {nxt_label}: ≤ {d_n:.1f}"
+
+    # Visión (VSPM · Pinks)
+    s_vspm = _gpi_piecewise_score(vspm_val, vspm_c, vspm_n, vspm_e) if vis_val > 0 else 20
+    s_pk = _gpi_piecewise_score(pinks_val, pk_c, pk_n, pk_e)
+    vis_score_gpi = int(round(0.65 * s_vspm + 0.35 * s_pk)) if vis_val > 0 else s_pk
+    vis_tip = (
+        f"Visión/min (VSPM): {vspm_val:.2f} ({vis_val:.1f} vis/p) · Meta {nxt_label}: {vspm_n:.2f}+\n"
+        f"Pinks/p: {pinks_val:.1f} · Meta {nxt_label}: {pk_n:.1f}+"
+    )
+
+    # Impacto (Daño · Oro en carry/luchador; KP% · Asist. en Soporte)
+    if is_sup:
+        as_c, as_n, as_e = 10.5 + 0.4 * off, 12.5 + 0.4 * off, 16.5 + 0.4 * off
+        s_as = _gpi_piecewise_score(assists_val, as_c, as_n, as_e)
+        impact_score = int(round(0.55 * s_kp + 0.45 * s_as))
+        impact_sub = "KP% · Asist."
+        impact_tip = (
+            f"KP% en {main_role}: {kp_val:.1f}% (meta {nxt_label}: {kp_n:.0f}%+)\n"
+            f"Asistencias/p: {assists_val:.1f} (meta {nxt_label}: {as_n:.1f}+)"
+        )
+    else:
+        if main_role == "ADC":
+            dm_c, dm_n, dm_e = 21.5 + 0.35 * off, 23.5 + 0.35 * off, 28.5 + 0.35 * off
+            gs_c, gs_n, gs_e = 21.5 + 0.2 * off, 22.5 + 0.2 * off, 25.5 + 0.2 * off
+        elif main_role == "Mid":
+            dm_c, dm_n, dm_e = 21.5 + 0.35 * off, 23.5 + 0.35 * off, 28.5 + 0.35 * off
+            gs_c, gs_n, gs_e = 20.5 + 0.2 * off, 21.8 + 0.2 * off, 24.8 + 0.2 * off
+        elif main_role == "Top":
+            dm_c, dm_n, dm_e = 19.5 + 0.35 * off, 21.5 + 0.35 * off, 26.5 + 0.35 * off
+            gs_c, gs_n, gs_e = 20.5 + 0.2 * off, 21.8 + 0.2 * off, 24.8 + 0.2 * off
+        else:  # Jungla
+            dm_c, dm_n, dm_e = 17.5 + 0.35 * off, 19.5 + 0.35 * off, 24.5 + 0.35 * off
+            gs_c, gs_n, gs_e = 19.0 + 0.2 * off, 20.3 + 0.2 * off, 23.5 + 0.2 * off
+        if dmg_sh > 0 and gold_sh > 0:
+            s_dm = _gpi_piecewise_score(dmg_sh, dm_c, dm_n, dm_e)
+            s_gs = _gpi_piecewise_score(gold_sh, gs_c, gs_n, gs_e)
+            impact_score = int(round(0.65 * s_dm + 0.35 * s_gs))
+            impact_tip = (
+                f"% Daño equipo: {dmg_sh:.1f}% (meta {nxt_label}: {dm_n:.1f}%+)\n"
+                f"% Oro equipo: {gold_sh:.1f}% (meta {nxt_label}: {gs_n:.1f}%+)"
+            )
+        elif dmg_sh > 0:
+            impact_score = _gpi_piecewise_score(dmg_sh, dm_c, dm_n, dm_e)
+            impact_tip = f"% Daño equipo en {main_role}: {dmg_sh:.1f}% (meta {nxt_label}: {dm_n:.1f}%+)"
+        else:
+            impact_score = s_kp
+            impact_tip = f"Participación en peleas (KP%): {kp_val:.1f}% (meta {nxt_label}: {kp_n:.0f}%+)"
+        impact_sub = "Daño · Oro"
+
+    # Winrate (WR%) — justo en muestra corta: 42.9% -> ~33, 50% -> 50, 55% -> ~68, 60% -> ~85
+    wr_score = _gpi_piecewise_score(wr_val, 50.0, 56.5, 65.5)
+    wr_tip = f"Winrate en {main_role}: {wr_val:.1f}% ({used_games}p)\n50% = promedio · 55%+ = subida consistente"
+
+    gpi = [
+        {"label": "Combate", "full": "Combate", "sub": "KDA · KP%", "val": combat_score, "tip": combat_tip},
+        {"label": farm_label, "full": farm_full, "sub": farm_sub, "val": farm_score, "tip": farm_tip},
+        {"label": "Superv.", "full": "Supervivencia", "sub": "Muertes", "val": surv_score, "tip": surv_tip},
+        {"label": "Visión", "full": "Visión", "sub": "VSPM · Pinks", "val": vis_score_gpi, "tip": vis_tip},
+        {"label": "Impacto", "full": "Impacto", "sub": impact_sub, "val": impact_score, "tip": impact_tip},
+        {"label": "Winrate", "full": "Winrate", "sub": "WR%", "val": wr_score, "tip": wr_tip},
+    ]
+    gpi_meta = {
+        "role": main_role,
+        "games": used_games,
+        "total_games": total_games,
+        "filtered": filtered,
+        "cur_label": cur_label,
+        "nxt_label": nxt_label,
+        "subtitle": (
+            f"Calibrado a {main_role} ({used_games}p) y liga {cur_label} "
+            f"(50 = promedio de tu elo, 75 = meta {nxt_label}). Solo partidas de esta cola."
+        ),
+    }
+    return gpi, gpi_meta
+
+
 def refresh_cached_micro_macro(saved_prof: dict | None) -> dict | None:
     """
     Recalcula en memoria el Plan por Etapa y el Veredicto del Coach en perfiles cacheados
@@ -948,12 +1246,15 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         rm = role_metrics.setdefault(
             role_lbl,
             {
-                "games": 0, "cs10_sum": 0.0, "cs10_cnt": 0, "plates_sum": 0.0,
+                "games": 0, "wins": 0, "cs10_sum": 0.0, "cs10_cnt": 0, "plates_sum": 0.0,
                 "turret_dmg_sum": 0.0, "dmg_share_sum": 0.0, "gold_share_sum": 0.0,
-                "vis_sum": 0.0, "kp_sum": 0.0, "d_sum": 0.0, "a_sum": 0.0, "cs_min_sum": 0.0,
+                "vis_sum": 0.0, "vspm_sum": 0.0, "pinks_sum": 0.0, "gpm_sum": 0.0,
+                "dur_sum": 0.0, "kp_sum": 0.0, "k_sum": 0.0, "d_sum": 0.0, "a_sum": 0.0, "cs_min_sum": 0.0,
             },
         )
         rm["games"] += 1
+        if win:
+            rm["wins"] += 1
         if cs10_val is not None:
             rm["cs10_sum"] += cs10_val
             rm["cs10_cnt"] += 1
@@ -962,7 +1263,12 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         rm["dmg_share_sum"] += dmg_sh_val
         rm["gold_share_sum"] += gold_sh_val
         rm["vis_sum"] += vis_score
+        rm["vspm_sum"] += (vis_score / dur_min)
+        rm["pinks_sum"] += pinks
+        rm["gpm_sum"] += (my_gold / dur_min)
+        rm["dur_sum"] += dur_min
         rm["kp_sum"] += kp_val
+        rm["k_sum"] += k
         rm["d_sum"] += d
         rm["a_sum"] += a
         rm["cs_min_sum"] += cs_m
@@ -1471,8 +1777,32 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
     secondary_role = sorted_roles[1][0] if (len(sorted_roles) >= 2 and sorted_roles[1][1] >= 2) else None
     secondary_role_games = int(sorted_roles[1][1]) if secondary_role else 0
 
+    rm_main = role_metrics.get(main_role) or {}
+    rm_g = int(rm_main.get("games", 0) or 0)
+    role_gpi_metrics = None
+    if rm_g >= 3:
+        rm_d = float(rm_main.get("d_sum", 0.0))
+        role_gpi_metrics = {
+            "role": main_role,
+            "games": rm_g,
+            "wr_pct": round((int(rm_main.get("wins", 0)) / rm_g) * 100.0, 1),
+            "kda": round((float(rm_main.get("k_sum", 0.0)) + float(rm_main.get("a_sum", 0.0))) / max(1.0, rm_d), 2),
+            "avg_deaths": round(rm_d / rm_g, 1),
+            "avg_assists": round(float(rm_main.get("a_sum", 0.0)) / rm_g, 1),
+            "avg_cs_min": round(float(rm_main.get("cs_min_sum", 0.0)) / rm_g, 1),
+            "avg_vision": round(float(rm_main.get("vis_sum", 0.0)) / rm_g, 1),
+            "vspm": round(float(rm_main.get("vspm_sum", 0.0)) / rm_g, 2),
+            "avg_pinks": round(float(rm_main.get("pinks_sum", 0.0)) / rm_g, 1),
+            "avg_kp": round(float(rm_main.get("kp_sum", 0.0)) / rm_g, 1),
+            "avg_dmg_share": round(float(rm_main.get("dmg_share_sum", 0.0)) / rm_g, 1),
+            "avg_gold_share": round(float(rm_main.get("gold_share_sum", 0.0)) / rm_g, 1),
+            "avg_gpm": round(float(rm_main.get("gpm_sum", 0.0)) / rm_g, 0),
+            "avg_dur_min": round(float(rm_main.get("dur_sum", 0.0)) / rm_g, 1),
+        }
+
     return {
         "ok": True,
+        "role_gpi_metrics": role_gpi_metrics,
         "source": "riot_api",
         "riot_id": canonical_id,
         "profile_icon": profile_icon_url,
