@@ -337,39 +337,32 @@
 
     <!-- FASE 2: LIVE GAME -->
     <section id="section-live-game" class="hidden">
-      <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
-        <button id="btn-live-detail-toggle" class="btn-chip" type="button" onclick="toggleLiveDetailMode()" title="Alterna entre vista rápida limpia y desglose completo">👁️ Ver menos</button>
-      </div>
-      <!-- Franja de Lectura en 2 segundos (Siguiente compra + Amenaza #1 + Misión activa) -->
+      <!-- Franja de Lectura en 2 segundos (siempre visible en móvil <=900px y en modo 👁️ Ver menos) -->
       <div id="live-glance-bar" class="glance-bar"></div>
 
-      <div class="metrics-row mt-12">
-        <div class="metric-card">
-          <div class="label">Campeón / Tiempo</div>
-          <div id="live-champ-time" class="metric-val">--</div>
+      <!-- Cabecera HUD unificada de 2 líneas compactas (~75px total) -->
+      <div class="live-hud-bar">
+        <div class="live-hud-top">
+          <div class="live-hud-kpis">
+            <span class="lh-kpi"><span class="lh-lbl">Campeón</span> <strong id="live-champ-time">--</strong></span>
+            <span class="lh-sep">·</span>
+            <span class="lh-kpi"><span class="lh-lbl">K/D/A</span> <strong id="live-kda">--</strong></span>
+            <span class="lh-sep">·</span>
+            <span class="lh-kpi"><span id="live-cs-lbl" class="lh-lbl">CS/m</span> <strong id="live-cs">--</strong></span>
+            <span class="lh-sep">·</span>
+            <span class="lh-kpi"><span id="live-kp-lbl" class="lh-lbl">KP%</span> <strong id="live-kp">--</strong></span>
+            <span class="lh-sep">·</span>
+            <span class="lh-kpi"><span class="lh-lbl">Visión / Oro</span> <strong id="live-vision-gold">--</strong></span>
+          </div>
+          <button id="btn-live-detail-toggle" class="btn-chip lh-toggle-btn" type="button" onclick="toggleLiveDetailMode()" data-tip="Alterna entre vista rápida de 2 segundos y vista completa">👁️ Ver menos</button>
         </div>
-        <div class="metric-card">
-          <div class="label">K / D / A</div>
-          <div id="live-kda" class="metric-val">--</div>
-        </div>
-        <div class="metric-card">
-          <div id="live-cs-lbl" class="label">CS / min (Meta ≥ 6.8)</div>
-          <div id="live-cs" class="metric-val">--</div>
-        </div>
-        <div class="metric-card">
-          <div id="live-kp-lbl" class="label">KP% (Meta ≥ 52%)</div>
-          <div id="live-kp" class="metric-val">--</div>
-        </div>
-        <div class="metric-card">
-          <div class="label">Visión / Oro</div>
-          <div id="live-vision-gold" class="metric-val">--</div>
+        <div class="live-hud-bottom">
+          <div id="live-checklist-bar" class="live-checklist-bar live-checklist-inline"></div>
+          <span id="live-hud-mission" class="lh-mission hidden"></span>
         </div>
       </div>
 
-      <!-- Barra compacta de Checklist en Vivo (1 línea) -->
-      <div id="live-checklist-bar" class="live-checklist-bar mt-12"></div>
-
-      <div class="grid-2 mt-16">
+      <div class="grid-2 live-main-grid mt-12">
         <div class="card">
           <div class="card-header">
             <h2>Build Dinámica en Vivo</h2>

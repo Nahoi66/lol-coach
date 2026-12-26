@@ -1259,10 +1259,13 @@ function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0) {
   const stLabel = itemObj.status_label || '⏳ Pendiente';
   const stClass = st === 'bought' ? 'status-bought' : (st === 'next' ? 'status-next' : 'status-pending');
   if (row) {
+    row.classList.remove('row-bought', 'row-next', 'row-pending');
     if (st === 'bought') row.classList.add('row-bought');
-    if (st === 'next') row.classList.add('row-next');
+    else if (st === 'next') row.classList.add('row-next');
+    else row.classList.add('row-pending');
   }
   let recipeHtml = '';
+  let inlineNextCompHtml = '';
   const rec = itemObj.recipe;
   const bp = itemObj.buy_plan;
   if (st === 'next' && bp) {
@@ -1273,7 +1276,7 @@ function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0) {
     } else {
       const aff = Array.isArray(bp.affordable_now) ? bp.affordable_now : [];
       const chips = aff.map(c => {
-        const ico = c.icon ? `<img class="sub-comp-ico" src="${c.icon}" alt="${c.name}" />` : '';
+        const ico = c.icon ? `<img class="sub-comp-ico" src="${c.icon}" alt="${c.name}" data-item-id="${c.id || ''}" />` : '';
         return `<span class="sub-comp-chip">${ico}<span class="sub-comp-name">${c.name}</span><span class="sub-comp-gold">${c.gold}g</span></span>`;
       }).join('');
       const buyNowPart = chips
@@ -1281,36 +1284,43 @@ function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0) {
         : (rec && Array.isArray(rec.components) && rec.components.find(c => !c.owned)
           ? (() => {
             const nc = rec.components.find(c => !c.owned);
-            const ico = nc.icon ? `<img class="sub-comp-ico" src="${nc.icon}" alt="${nc.name}" />` : '';
+            const ico = nc.icon ? `<img class="sub-comp-ico" src="${nc.icon}" alt="${nc.name}" data-item-id="${nc.id || ''}" />` : '';
             return `<span class="sub-prio-lbl">1º comprar:</span><span class="sub-comp-chip">${ico}<span class="sub-comp-name">${nc.name}</span><span class="sub-comp-gold">${nc.gold}g</span></span>`;
           })()
           : '');
       const missTxt = bp.missing_gold > 0
-        ? `<span class="missing-gold-tag">Faltan ${bp.missing_gold}g para completar</span>`
+        ? `<span class="missing-gold-tag">Faltan ${bp.missing_gold}g</span>`
         : '';
       recipeHtml = `<div class="sub-prio-row is-next buy-now-row">${buyNowPart}${missTxt}</div>`;
     }
-  } else if (rec && Array.isArray(rec.components) && rec.components.length > 0 && st !== 'bought') {
+  } else if (rec && Array.isArray(rec.components) && rec.components.length > 0 && st === 'pending') {
+    // Ítems futuros (3º–6º): componente 1º inline en 1 sola línea horizontal
+    const nextComp = rec.components.find(c => !c.owned);
+    if (nextComp) {
+      const ico = nextComp.icon ? `<img class="sub-comp-ico-xs" src="${nextComp.icon}" alt="${nextComp.name}" data-item-id="${nextComp.id || ''}" />` : '';
+      inlineNextCompHtml = `<span class="sub-comp-inline" data-item-id="${nextComp.id || ''}" data-tip-title="1º componente: ${nextComp.name}" data-tip="Componente inicial recomendado (${nextComp.gold}g) para armar ${itemObj.name}."><span class="muted">1º:</span>${ico}<span class="sub-comp-gold">${nextComp.gold}g</span></span>`;
+    }
+  } else if (rec && Array.isArray(rec.components) && rec.components.length > 0 && st === 'next') {
     const ownedCount = rec.components.filter(c => c.owned).length;
     const totalComps = rec.components.length;
     const nextComp = rec.components.find(c => !c.owned);
     if (nextComp) {
-      const ico = nextComp.icon ? `<img class="sub-comp-ico" src="${nextComp.icon}" alt="${nextComp.name}" />` : '';
+      const ico = nextComp.icon ? `<img class="sub-comp-ico" src="${nextComp.icon}" alt="${nextComp.name}" data-item-id="${nextComp.id || ''}" />` : '';
       const prog = ownedCount > 0 ? `<span class="sub-comp-ok">✓ ${ownedCount}/${totalComps}</span>` : '';
       const goldNow = Number(currentGold) || 0;
-      const goldReadyBadge = (st === 'next' && rec.total_gold > 0 && goldNow >= rec.total_gold)
+      const goldReadyBadge = (rec.total_gold > 0 && goldNow >= rec.total_gold)
         ? '<span class="gold-ready-pill">💰 Oro listo (ítem)</span>'
-        : ((st === 'next' && nextComp.gold > 0 && goldNow >= nextComp.gold)
+        : ((nextComp.gold > 0 && goldNow >= nextComp.gold)
           ? '<span class="gold-ready-pill">💰 Oro listo</span>'
           : '');
-      recipeHtml = `<div class="sub-prio-row ${st === 'next' ? 'is-next' : ''}" title="Siguiente componente prioritario para armar ${itemObj.name}">
+      recipeHtml = `<div class="sub-prio-row is-next">
         <span class="sub-prio-lbl">${ownedCount > 0 ? 'Siguiente:' : '1º comprar:'}</span>
         <span class="sub-comp-chip">${ico}<span class="sub-comp-name">${nextComp.name}</span><span class="sub-comp-gold">${nextComp.gold}g</span></span>
         ${prog}${goldReadyBadge}
       </div>`;
     } else if (rec.combine_gold > 0) {
       const goldNow = Number(currentGold) || 0;
-      const combReady = (st === 'next' && goldNow >= rec.combine_gold)
+      const combReady = (goldNow >= rec.combine_gold)
         ? '<span class="gold-ready-pill">💰 Oro listo</span>'
         : '';
       recipeHtml = `<div class="sub-prio-row is-next">
@@ -1320,10 +1330,9 @@ function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0) {
       </div>`;
     }
   }
-  const passiveNoteHtml = itemObj.passive_note
-    ? `<div class="passive-res-note">🛡️ ${itemObj.passive_note}</div>`
-    : '';
-  el.innerHTML = `<div class="build-item-main">${iconHtml}<span class="build-item-title">${itemObj.name}${tagHtml}</span><span class="item-status ${stClass}">${stLabel}</span></div>${recipeHtml}${passiveNoteHtml}`;
+  const compactStatusLabel = st === 'pending' ? '⏳' : stLabel;
+  const statusTip = st === 'pending' ? ' data-tip="Ítem pendiente en tu orden de compra"' : '';
+  el.innerHTML = `<div class="build-item-main">${iconHtml}<span class="build-item-title">${itemObj.name}${tagHtml}</span>${inlineNextCompHtml}<span class="item-status ${stClass}"${statusTip}>${compactStatusLabel}</span></div>${recipeHtml}`;
 }
 
 function renderLiveChecklist(checklist) {
@@ -1433,23 +1442,33 @@ function renderLiveGame(data) {
 
   const kdaEl = document.getElementById('live-kda');
   kdaEl.textContent = `${me.kills} / ${me.deaths} / ${me.assists}`;
-  kdaEl.className = 'metric-val ' + (me.deaths >= (isAramLive ? 9 : 4) ? 'text-bad' : 'text-good');
+  kdaEl.className = (me.deaths >= (isAramLive ? 9 : 4) ? 'text-bad' : 'text-good');
 
   const csLbl = document.getElementById('live-cs-lbl');
   const isSupLive = String(me.role || '').toLowerCase() === 'support' || String(me.role || '').toLowerCase() === 'soporte';
-  if (csLbl) csLbl.textContent = isAramLive ? 'CS / min (ARAM)' : (isSupLive ? 'CS / min (Soporte)' : 'CS / min (Meta ≥ 6.8)');
+  if (csLbl) csLbl.textContent = isAramLive ? 'CS/m (ARAM)' : (isSupLive ? 'CS/m (Soporte)' : 'CS/m');
   const csEl = document.getElementById('live-cs');
   csEl.textContent = isSupLive ? 'N/A' : `${me.cs_per_min} (${me.cs})`;
-  csEl.className = 'metric-val ' + (!isAramLive && me.role === 'ADC' ? (me.cs_per_min >= 6.8 ? 'text-good' : 'text-bad') : '');
+  csEl.className = (!isAramLive && me.role === 'ADC' ? (me.cs_per_min >= 6.8 ? 'text-good' : 'text-bad') : '');
 
   const kpLbl = document.getElementById('live-kp-lbl');
-  if (kpLbl) kpLbl.textContent = isAramLive ? 'KP% (Meta ≥ 60%)' : 'KP% (Meta ≥ 52%)';
+  if (kpLbl) kpLbl.textContent = 'KP%';
   const kpEl = document.getElementById('live-kp');
   kpEl.textContent = `${me.kp_pct}%`;
-  kpEl.className = 'metric-val ' + (me.kp_pct >= (isAramLive ? 60 : 52) ? 'text-good' : 'text-bad');
+  kpEl.className = (me.kp_pct >= (isAramLive ? 60 : 52) ? 'text-good' : 'text-bad');
 
   document.getElementById('live-vision-gold').textContent = isAramLive ? `${me.gold}g` : `${me.ward_score} vis · ${me.gold}g`;
   renderLiveChecklist(data.live_checklist);
+  const hudMis = document.getElementById('live-hud-mission');
+  if (hudMis) {
+    const mcObj = data.micro_challenge;
+    if (mcObj && mcObj.title) {
+      hudMis.textContent = `${mcObj.title}${mcObj.badge ? ' · ' + mcObj.badge : ''}`;
+      hudMis.classList.remove('hidden');
+    } else {
+      hudMis.classList.add('hidden');
+    }
+  }
 
   const stylePill = document.getElementById('build-style-pill');
   if (stylePill) {

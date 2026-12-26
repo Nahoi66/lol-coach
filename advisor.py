@@ -1200,19 +1200,19 @@ def _get_coherent_summoner_for_role(
 ROLE_QUESTS_2026 = {
     "ADC": {
         "badge": "🏹 Misión Bot 2026",
-        "reward": "Slot dedicado de Botas → espacio para 6º ítem completo + bono de oro (+300g y oro extra por minion/takedown).",
+        "reward": "Slot dedicado de Botas → espacio para 6º ítem + bono de oro.",
     },
     "Support": {
         "badge": "🛡️ Misión Support 2026",
-        "reward": "Slot dedicado de Pinks (bajan de 75g a 40g) → espacio libre para un ítem completo extra.",
+        "reward": "Slot dedicado de Pinks (40g) → espacio libre para un ítem completo extra.",
     },
     "Mid": {
         "badge": "🔮 Misión Mid 2026",
-        "reward": "Botas Tier 3 gratis + Recall rápido (4 seg) para rotar antes a objetivos.",
+        "reward": "Botas Tier 3 gratis + Recall rápido (4 s) para rotar antes.",
     },
     "Top": {
         "badge": "⚔️ Misión Top 2026",
-        "reward": "Nivel máx. 20 + XP extra + Teletransporte gratis (o TP potenciado con escudo si ya llevas TP).",
+        "reward": "Nivel máx. 20 + XP extra + Teletransporte potenciado.",
     },
     "Jungla": {
         "badge": "🌲 Misión Jungla 2026",

@@ -206,10 +206,141 @@ body {
 .build-row {
   display: flex; align-items: center; gap: 10px;
   background: var(--surface-inner); border: 1px solid var(--border);
-  padding: 8px 12px; border-radius: 8px; font-size: 0.88rem;
+  padding: 8px 12px; border-radius: 8px; font-size: 0.86rem;
 }
-.build-row.row-bought { border-color: rgba(34, 197, 94, 0.42); background: rgba(34, 197, 94, 0.08); }
-.build-row.row-next { border-color: rgba(56, 189, 248, 0.55); background: rgba(56, 189, 248, 0.1); }
+.build-row.row-bought {
+  border-color: rgba(34, 197, 94, 0.42);
+  background: rgba(34, 197, 94, 0.08);
+  padding: 5px 10px;
+}
+.build-row.row-bought .item-icon { width: 26px; height: 26px; }
+.build-row.row-pending { padding: 5px 10px; }
+.build-row.row-pending .item-icon { width: 28px; height: 28px; }
+.build-row.row-next {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.1);
+  padding: 8px 11px;
+}
+.sub-comp-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 0.73rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.sub-comp-ico-xs {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+/* Cabecera HUD unificada de Fase 2 (2 líneas compactas ~75px en escritorio) */
+@media (min-width: 901px) {
+  #section-live-game:not(.live-minimal) #live-glance-bar {
+    display: none !important;
+  }
+}
+.live-hud-bar {
+  background: linear-gradient(180deg, #111c31 0%, var(--surface) 100%);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.35);
+}
+.live-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.live-hud-kpis {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 0.84rem;
+}
+.lh-kpi {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+.lh-lbl {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-weight: 700;
+}
+.lh-sep { color: rgba(148, 163, 184, 0.35); }
+.lh-toggle-btn { padding: 3px 10px !important; font-size: 0.74rem !important; }
+.live-hud-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+.live-checklist-inline {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  gap: 5px !important;
+}
+.live-checklist-inline .live-chk-pill {
+  padding: 2px 7px;
+  font-size: 0.73rem;
+}
+.live-checklist-inline .live-chk-summary {
+  font-size: 0.74rem;
+  margin-left: 4px;
+}
+.lh-mission {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #fde68a;
+  background: rgba(234, 179, 8, 0.1);
+  border: 1px solid rgba(234, 179, 8, 0.28);
+  padding: 2px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+#section-live-game .live-main-grid { margin-top: 10px !important; }
+#section-live-game .live-main-grid > .card { padding: 12px 14px; }
+#section-live-game .card-header { margin-bottom: 8px; }
+#section-live-game .build-block { gap: 5px; }
+#section-live-game #live-role-quest {
+  padding: 4px 10px !important;
+  font-size: 0.74rem !important;
+  margin: -2px 0 7px 0 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#section-live-game #live-enemies-table th { padding: 4px 7px; font-size: 0.7rem; }
+#section-live-game #live-enemies-table td { padding: 4px 7px; font-size: 0.82rem; }
+#section-live-game #live-enemies-table .champ-icon-xs { width: 30px; height: 30px; margin-right: 7px; }
+#section-live-game #live-enemies-table .scout-row { margin-top: 1px; gap: 4px; font-size: 0.71rem; }
+#section-live-game .enemy-item-icon { width: 26px; height: 26px; }
+#section-live-game .dmg-profile-wrap { padding: 6px 9px; margin-bottom: 6px; }
+#section-live-game .live-right-card .clean-list li { margin-bottom: 2px; font-size: 0.8rem; line-height: 1.3; }
+#section-live-game .live-right-card .gemini-box { padding: 6px 10px; margin-top: 6px; margin-bottom: 4px; }
+#section-live-game .live-right-card .gemini-box p { font-size: 0.79rem; line-height: 1.3; }
+#section-live-game .live-hud-bottom { flex-wrap: nowrap; }
+#section-live-game .lh-mission { overflow: hidden; text-overflow: ellipsis; max-width: 310px; }
 .slot-tag {
   min-width: 76px; text-align: center; font-size: 0.7rem; font-weight: 700;
   padding: 3px 8px; border-radius: 5px; background: rgba(83, 131, 232, 0.16); color: #8ab4f8;
