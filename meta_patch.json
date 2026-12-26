@@ -2,7 +2,7 @@
   "schema_version": 1,
   "patch": "26.24",
   "ddragon_version": "16.24.1",
-  "updated_at": "2026-12-25T06:15:00Z",
+  "updated_at": "2026-12-26T03:10:00Z",
   "expert_profiles": {
     "Xayah": {
       "style": "Estilo: Crítico / Plumas (Navori)",
@@ -4141,6 +4141,198 @@
         "Evelynn",
         "Nidalee",
         "Brand"
+      ]
+    },
+    "Neeko|SUPPORT": {
+      "weak": [
+        "Morgana",
+        "Milio",
+        "Blitzcrank",
+        "Nautilus",
+        "Lux"
+      ],
+      "strong": [
+        "Rell",
+        "Leona",
+        "Braum",
+        "Sona",
+        "Soraka"
+      ]
+    },
+    "Lux|SUPPORT": {
+      "weak": [
+        "Blitzcrank",
+        "Pyke",
+        "Nautilus",
+        "Leona",
+        "Rell"
+      ],
+      "strong": [
+        "Sona",
+        "Soraka",
+        "Janna",
+        "Lulu",
+        "Braum"
+      ]
+    },
+    "Brand|SUPPORT": {
+      "weak": [
+        "Blitzcrank",
+        "Pyke",
+        "Nautilus",
+        "Leona",
+        "Xerath"
+      ],
+      "strong": [
+        "Braum",
+        "Tahm Kench",
+        "Rell",
+        "Sona",
+        "Soraka"
+      ]
+    },
+    "Zyra|SUPPORT": {
+      "weak": [
+        "Blitzcrank",
+        "Xerath",
+        "Vel'Koz",
+        "Pyke",
+        "Leona"
+      ],
+      "strong": [
+        "Thresh",
+        "Braum",
+        "Rell",
+        "Nautilus",
+        "Tahm Kench"
+      ]
+    },
+    "Xerath|SUPPORT": {
+      "weak": [
+        "Blitzcrank",
+        "Pyke",
+        "Nautilus",
+        "Leona",
+        "Rakan"
+      ],
+      "strong": [
+        "Zyra",
+        "Brand",
+        "Sona",
+        "Soraka",
+        "Lulu"
+      ]
+    },
+    "Vel'Koz|SUPPORT": {
+      "weak": [
+        "Blitzcrank",
+        "Pyke",
+        "Nautilus",
+        "Leona",
+        "Rakan"
+      ],
+      "strong": [
+        "Zyra",
+        "Braum",
+        "Tahm Kench",
+        "Soraka",
+        "Sona"
+      ]
+    },
+    "Swain|SUPPORT": {
+      "weak": [
+        "Morgana",
+        "Lux",
+        "Xerath",
+        "Vel'Koz",
+        "Brand"
+      ],
+      "strong": [
+        "Leona",
+        "Rell",
+        "Alistar",
+        "Braum",
+        "Nautilus"
+      ]
+    },
+    "Pantheon|SUPPORT": {
+      "weak": [
+        "Poppy",
+        "Janna",
+        "Braum",
+        "Morgana",
+        "Milio"
+      ],
+      "strong": [
+        "Sona",
+        "Soraka",
+        "Yuumi",
+        "Lux",
+        "Brand"
+      ]
+    },
+    "Poppy|SUPPORT": {
+      "weak": [
+        "Morgana",
+        "Zyra",
+        "Brand",
+        "Lux",
+        "Soraka"
+      ],
+      "strong": [
+        "Rell",
+        "Leona",
+        "Rakan",
+        "Pyke",
+        "Alistar"
+      ]
+    },
+    "Morgana|SUPPORT": {
+      "weak": [
+        "Karma",
+        "Lux",
+        "Zyra",
+        "Brand",
+        "Vel'Koz"
+      ],
+      "strong": [
+        "Blitzcrank",
+        "Nautilus",
+        "Thresh",
+        "Leona",
+        "Rell"
+      ]
+    },
+    "Seraphine|SUPPORT": {
+      "weak": [
+        "Blitzcrank",
+        "Pyke",
+        "Nautilus",
+        "Leona",
+        "Rell"
+      ],
+      "strong": [
+        "Sona",
+        "Soraka",
+        "Yuumi",
+        "Braum",
+        "Tahm Kench"
+      ]
+    },
+    "Karma|SUPPORT": {
+      "weak": [
+        "Blitzcrank",
+        "Pyke",
+        "Nautilus",
+        "Xerath",
+        "Vel'Koz"
+      ],
+      "strong": [
+        "Braum",
+        "Tahm Kench",
+        "Morgana",
+        "Leona",
+        "Rell"
       ]
     }
   },

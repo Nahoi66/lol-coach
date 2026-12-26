@@ -1636,38 +1636,73 @@ def get_champ_select_advice(
                     else ["Entrega de Galletas", "Perspicacia Cósmica"]
                 )
 
-    # Ventanas de castigo flexibles según rival directo (reemplaza reglas rígidas)
+    # Ventanas de castigo flexibles según rival directo (calibradas al rol real: jamás farmear en Support)
     punish_pair = get_opponent_punish_window(opp)
-    if punish_pair:
-        plan = [punish_pair[0], punish_pair[1]]
-    elif opp:
-        plan = [
-            f"Castigar: busca nivel 2 primero y castiga a {opp} cada vez que gaste su habilidad principal en la oleada.",
-            f"Respetar: si {opp} mantiene ventaja de oleada o todos sus enfriamientos, farmea seguro y guarda visión en río.",
-        ]
+    if role == "Support":
+        if punish_pair and not any(k in (punish_pair[0] + " " + punish_pair[1]).lower() for k in ("farmea", "farmear", "cs", "súbdito", "subdito")):
+            plan = [punish_pair[0], punish_pair[1]]
+        elif opp:
+            plan = [
+                f"Castigar: pelea el nivel 2 en botlane (3 melees de la 2ª oleada), controla arbustos y castiga a {opp} cada vez que gaste su habilidad clave.",
+                f"Respetar: si {opp} tiene ventaja de oleada o engage listo, protege a tu ADC, mantén visión en río/tribush y guarda tu CC para peel o contra-engage.",
+            ]
+        else:
+            plan = [
+                "Nivel 1–2 en botlane: controla el arbusto de línea y busca llegar primero a nivel 2 para presionar al ADC rival.",
+                "Visión y peel: coloca visión temprana en río/tribush al min 3:00 y guarda tu CC principal para frenar engages sobre tu ADC.",
+            ]
+    else:
+        if punish_pair:
+            plan = [punish_pair[0], punish_pair[1]]
+        elif opp:
+            plan = [
+                f"Castigar: busca nivel 2 primero y castiga a {opp} cada vez que gaste su habilidad principal en la oleada.",
+                f"Respetar: si {opp} mantiene ventaja de oleada o todos sus enfriamientos, farmea seguro y guarda visión en río.",
+            ]
 
-    # Enriquecimiento opcional con Gemini si GEMINI_API_KEY está configurada (respeta debounce allow_gemini)
+    # Enriquecimiento opcional con Gemini si GEMINI_API_KEY o WORKER_URL está configurada (respeta debounce allow_gemini)
     gemini_note = None
+    recommended_spell_str = str((summoner or {}).get("hechizo") or "Destello + Ignición").strip()
     player_profile = get_recent_5_profile()
+    # Solo inyectar prompt del perfil reciente si coincide con el rol real de esta partida (jamás inyectar ADC en Support)
+    prof_role_norm = _resolve_draft_role(str(player_profile.get("main_role") or ""), "") if player_profile else ""
+    profile_line_for_prompt = (
+        str(player_profile.get("prompt_line") or "")
+        if (player_profile and prof_role_norm == role)
+        else ""
+    )
     if (config.GEMINI_API_KEY or config.WORKER_URL) and champ and champ != "Sin elegir" and clean_enemies:
-        cache_key = f"cs_v2:{champ}:{role}:{opp or ''}:{','.join(sorted(clean_enemies))}:{player_profile.get('weakness', '')}"
+        cache_key = f"cs_v3:{champ}:{role}:{recommended_spell_str}:{opp or ''}:{','.join(sorted(clean_enemies))}"
         with _gemini_lock:
             gemini_note = _gemini_cache.get(cache_key)
         if not gemini_note and allow_gemini:
             if config.WORKER_URL and not config.GEMINI_API_KEY:
                 _request_worker_tip_async(
                     cache_key,
-                    {"phase": "champ_select", "champ": champ, "role": role, "opponent": opp or "no revelado", "enemies": clean_enemies[:5]},
+                    {
+                        "phase": "champ_select",
+                        "champ": champ,
+                        "role": role,
+                        "summoner": recommended_spell_str,
+                        "opponent": opp or "no revelado",
+                        "enemies": clean_enemies[:5],
+                    },
                 )
             else:
+                sup_rule = (
+                    "ROL SOPORTE: PROHIBIDO hablar de farmear, CS o last-hit; enfócate en arbustos, nivel 2 en bot, visión y peel/engage. "
+                    if role == "Support"
+                    else ""
+                )
                 prompt = (
-                    f"Eres coach de League of Legends en español Latinoamérica (LAS) natural. Responde en máximo 2 frases cortas, sin markdown. "
-                    f"REGLAS ESTRICTAS: Nunca inventes nombres de habilidades ni pasivas; refiérete a ellas SIEMPRE como Q, W, E, R o pasiva. "
-                    f"No uses español de España. Tono de coach profesional, respetuoso y constructivo (jamás frases tóxicas ni agresivas). "
-                    f"{player_profile.get('prompt_line', '')} "
-                    f"Mi línea: {role}. Juego {champ}. Rival directo probable: {opp or 'no revelado'}. "
+                    f"Eres coach profesional de League of Legends en español Latinoamérica (LAS) natural. Responde en máximo 2 frases cortas, sin markdown. "
+                    f"REGLAS ESTRICTAS: Nunca inventes nombres ni efectos falsos de habilidades o pasivas; refiérete a ellas SIEMPRE como Q, W, E, R o pasiva. "
+                    f"No uses español de España. Tono profesional, respetuoso y constructivo. "
+                    f"Hechizos YA elegidos: {recommended_spell_str} (PROHIBIDO contradecirlos ni sugerir Purificación/Barrera/Curación si no están ahí). "
+                    f"{sup_rule}{profile_line_for_prompt} "
+                    f"Rol REAL en esta partida: {role}. Juego {champ}. Rival directo probable: {opp or 'no revelado'}. "
                     f"Enemigos: {', '.join(clean_enemies)}. "
-                    f"Dame el consejo más importante de runas/línea nivel 1-3 para ganar este matchup."
+                    f"Dame el consejo más importante de línea nivel 1–3 para este rol y matchup."
                 )
                 _request_gemini_async(cache_key, prompt)
 
@@ -1830,6 +1865,15 @@ def get_champ_select_advice(
         alt_variant,
     ]
 
+    clean_gemini_tip = _validate_gemini_tip(
+        (gemini_note or {}).get("tip"),
+        role=role,
+        build_items=None,
+        build_style=build_class,
+        recommended_spell=recommended_spell_str,
+        archetype=get_champion_archetype(champ, role),
+    )
+
     return {
         "champ": champ,
         "champ_icon": get_champion_icon(champ),
@@ -1863,7 +1907,7 @@ def get_champ_select_advice(
             "dive_ad": dive_enemies,
             "ap": ap_enemies,
         },
-        "gemini_tip": (gemini_note["tip"] if (gemini_note and len(str(gemini_note.get("tip", "")).strip()) >= 12) else None),
+        "gemini_tip": clean_gemini_tip,
         "gemini_enabled": bool(config.GEMINI_API_KEY),
     }
 
@@ -1871,7 +1915,30 @@ def get_champ_select_advice(
 def _lookup_champ_matchups(cn: str, role: str) -> dict[str, list[str]]:
     from meta_loader import get_meta_section
     champ_ct = get_meta_section("champion_counters", {})
+    role_key_map = {
+        "support": "SUPPORT", "sup": "SUPPORT", "utility": "SUPPORT", "soporte": "SUPPORT",
+        "top": "TOP", "jungla": "JUNGLA", "jungle": "JUNGLA", "mid": "MID", "middle": "MID",
+        "adc": "ADC", "bottom": "ADC", "bot": "ADC",
+    }
+    rk = role_key_map.get(str(role or "").strip().lower(), "")
+    if rk and f"{cn}|{rk}" in champ_ct:
+        return champ_ct[f"{cn}|{rk}"]
     if cn in champ_ct:
+        if rk == "SUPPORT":
+            entry = champ_ct[cn]
+            role_ct = get_meta_section("role_fallback_counters", {})
+            sup_fb = role_ct.get("Support") or {"weak": ["Morgana", "Milio", "Nautilus", "Blitzcrank", "Lux"], "strong": ["Sona", "Yuumi", "Soraka", "Braum", "Tahm Kench"]}
+            sup_pool = set(sup_fb.get("weak", [])) | set(sup_fb.get("strong", [])) | {
+                "Thresh", "Leona", "Rell", "Alistar", "Braum", "Nautilus", "Pyke", "Blitzcrank", "Lulu", "Janna",
+                "Nami", "Soraka", "Milio", "Morgana", "Lux", "Zyra", "Brand", "Karma", "Sona", "Seraphine",
+                "Senna", "Bard", "Rakan", "Renata Glasc", "Taric", "Tahm Kench", "Poppy", "Pantheon", "Swain",
+                "Vel'Koz", "Xerath", "Neeko", "Zilean", "Yuumi", "Maokai", "Amumu",
+            }
+            w_sup = [c for c in (entry.get("weak") or []) if c in sup_pool]
+            s_sup = [c for c in (entry.get("strong") or []) if c in sup_pool]
+            if len(w_sup) >= 2 and len(s_sup) >= 2:
+                return {"weak": w_sup, "strong": s_sup}
+            return sup_fb
         return champ_ct[cn]
     arch = get_champion_archetype(cn, role)
     arch_ct = get_meta_section("archetype_counters", {})
@@ -1992,15 +2059,107 @@ def get_champion_counters(
     }
 
 
-def _detect_damage_type(cname: str, items_lower: list[str]) -> str:
-    """Detecta el tipo de daño real (AP vs AD) según ítems comprados, con respaldo por campeón (incl. tanques/supports AP)."""
-    ap_count = sum(1 for it in items_lower if any(k in it for k in AP_ITEM_KEYWORDS))
-    ad_count = sum(1 for it in items_lower if any(k in it for k in AD_ITEM_KEYWORDS))
-    if ap_count > ad_count:
+_MIKAEL_ELIGIBLE_SUPPORTS = {
+    # Enchanters
+    "Lulu", "Janna", "Milio", "Nami", "Soraka", "Sona", "Yuumi", "Renata Glasc", "Seraphine", "Karma",
+    # Utilidad / Peel / Engage de Soporte
+    "Thresh", "Braum", "Rakan", "Bard", "Taric", "Tahm Kench", "Leona", "Nautilus", "Alistar",
+}
+_CLEANSEABLE_HARD_CC_CHAMPS = {
+    # Stun, Root, Charm, Fear, Taunt, Sleep (SÍ limpiables por Bendición de Mikael; excluye Knockups y Supresiones)
+    "Ashe", "Varus", "Twisted Fate", "Morgana", "Leona", "Sejuani", "Lissandra", "Ahri", "Lux",
+    "Amumu", "Zoe", "Fiddlesticks", "Annie", "Veigar", "Elise", "Seraphine", "Neeko", "Vex",
+    "Rammus", "Shen", "Galio", "Taric", "Pantheon", "Syndra", "Lillia", "Bard", "Swain", "Zyra",
+    "Irelia", "Renekton", "Jax", "Hwei",
+}
+_AP_ITEM_IDS = {
+    "4633", "4629", "3115", "3100", "4645", "4646", "3089", "3157", "3135", "3137",
+    "6655", "6653", "3116", "3102", "3152", "2503", "3118", "3165", "6657", "4628",
+    "3040", "3003", "3041", "3020", "4005", "3802", "3145", "1058", "1026", "3108",
+}
+_AD_ITEM_IDS = {
+    "6672", "3031", "3072", "6676", "6692", "3153", "3078", "3071", "3074", "3748",
+    "6698", "3142", "3814", "6697", "6701", "3036", "3033", "3508", "3032", "6610",
+    "3161", "3053", "6333", "3026", "6694", "3139", "6673", "3091", "3302", "2523",
+}
+
+
+def _detect_damage_type(cname: str, items_lower: list[str], item_ids: list[str] | None = None) -> str:
+    """Detecta el tipo de daño real (AP vs AD) priorizando ítems comprados (IDs y nombres), con respaldo por campeón."""
+    clean_ids = {str(x).strip() for x in (item_ids or []) if str(x).strip().isdigit() and int(str(x).strip()) > 0}
+    ap_id_cnt = len(clean_ids & _AP_ITEM_IDS)
+    ad_id_cnt = len(clean_ids & _AD_ITEM_IDS)
+    ap_kw_cnt = sum(1 for it in items_lower if any(k in it for k in AP_ITEM_KEYWORDS))
+    ad_kw_cnt = sum(1 for it in items_lower if any(k in it for k in AD_ITEM_KEYWORDS))
+    ap_score = max(ap_id_cnt, ap_kw_cnt)
+    ad_score = max(ad_id_cnt, ad_kw_cnt)
+    if ap_score > ad_score:
         return "AP"
-    if ad_count > ap_count:
+    if ad_score > ap_score:
         return "AD"
     return "AP" if (cname in AP_THREAT_CHAMPS or cname in AP_TANK_SUPPORT_CHAMPS) else "AD"
+
+
+def _validate_gemini_tip(
+    tip: str | None,
+    role: str,
+    build_items: list[str] | None = None,
+    build_style: str = "",
+    recommended_spell: str = "",
+    archetype: str = "",
+) -> str | None:
+    """
+    Filtro de seguridad post-respuesta para NOTA GEMINI (Fase 1 y Fase 2).
+    Descarta y oculta silenciosamente cualquier nota que viole reglas de rol, build cerrada o mecánicas reales de LoL.
+    """
+    raw = str(tip or "").strip()
+    if len(raw) < 12:
+        return None
+    low = raw.lower()
+    role_l = str(role or "").strip().lower()
+    is_sup = role_l in ("support", "soporte", "utility", "sup")
+    style_l = str(build_style or "").lower()
+    arch_l = str(archetype or "").lower()
+    is_ap_or_tank_or_sup = is_sup or ("ap" in style_l) or ("mago" in arch_l) or ("tanque" in arch_l) or ("soporte" in arch_l)
+
+    if is_sup and any(
+        k in low
+        for k in ("farmea", "farmear", "farmeo", "cs/m", "last-hit", "lasthit", "súbdito", "subdito", "oleada", "líneas laterales", "lineas laterales", "línea lateral", "linea lateral")
+    ):
+        return None
+
+    spell_l = str(recommended_spell or "").lower()
+    if ("purific" in low or "cleanse" in low) and ("purific" not in spell_l):
+        return None
+
+    build_joined = " | ".join(str(x or "").lower() for x in (build_items or []))
+    if build_items:
+        _STRICT_GHOST_ITEMS = [
+            (("lord dominik", "recuerdos de lord dominik"), ("dominik",)),
+            (("recordatorio mortal", "recordatorio letal"), ("recordatorio",)),
+            (("fajín de mercurio", "fajin de mercurio", "qss"), ("cimitarra", "mercurial", "fajín", "fajin")),
+            (("cimitarra mercurial",), ("cimitarra",)),
+            (("rencor de serylda", "serylda"), ("serylda",)),
+            (("matakrakens", "verdugo de krakens"), ("kraken",)),
+            (("rey arruinado",), ("arruinado",)),
+            (("cuchilla oscura",), ("cuchilla oscura",)),
+            (("bendición de mikael", "bendicion de mikael", "mikael"), ("mikael",)),
+            (("grebas glotonas",), ("glotonas",)),
+            (("filo del infinito", "filo infinito"), ("infinito",)),
+        ]
+        for mention_keys, allowed_keys in _STRICT_GHOST_ITEMS:
+            if any(mk in low for mk in mention_keys):
+                if not any(ak in build_joined for ak in allowed_keys):
+                    return None
+
+    if is_ap_or_tank_or_sup and any(
+        k in low
+        for k in ("lord dominik", "recordatorio mortal", "serylda", "matakrakens", "rey arruinado", "cuchilla oscura", "grebas glotonas", "fajín de mercurio", "fajin de mercurio")
+    ):
+        if not build_items or not any(k in build_joined for k in ("dominik", "recordatorio", "serylda", "kraken", "arruinado", "cuchilla oscura", "glotonas")):
+            return None
+
+    return raw
 
 
 # Palabras clave de ítems conocidos para verificar coherencia entre "POR QUÉ ESTA BUILD AHORA" y los ítems reales
@@ -2307,8 +2466,9 @@ def _analyze_live_threats(enemies_data: list[dict]) -> dict:
         deaths = int(e.get("deaths", 0))
         assists = int(e.get("assists", 0))
         items_lower = [str(i).lower() for i in e.get("items", [])]
+        raw_item_ids = [str(i).strip() for i in (e.get("item_ids") or []) if str(i).strip()]
 
-        dmg_type = _detect_damage_type(cname, items_lower)
+        dmg_type = _detect_damage_type(cname, items_lower, raw_item_ids)
         damage_types[cname] = dmg_type
         e["damage_type"] = dmg_type
         # Peso pasivo para estimar % Mágico vs % Físico (1.0 base + kills/ítems visibles)
@@ -2730,8 +2890,6 @@ def get_live_build_advice(
         elif archetype == "Soporte":
             if need_antiheal:
                 item_4 = "Morellonomicon (Anti-curación)"
-            if heavy_cc:
-                item_5 = "Mikael's Blessing (Contra CC)"
 
     else:
         # 6 plantillas de respaldo separadas por arquetipo real (Data Dragon es_MX)
@@ -2783,7 +2941,7 @@ def get_live_build_advice(
             core_2 = "Redención"
             item_3 = "Morellonomicón (Anti-curación)" if need_antiheal else "Báculo de Agua Fluyente"
             item_4 = "Incensario Ardiente"
-            item_5 = "Bendición de Mikael" if heavy_cc else "Piedra de Visión Vigilante"
+            item_5 = "Piedra de Visión Vigilante"
         else:
             # Mago AP
             boots = "Botas de Mercurio" if (heavy_cc and fed_ap) else "Botas de Hechicero"
@@ -2792,6 +2950,17 @@ def get_live_build_advice(
             item_3 = "Reloj de Arena de Zhonya" if fed_ad else "Sombrero Mortífero de Rabadon"
             item_4 = "Morellonomicón (Anti-curación)" if need_antiheal else "Báculo del Vacío"
             item_5 = "Velo de la Banshee" if fed_ap else "Reloj de Arena de Zhonya"
+
+    # Lógica situacional real de Bendición de Mikael (3222):
+    # Solo para Enchanters y Soportes de utilidad/peel (nunca magos AP puros como Neeko/Brand/Lux/Zyra)
+    # y SOLO contra CC duro limpiable (jamás por knockups como Malphite/Yasuo/Rell ni supresiones como Malzahar/WW).
+    cleanseable_cc_enemies = [
+        normalize_champ_name(e.get("champion", ""))
+        for e in (enemies_data or [])
+        if normalize_champ_name(e.get("champion", "")) in _CLEANSEABLE_HARD_CC_CHAMPS
+    ]
+    if role == "Support" and champ in _MIKAEL_ELIGIBLE_SUPPORTS and len(cleanseable_cc_enemies) >= 2:
+        item_5 = "Mikael's Blessing (Limpia CC)"
 
     # Resolver siempre los 6 slots con cero duplicados, botas Tier 2, Core congelado y respeto a ítems ya comprados
     map_id = map_id_for_mode(game_mode)
@@ -2932,6 +3101,25 @@ def get_live_build_advice(
         (not has_expert_local) or mode_upper != "CLASSIC"
     )
 
+    # Filtrar banner de resistencias ESTRICTAMENTE según TU tipo de daño (AP vs AD vs Tanque/Enchanter)
+    is_player_ap = (build_class in ("ap_burst", "ap_dps")) or (archetype == "Mago AP")
+    is_player_ad = (
+        (archetype in ("Tirador AD", "Luchador AD", "Asesino AD"))
+        or (build_class in ("crit_marksman", "on_hit_hybrid", "ad_caster", "bruiser"))
+    )
+    if is_player_ap:
+        threats["resistance_note_ad"] = None
+        threats["resistance_note_active"] = threats.get("resistance_note_ap")
+    elif is_player_ad:
+        threats["resistance_note_ap"] = None
+        threats["resistance_note_active"] = threats.get("resistance_note_ad")
+    else:
+        threats["resistance_note_ad"] = None
+        threats["resistance_note_ap"] = None
+        threats["resistance_note_active"] = None
+
+    closed_build_names = [str(x.get("name") or "").strip() for x in final_resolved_6 if x and x.get("name")]
+
     if is_demo:
         gemini_note = {
             "tip": (
@@ -2939,14 +3127,14 @@ def get_live_build_advice(
                 "y reserva tu R para frenar el engage de Aatrox o Amumu antes de comprometerte."
             )
         }
-    elif config.GEMINI_API_KEY and champ and enemies_data:
+    elif (config.GEMINI_API_KEY or config.WORKER_URL) and champ and enemies_data:
         time_bucket = int(game_time_sec // 300)
         locked_core_desc = (
             f"Core YA FIJO (no lo cambies): Botas={locked_core[0]['name']}, 1º={locked_core[1]['name']}, 2º={locked_core[2]['name']}."
             if locked_core and len(locked_core) >= 3
             else ""
         )
-        if use_gemini_full_build:
+        if use_gemini_full_build and config.GEMINI_API_KEY:
             b_key = f"build_json_v4:{patch_ver}:{map_id}:{mode_upper}:{champ}:{time_bucket}"
             with _gemini_lock:
                 g_build = _gemini_build_cache.get(b_key)
@@ -2989,20 +3177,43 @@ def get_live_build_advice(
                 # Activar Google Search Grounding solo en la consulta inicial (time_bucket == 0) para 1 llamada por partida
                 _request_gemini_build_json_async(b_key, prompt, use_grounding=(time_bucket == 0))
         else:
-            cache_key = f"live_las_v3:{patch_ver}:{champ}:{time_bucket}"
+            cache_key = f"live_las_v4:{patch_ver}:{champ}:{role}:{time_bucket}"
             with _gemini_lock:
                 gemini_note = _gemini_cache.get(cache_key)
             if not gemini_note:
-                prompt = (
-                    f"Eres coach profesional de League of Legends (Parche {patch_ver}) en español Latinoamérica (LAS) natural, tono respetuoso y constructivo (prohibido usar expresiones tóxicas o agresivas como 'deja de regalarte'). Responde en máximo 2 frases cortas, sin markdown. "
-                    f"REGLAS ESTRICTAS: Prohibido inventar nombres de habilidades o pasivas (refiérete a ellas SIEMPRE como Q, W, E, R o pasiva). "
-                    f"Escribe TODOS los nombres de ítems 100% en español Latinoamérica (nunca en inglés ni de España). "
-                    f"{player_profile.get('prompt_line', '')} "
-                    f"Minuto {int(game_time_sec // 60)}. Juego {champ} ({role}). "
-                    f"Ítems REALES comprados por los 5 enemigos (es_MX): {enemy_full_context}. "
-                    f"Indica cómo counterear los ítems del rival más feedeado y qué ajuste de posicionamiento o compra priorizar ahora."
-                )
-                _request_gemini_async(cache_key, prompt)
+                if config.WORKER_URL and not config.GEMINI_API_KEY:
+                    _request_worker_tip_async(
+                        cache_key,
+                        {
+                            "phase": "in_game",
+                            "champ": champ,
+                            "role": role,
+                            "build_style": build_style,
+                            "build_items": closed_build_names,
+                            "opponent": direct_opponent or "no revelado",
+                            "enemies": [normalize_champ_name(e.get("champion", "")) for e in enemies_data[:5]],
+                            "patch": patch_ver,
+                        },
+                    )
+                elif config.GEMINI_API_KEY:
+                    sup_live_rule = (
+                        "ROL SOPORTE: PROHIBIDO hablar de farmear, CS, súbditos, oleadas o líneas laterales. "
+                        if role == "Support"
+                        else ""
+                    )
+                    prof_role_l = _resolve_draft_role(str(player_profile.get("main_role") or ""), "") if player_profile else ""
+                    prof_line_live = str(player_profile.get("prompt_line") or "") if (player_profile and prof_role_l == role) else ""
+                    prompt = (
+                        f"Eres coach profesional de League of Legends (Parche {patch_ver}) en español Latinoamérica (LAS) natural, tono respetuoso y constructivo (prohibido usar expresiones tóxicas o agresivas). Responde en máximo 2 frases cortas, sin markdown. "
+                        f"REGLAS ESTRICTAS: Prohibido inventar nombres de habilidades o pasivas (refiérete a ellas SIEMPRE como Q, W, E, R o pasiva). "
+                        f"Build ACTUAL recomendada en pantalla ({build_style}): [{', '.join(closed_build_names)}]. PROHIBIDO recomendar o mencionar ítems que NO estén en esa lista cerrada. "
+                        f"JAMÁS recomiendes Fajín de Mercurio/Purificación contra knockups (Malphite, Yasuo, Rell, Alistar) ni ítems AD en campeones AP. "
+                        f"{sup_live_rule}{prof_line_live} "
+                        f"Minuto {int(game_time_sec // 60)}. Rol REAL: {role}. Juego {champ}. "
+                        f"Ítems REALES comprados por los 5 enemigos (es_MX): {enemy_full_context}. "
+                        f"Explica cómo aprovechar la build mostrada y tu posicionamiento en las próximas peleas."
+                    )
+                    _request_gemini_async(cache_key, prompt)
 
     # Combinar razones de sinergia real del kit con amenazas enemigas si vienen del motor local
     if build_source == "local" and kit_reasons:
@@ -3021,7 +3232,14 @@ def get_live_build_advice(
         t_tip = translate_english_item_names_in_text(gemini_note["tip"], map_id=map_id)
         if force_mortal_reminder and "Recuerdos de Lord Dominik" in t_tip:
             t_tip = t_tip.replace("Recuerdos de Lord Dominik", "Recordatorio Mortal")
-        gemini_note = {"tip": t_tip}
+        validated_tip = _validate_gemini_tip(
+            t_tip,
+            role=role,
+            build_items=[str(x.get("name") or "") for x in final_resolved_6 if x and x.get("name")],
+            build_style=build_style,
+            archetype=archetype,
+        )
+        gemini_note = {"tip": validated_tip} if validated_tip else None
 
     boots_obj = final_resolved_6[0]
     core_objs = [final_resolved_6[1], final_resolved_6[2]]

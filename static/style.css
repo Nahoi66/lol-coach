@@ -77,8 +77,8 @@ body {
 .topbar-actions .btn { padding: 7px 11px; font-size: 0.81rem; gap: 6px; white-space: nowrap; }
 .topbar-actions .pill { padding: 4px 9px; font-size: 0.74rem; white-space: nowrap; }
 
-/* Ajuste responsivo para pantallas 1280px–1440px al 100% de zoom sin recortes */
-@media (max-width: 1460px) {
+/* Ajuste responsivo para pantallas 1280px–1580px al 100% de zoom sin recortes (incl. En Partida Vivo) */
+@media (max-width: 1580px) {
   .topbar { padding: 10px 14px; gap: 8px; }
   .brand { gap: 9px; }
   .brand-logo { width: 38px; height: 38px; }

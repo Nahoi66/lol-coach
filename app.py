@@ -160,14 +160,20 @@ def _build_live_checklist(live_data: dict, pink_bought: bool) -> dict:
     deaths_ok = deaths <= lvl["max_deaths"]
     cs_ok = (cs_min >= lvl["min_cs"]) if role == "ADC" else True
     kp_ok = kp >= lvl["min_kp"]
-    pink_ok = bool(pink_bought)
+
+    # Visión real calibrada a minuto y rol (reemplaza el antiguo 'Pink: Falta 1' porque Live Client Data no cuenta pinks en mapa ni el slot dedicado 2026)
+    ward_score = int(round(float(me.get("ward_score", 0.0) or 0.0)))
+    mins = max(1.0, float(live_data.get("game_time_sec", 0.0) or 0.0) / 60.0)
+    vis_per_min_target = 1.5 if role == "Support" else (0.9 if role == "Jungla" else 0.7)
+    expected_vis = max(2, int(round(mins * vis_per_min_target)))
+    vis_ok = True if mins < 4.0 else (ward_score >= expected_vis)
 
     items = [
         {"key": "draft", "label": "Draft/Pick", "ok": draft_status == "ok", "status": draft_status, "detail": draft_detail},
         {"key": "deaths", "label": "Muertes", "ok": deaths_ok, "status": "ok" if deaths_ok else "bad", "detail": f"{deaths} (≤{lvl['max_deaths']})"},
         {"key": "cs", "label": "CS/m", "ok": cs_ok, "status": "ok" if cs_ok else "bad", "detail": f"{cs_min} (≥{lvl['min_cs']})" if role == "ADC" else "N/A"},
         {"key": "kp", "label": "KP%", "ok": kp_ok, "status": "ok" if kp_ok else "bad", "detail": f"{kp}% (≥{int(lvl['min_kp'])}%)"},
-        {"key": "pink", "label": "Pink", "ok": pink_ok, "status": "ok" if pink_ok else "bad", "detail": "Comprado" if pink_ok else "Falta 1"},
+        {"key": "vision", "label": "Visión", "ok": vis_ok, "status": "ok" if vis_ok else "warn", "detail": f"{ward_score} (meta ≥{expected_vis})"},
     ]
     passed = sum(1 for it in items if it["status"] == "ok")
     return {
@@ -419,10 +425,15 @@ def _background_poller():
                 )
                 _game_start_announced = True
 
-            # Aviso defensivo: máx. 1 vez cada 6 minutos y SOLO cuando ya tiene >= 2 ítems completos
+            # Aviso defensivo: máx. 1 vez cada 6 minutos, SOLO con >= 2 ítems completos y SOLO si el ítem existe en la build actual
             def_item = build["situational_items"][2]["name"] if len(build.get("situational_items", [])) >= 3 else None
+            build_item_names_now = {
+                str(x.get("name") or "").strip().lower()
+                for x in ([build.get("boots_item")] + list(build.get("core_items") or []) + list(build.get("situational_items") or []))
+                if isinstance(x, dict) and x.get("name")
+            }
             completed_count = count_completed_items(me.get("item_ids", []), map_id=map_id_for_mode(game_mode))
-            if def_item and _game_start_announced:
+            if def_item and def_item.strip().lower() in build_item_names_now and _game_start_announced:
                 if (
                     _last_defensive_item is not None
                     and def_item != _last_defensive_item
@@ -445,6 +456,10 @@ def _background_poller():
             )
 
             with state_lock:
+                # Conservar el último briefing de Champ Select mientras la partida siga activa
+                if app_state.get("champ_select") and app_state.get("champ_select_advice"):
+                    app_state["last_champ_select"] = app_state["champ_select"]
+                    app_state["last_champ_select_advice"] = app_state["champ_select_advice"]
                 app_state["phase"] = "IN_GAME"
                 app_state["live_game"] = live_data
                 app_state["live_build"] = build
@@ -566,6 +581,8 @@ def _background_poller():
                 app_state["phase"] = "CHAMP_SELECT"
                 app_state["champ_select"] = cs_data
                 app_state["champ_select_advice"] = advice
+                app_state["last_champ_select"] = None
+                app_state["last_champ_select_advice"] = None
                 app_state["draft_counterpick"] = counterpick
                 app_state["ban_recommendation"] = ban_rec
                 app_state["live_game"] = None
@@ -580,6 +597,8 @@ def _background_poller():
             app_state["phase"] = "IDLE"
             app_state["champ_select"] = None
             app_state["champ_select_advice"] = None
+            app_state["last_champ_select"] = None
+            app_state["last_champ_select_advice"] = None
             app_state["draft_counterpick"] = None
             app_state["ban_recommendation"] = None
             app_state["live_game"] = None

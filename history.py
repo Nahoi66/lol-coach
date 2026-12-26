@@ -172,24 +172,25 @@ def _save_match_detail(match_key: str, live_snapshot: dict, source: str = "live_
             cs_m = round(float(p.get("cs_per_min", cs / dur_min) or 0.0), 1)
             lvl_val = int(p.get("champ_level") or p.get("level") or 1)
             # Escala EloForge (0 a 100) + Nota (S+, S, A, B, C) para asignar ⚒️ FORJA (ganador) y 🛡️ PILAR (perdedor)
-            dmg_term = min(12, (dmg / max_dmg) * 13.0) if dmg > 0 else min(8, (k + a * 0.5) * 0.6)
+            dmg_term = min(13, (dmg / max_dmg) * 14.0) if dmg > 0 else min(8, (k + a * 0.5) * 0.55)
             sc_100 = int(
                 round(
                     max(
                         18,
                         min(
                             99,
-                            42
-                            + min(24, kda_val * 4.2)
-                            + min(15, (kp / 100.0) * 19.0)
+                            35
+                            + min(24, kda_val * 3.8)
+                            + min(16, (kp / 100.0) * 18.0)
                             + dmg_term
-                            + min(7, vis / 6.0)
-                            - min(16, max(0, d - 5) * 2.4),
+                            + min(7, vis / 7.5)
+                            + (4 if team_win else 0)
+                            - min(20, max(0, d - 4) * 2.8),
                         ),
                     )
                 )
             )
-            f_grade = "S+" if sc_100 >= 90 else ("S" if sc_100 >= 80 else ("A" if sc_100 >= 70 else ("B" if sc_100 >= 55 else "C")))
+            f_grade = "S+" if sc_100 >= 92 else ("S" if sc_100 >= 85 else ("A" if sc_100 >= 72 else ("B" if sc_100 >= 55 else "C")))
             out.append(
                 {
                     "name": str(p.get("name", "") or "")[:24],

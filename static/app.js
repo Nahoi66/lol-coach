@@ -607,7 +607,7 @@ function renderMatchDetailHtml(g, matchId) {
         : ((rawBadge === 'PILAR' || rawBadge === 'ACE') ? '<span class="op-badge-pilar" data-tip-title="🛡️ PILAR" data-tip="Mejor rendimiento EloForge del equipo perdedor en esta partida.">🛡️ PILAR</span>' : '');
       const rawSc = p.score !== undefined ? Number(p.score) : null;
       const sc100 = rawSc === null ? null : (rawSc <= 10 ? Math.round(rawSc * 10) : Math.round(rawSc));
-      const fGrade = p.forge_grade || (sc100 === null ? '--' : (sc100 >= 90 ? 'S+' : (sc100 >= 80 ? 'S' : (sc100 >= 70 ? 'A' : (sc100 >= 55 ? 'B' : 'C')))));
+      const fGrade = p.forge_grade || (sc100 === null ? '--' : (sc100 >= 92 ? 'S+' : (sc100 >= 85 ? 'S' : (sc100 >= 72 ? 'A' : (sc100 >= 55 ? 'B' : 'C')))));
       const fGradeCls = fGrade.startsWith('S') ? 'fg-s' : (fGrade === 'A' ? 'fg-a' : (fGrade === 'C' ? 'fg-c' : 'fg-b'));
       const forgeValHtml = sc100 !== null
         ? `<div class="op-forge-val"><span class="op-fg-grade ${fGradeCls}">${fGrade}</span><span class="op-fg-num">· ${sc100}</span></div>`
@@ -1436,9 +1436,10 @@ function renderLiveGame(data) {
   kdaEl.className = 'metric-val ' + (me.deaths >= (isAramLive ? 9 : 4) ? 'text-bad' : 'text-good');
 
   const csLbl = document.getElementById('live-cs-lbl');
-  if (csLbl) csLbl.textContent = isAramLive ? 'CS / min (ARAM)' : 'CS / min (Meta ≥ 6.8)';
+  const isSupLive = String(me.role || '').toLowerCase() === 'support' || String(me.role || '').toLowerCase() === 'soporte';
+  if (csLbl) csLbl.textContent = isAramLive ? 'CS / min (ARAM)' : (isSupLive ? 'CS / min (Soporte)' : 'CS / min (Meta ≥ 6.8)');
   const csEl = document.getElementById('live-cs');
-  csEl.textContent = `${me.cs_per_min} (${me.cs})`;
+  csEl.textContent = isSupLive ? 'N/A' : `${me.cs_per_min} (${me.cs})`;
   csEl.className = 'metric-val ' + (!isAramLive && me.role === 'ADC' ? (me.cs_per_min >= 6.8 ? 'text-good' : 'text-bad') : '');
 
   const kpLbl = document.getElementById('live-kp-lbl');
@@ -1505,7 +1506,7 @@ function renderLiveGame(data) {
     const dp = build.threats && build.threats.damage_profile;
     if (dp) {
       dmgBar.classList.remove('hidden');
-      const resNote = build.threats.resistance_note_ad || build.threats.resistance_note_ap || '';
+      const resNote = build.threats.resistance_note_active || '';
       dmgBar.innerHTML = `
         <div class="dmg-prof-top">
           <span class="dmg-ap-lbl">✨ ${dp.ap_pct}% Mágico</span>
@@ -1597,15 +1598,16 @@ function renderLiveGame(data) {
         const isThreat = e.scout.tag_type === 'bad';
         const tipTitle = isThreat ? `🔥 Peligro · ${e.champion}` : `🎯 Punto débil · ${e.champion}`;
         const tipStats = isThreat
-          ? `Lleva <strong>${e.scout.wr}% WR</strong> en ${e.scout.games} partidas (${e.scout.rank}).`
-          : `Tiene solo <strong>${e.scout.wr}% WR</strong> en ${e.scout.games} partidas (${e.scout.rank}).`;
+          ? `Lleva ${e.scout.wr}% WR en ${e.scout.games} partidas (${e.scout.rank}).`
+          : `Tiene solo ${e.scout.wr}% WR en ${e.scout.games} partidas (${e.scout.rank}).`;
         const tipMatch = !isThreat && Number(e.deaths) >= 3
-          ? `<div class="htip-line">En esta partida va <strong>${e.kills}/${e.deaths}/${e.assists}</strong> (va por detrás).</div>`
+          ? ` En esta partida va ${e.kills}/${e.deaths}/${e.assists} (va por detrás).`
           : '';
         const tipAdvice = isThreat
-          ? 'Consejo: respeta sus picos de poder, guarda CC para frenarlo y evita pelearle 1v1.'
-          : 'Consejo: es el eslabón más vulnerable del rival; castiga su línea, pide ganks y saca ventaja por su lado.';
-        tagPart = `<span class="htip-wrap ${isThreat ? 'scout-tag-bad' : 'scout-tag-good'}" style="cursor:help;">${e.scout.tag}<div class="htip-card"><div class="htip-title">${tipTitle}</div><div class="htip-line">${tipStats}</div>${tipMatch}<div class="htip-sep"></div><div class="htip-line">${tipAdvice}</div></div></span>`;
+          ? ' Consejo: respeta sus picos de poder, guarda CC para frenarlo y evita pelearle 1v1.'
+          : ' Consejo: es el eslabón más vulnerable del rival; castiga su línea, pide ganks y saca ventaja por su lado.';
+        const fullTip = `${tipStats}${tipMatch}${tipAdvice}`.replace(/"/g, '&quot;');
+        tagPart = `<span class="${isThreat ? 'scout-tag-bad' : 'scout-tag-good'}" style="cursor:help;" data-tip-title="${tipTitle}" data-tip="${fullTip}">${e.scout.tag}</span>`;
       }
       scoutHtml = `<div class="scout-row"><span class="scout-rank ${e.scout.tier || ''}">${e.scout.rank}</span>${wrPart}${tagPart}</div>`;
     }
@@ -1842,10 +1844,11 @@ function renderBlock(block) {
     const noteBadge = hasNote ? ' <span class="note-badge-ico" title="Partida con nota en tu bitácora">📝</span>' : '';
     const isAramRow = String(g.Cola || '').toUpperCase() === 'ARAM';
     const hasVis = !isAramRow && g.Vision !== '' && g.Vision !== null && g.Vision !== undefined;
-    const hasPinks = !isAramRow && g.Pinks !== '' && g.Pinks !== null && g.Pinks !== undefined;
+    const isMatchV5Det = Boolean(g.detail && g.detail.source === 'match_v5');
+    const hasConfirmedPinks = !isAramRow && g.Pinks !== '' && g.Pinks !== null && g.Pinks !== undefined && (isMatchV5Det || Number(g.Pinks) > 0);
     let visCellHtml = '<span class="muted">--</span>';
     if (hasVis) {
-      const pinkPart = hasPinks ? ` <span class="hist-vis-pink">· ${g.Pinks}p</span>` : '';
+      const pinkPart = hasConfirmedPinks ? ` <span class="hist-vis-pink">· ${g.Pinks}p</span>` : ' <span class="muted" style="font-size:0.75rem;">vis</span>';
       visCellHtml = `${g.Vision}${pinkPart}`;
     }
     return `
@@ -1931,6 +1934,7 @@ async function fetchState() {
     modePill.classList.add('hidden');
     document.body.classList.toggle('in-match-phase', data.phase === 'CHAMP_SELECT' || data.phase === 'IN_GAME');
 
+    const hasSavedDraftInGame = data.phase === 'IN_GAME' && data.last_champ_select && data.last_champ_select_advice;
     if (data.phase === 'CHAMP_SELECT') {
       pill.textContent = data.demo_mode ? 'Vista de ejemplo · Champ Select' : 'Selección de Campeones';
       pill.className = 'pill pill-gold';
@@ -1943,11 +1947,29 @@ async function fetchState() {
         modePill.textContent = qLbl === 'Práctica' ? 'Modo Práctica · No guarda' : `${qLbl} · Pestaña propia`;
         modePill.classList.remove('hidden');
       }
+      if (hasSavedDraftInGame) {
+        renderChampSelect({
+          ...data,
+          champ_select: { ...data.last_champ_select, my_champ_locked: true },
+          champ_select_advice: data.last_champ_select_advice,
+          draft_counterpick: null,
+          ban_recommendation: null,
+        });
+        const detRoleEl = document.getElementById('cs-detected-role');
+        if (detRoleEl && !detRoleEl.textContent.includes('📌')) {
+          detRoleEl.textContent = `📌 Draft de esta partida · ${detRoleEl.textContent}`;
+        }
+      }
       renderLiveGame(data);
     } else {
       pill.textContent = 'Esperando Cliente LoL';
       pill.className = 'pill pill-idle';
     }
+    // Ocultar botones LCU de Champ Select cuando solo se consulta el draft guardado durante IN_GAME
+    ['btn-apply-spells', 'btn-apply-runes', 'btn-cs-apply-itemset'].forEach(bid => {
+      const bEl = document.getElementById(bid);
+      if (bEl) bEl.classList.toggle('hidden', Boolean(hasSavedDraftInGame));
+    });
 
     // Siempre mantener el dashboard de Perfil y el Historial actualizados en memoria
     renderIdleDashboard(data.profile_dashboard);
@@ -1958,7 +1980,7 @@ async function fetchState() {
     if (activeMainTab === 'perfil') {
       secIdle.classList.remove('hidden');
     } else if (activeMainTab === 'champ') {
-      if (data.phase === 'CHAMP_SELECT') secCs.classList.remove('hidden');
+      if (data.phase === 'CHAMP_SELECT' || hasSavedDraftInGame) secCs.classList.remove('hidden');
       else if (emptyCs) emptyCs.classList.remove('hidden');
     } else if (activeMainTab === 'live') {
       if (data.phase === 'IN_GAME') secLive.classList.remove('hidden');
@@ -3409,7 +3431,7 @@ async function _loadTooltipsMeta() {
 }
 
 const _EF_METRIC_TIPS = {
-  'forge': { t: 'Escala FORGE (/100)', d: 'Puntaje de impacto EloForge (S+ a C) basado en KDA, daño, oro, CS/m, visión y participación.' },
+  'forge': { t: 'Escala FORGE (/100)', d: 'Nota EloForge (/100) basada en impacto de la partida (independiente de la calificación de maestría del cliente de LoL).' },
   'cs@10': { t: 'CS@10 (Minuto 10)', d: 'Promedio de súbditos (o campamentos) acumulados al minuto 10. Clave para medir tu fase de líneas.' },
   'gd@15': { t: 'GD@15 (Ventaja de Oro)', d: 'Diferencia promedio de oro contra tu rival directo de línea al minuto 15.' },
   'daño / oro': { t: 'Conversión Daño / Oro', d: 'Cuánto daño a campeones generas por cada moneda de oro obtenida. ≥ 1.0x indica buena eficiencia.' },

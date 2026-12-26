@@ -466,16 +466,34 @@ async function handleCoachTip(request, env) {
   const phase = String(body?.phase || "champ_select").trim();
   const champ = String(body?.champ || "").trim().slice(0, 32);
   const role = String(body?.role || "ADC").trim().slice(0, 16);
+  const summoner = String(body?.summoner || "").trim().slice(0, 48);
+  const buildStyle = String(body?.build_style || "").trim().slice(0, 48);
+  const buildItems = Array.isArray(body?.build_items)
+    ? body.build_items.slice(0, 8).map((x) => String(x).trim().slice(0, 40)).filter(Boolean).join(", ")
+    : "";
   const opponent = String(body?.opponent || "no revelado").trim().slice(0, 32);
   const patch = String(body?.patch || "26.24").trim().slice(0, 16);
   const enemies = Array.isArray(body?.enemies) ? body.enemies.slice(0, 5).map((e) => String(e).slice(0, 24)).join(", ") : "";
   if (!champ) return jsonResp({ ok: false, error: "Falta el campeón." }, 400);
 
+  const isSupport = /^(support|soporte|utility|sup)$/i.test(role);
+  const supRule = isSupport
+    ? "ROL SOPORTE: PROHIBIDO hablar de farmear, CS, súbditos, oleadas o líneas laterales; enfócate en arbustos, nivel 2 en bot, visión y peel/engage. "
+    : "";
+  const spellRule = summoner
+    ? `Hechizos YA elegidos: ${summoner} (PROHIBIDO contradecirlos ni sugerir Purificación/Barrera/Curación si no están ahí). `
+    : "";
+  const buildRule = buildItems
+    ? `Build ACTUAL recomendada en pantalla (${buildStyle || "Estándar"}): [${buildItems}]. PROHIBIDO mencionar o recomendar cualquier ítem que NO esté en esa lista cerrada. `
+    : "";
+  const mechRule =
+    "MECÁNICAS REALES: JAMÁS recomiendes Fajín de Mercurio/Purificación contra levantamientos/knockups (Malphite, Yasuo, Rell, Alistar) ni ítems AD en campeones AP. ";
+
   // Prompt armado 100% del lado del servidor (nunca prompt libre del cliente)
   const prompt =
     phase === "in_game"
-      ? `Eres coach profesional de League of Legends (Parche ${patch}) en español Latinoamérica (LAS), tono constructivo y respetuoso (jamás frases tóxicas o agresivas). Responde en máximo 2 frases cortas, sin markdown. Nunca inventes nombres de habilidades (usa Q, W, E, R o pasiva). Juego ${champ} (${role}) contra ${enemies || opponent}. Da 1 consejo concreto de posicionamiento e ítems para ganar las próximas peleas.`
-      : `Eres coach profesional de League of Legends (Parche ${patch}) en español Latinoamérica (LAS), tono constructivo y respetuoso (jamás frases tóxicas o agresivas). Responde en máximo 2 frases cortas, sin markdown. Nunca inventes nombres de habilidades (usa Q, W, E, R o pasiva). Mi línea: ${role}. Juego ${champ} contra ${opponent} (Enemigos: ${enemies || "desconocidos"}). Da el consejo clave de runas/línea nivel 1-3.`;
+      ? `Eres coach profesional de League of Legends (Parche ${patch}) en español Latinoamérica (LAS), tono constructivo y respetuoso (jamás frases tóxicas o agresivas). Responde en máximo 2 frases cortas, sin markdown. Nunca inventes nombres ni efectos falsos de habilidades o pasivas (usa Q, W, E, R o pasiva). ${supRule}${buildRule}${mechRule}Rol REAL: ${role}. Juego ${champ} contra ${enemies || opponent}. Explica cómo aprovechar la build mostrada y tu posicionamiento en las próximas peleas.`
+      : `Eres coach profesional de League of Legends (Parche ${patch}) en español Latinoamérica (LAS), tono constructivo y respetuoso (jamás frases tóxicas o agresivas). Responde en máximo 2 frases cortas, sin markdown. Nunca inventes nombres ni efectos falsos de habilidades o pasivas (usa Q, W, E, R o pasiva). ${supRule}${spellRule}${mechRule}Rol REAL en esta partida: ${role}. Juego ${champ} contra ${opponent} (Enemigos: ${enemies || "desconocidos"}). Da el consejo clave de línea nivel 1-3 para este rol.`;
 
   const model = (env.GEMINI_MODEL || "gemini-2.5-flash").trim();
   const resp = await fetch(

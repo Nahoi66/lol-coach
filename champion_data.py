@@ -142,29 +142,32 @@ HEALING_ITEM_KEYWORDS = (
 # Palabras clave para detectar si un campeón construye daño AP o AD real por ítems
 AP_ITEM_KEYWORDS = (
     "malignance", "maldad", "blackfire torch", "antorcha de fuego negro",
-    "sorcerer", "hechicero", "luden", "liandry", "shadowflame", "llamasombría",
+    "sorcerer", "hechicero", "luden", "liandry", "shadowflame", "llamasombría", "llamasombria", "lumbría", "lumbria",
     "rabadon", "zhonya", "morellonomicon", "morellonomicón", "void staff",
-    "báculo del vacío", "cryptbloom", "flor de la cripta", "nashor",
-    "lich bane", "perdición del liche", "rocketbelt", "cinturón cohete",
-    "rod of ages", "vara de las edades", "cosmic drive", "impulso cósmico",
-    "banshee", "riftmaker", "agrietador", "seraph", "serafín", "archangel",
-    "arcángel", "stormsurge", "oleada tormentosa", "horizon focus",
-    "enfoque al horizonte", "rylai", "imperial mandate", "mandato imperial",
+    "báculo del vacío", "baculo del vacio", "cryptbloom", "flor de la cripta", "nashor",
+    "lich bane", "perdición del liche", "maldición del liche", "maldicion del liche", "liche",
+    "rocketbelt", "cinturón cohete", "cinturon cohete",
+    "rod of ages", "vara de las edades", "cosmic drive", "impulso cósmico", "impulso cosmico",
+    "banshee", "riftmaker", "agrietador", "creagrietas", "seraph", "serafín", "serafin", "archangel",
+    "arcángel", "arcangel", "stormsurge", "oleada tormentosa", "descarga tormentosa", "tormentosa",
+    "horizon focus", "enfoque al horizonte", "rylai", "imperial mandate", "mandato imperial",
     "mejai", "lost chapter", "capítulo perdido", "needlessly large rod",
     "vara innecesariamente grande", "blasting wand", "varita explosiva",
+    "códice diabólico", "codice diabolico", "alternador hextech", "tomo amplificador",
 )
 
 AD_ITEM_KEYWORDS = (
-    "kraken", "infinity edge", "filo infinito", "bloodthirster", "sanguinaria",
-    "collector", "recaudadora", "eclipse", "blade of the ruined king",
-    "espada del rey arruinado", "trinity force", "fuerza de la trinidad",
+    "kraken", "matakrakens", "infinity edge", "filo infinito", "filo del infinito",
+    "bloodthirster", "sanguinaria", "collector", "coleccionista", "recaudadora", "eclipse",
+    "blade of the ruined king", "espada del rey arruinado", "trinity force", "fuerza de la trinidad",
     "black cleaver", "cuchilla oscura", "hydra", "hidra", "youmuu",
     "edge of night", "filo de la noche", "hubris", "arrogancia", "opportunity",
     "oportunidad", "profane", "profana", "lord dominik", "mortal reminder",
-    "recordatorio letal", "essence reaver", "segador de esencia", "yun tal",
-    "sundered sky", "cielo desgarrado", "spear of shojin", "lanza de shojin",
-    "sterak", "death's dance", "baile de la muerte", "guardian angel",
-    "ángel guardián", "b. f. sword", "espadón", "serrated dirk", "puñal serrado",
+    "recordatorio letal", "recordatorio mortal", "essence reaver", "segador de esencia", "saqueador de esencias",
+    "yun tal", "sundered sky", "cielo desgarrado", "spear of shojin", "lanza de shojin",
+    "sterak", "death's dance", "baile de la muerte", "danza de la muerte", "guardian angel",
+    "ángel guardián", "angel guardian", "b. f. sword", "espadón", "serrated dirk", "puñal serrado",
+    "hexóptica", "hexoptics", "c44",
 )
 
 _id_to_name_cache: dict[int, str] = dict(FALLBACK_CHAMPION_ID_TO_NAME)
