@@ -1148,7 +1148,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
                     "Resultado": "V" if win else "D",
                     "LP_delta": "",
                     "Match_ID": str(mid_str or ""),
-                    "Vision": int(round(vis)),
+                    "Vision": int(round(vis_score)),
                     "Pinks": int(pinks),
                     "detail_snapshot": {
                         "allies": allies_snap,

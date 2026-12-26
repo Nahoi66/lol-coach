@@ -900,6 +900,34 @@ def _build_queue_memory_view(queue_rows: list[dict], queue_name: str) -> dict:
     }
 
 
+def has_pending_live_ranked(queue_filter: str = "Solo/Dúo", min_age_seconds: int = 120) -> bool:
+    """Devuelve True si existe alguna partida de Solo/Dúo o Flexible aún en snapshot live_client (>2 min)."""
+    if queue_filter not in ("Solo/Dúo", "Flexible"):
+        return False
+    rows = read_history()
+    if not rows:
+        return False
+    details = _load_match_details()
+    now = datetime.now()
+    for r in reversed(rows[-40:]):
+        if str(r.get("Cola", "")).strip() != queue_filter:
+            continue
+        mid = str(r.get("Match_ID", "")).strip()
+        legacy_key = f"{r.get('Fecha', '')}_{r.get('Champ', '')}"
+        det = (details.get(mid) if mid else None) or details.get(legacy_key)
+        is_pending = (not mid) or (isinstance(det, dict) and det.get("source") == "live_client")
+        if not is_pending:
+            continue
+        fecha_str = str(r.get("Fecha", "")).strip()
+        try:
+            dt = datetime.strptime(fecha_str, "%Y-%m-%d %H:%M")
+            if (now - dt).total_seconds() >= min_age_seconds:
+                return True
+        except Exception:
+            return True
+    return False
+
+
 def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/Dúo") -> dict:
     """Calcula el progreso del bloque (1/3, 2/3, 3/3) separado estrictamente por Cola (Solo/Dúo, Flexible, Normal, ARAM)."""
     q_norm = _normalize_queue_name(queue_filter)

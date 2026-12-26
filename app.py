@@ -41,6 +41,7 @@ from history import (
     get_coach_memory,
     get_recent_loss_streak,
     get_saved_profile_analysis,
+    has_pending_live_ranked,
     merge_lcu_analysis_into_memory,
     read_history,
     rebuild_coach_memory,
@@ -501,20 +502,23 @@ def _background_poller():
                     saved = save_game_snapshot(_active_game_snapshot, queue_label=q_lbl, lp_delta=lp_delta_str)
                     with state_lock:
                         app_state["last_saved_game"] = saved
-                    # Enriquecer automáticamente el snapshot de Live Client Data con Match-V5 del Worker tras unos segundos
+                    # Enriquecer automáticamente el snapshot de Live Client Data con Match-V5 (reintentos 15s y 90s)
                     if q_lbl in ("Solo/Dúo", "Flexible") and (config.RIOT_API_KEY or config.WORKER_URL):
                         def _post_game_enrich_bg(q_name: str):
-                            time.sleep(10.0)
-                            try:
-                                qt = "flex" if q_name == "Flexible" else "solo"
-                                fetch_riot_api_profile_analysis(
-                                    config.ACCOUNT_NAME,
-                                    config.ACCOUNT_REGION,
-                                    config.RIOT_API_KEY,
-                                    queue_type=qt,
-                                )
-                            except Exception:
-                                pass
+                            qt = "flex" if q_name == "Flexible" else "solo"
+                            for delay_s in (15.0, 75.0):
+                                time.sleep(delay_s)
+                                try:
+                                    fetch_riot_api_profile_analysis(
+                                        config.ACCOUNT_NAME,
+                                        config.ACCOUNT_REGION,
+                                        config.RIOT_API_KEY,
+                                        queue_type=qt,
+                                    )
+                                    if not has_pending_live_ranked(q_name, min_age_seconds=0):
+                                        break
+                                except Exception:
+                                    pass
                         threading.Thread(target=_post_game_enrich_bg, args=(q_lbl,), daemon=True).start()
                 _active_game_snapshot = None
                 _game_start_lp = None
@@ -623,6 +627,47 @@ def api_tooltips_meta():
     return jsonify(get_tooltips_meta())
 
 
+_last_auto_enrich_ts: dict[str, float] = {}
+_auto_enrich_in_flight: set[str] = set()
+_auto_enrich_lock = threading.Lock()
+
+
+def _maybe_auto_enrich_pending_ranked(queue_name: str) -> None:
+    """Si hay rankeds en snapshot live_client (>2 min), sincroniza en segundo plano con cooldown de 5 min."""
+    if queue_name not in ("Solo/Dúo", "Flexible"):
+        return
+    if not (config.RIOT_API_KEY or config.WORKER_URL) or not config.ACCOUNT_NAME:
+        return
+    now = time.time()
+    with _auto_enrich_lock:
+        if queue_name in _auto_enrich_in_flight:
+            return
+        if (now - _last_auto_enrich_ts.get(queue_name, 0.0)) < 300.0:
+            return
+    if not has_pending_live_ranked(queue_name, min_age_seconds=120):
+        return
+    with _auto_enrich_lock:
+        _last_auto_enrich_ts[queue_name] = time.time()
+        _auto_enrich_in_flight.add(queue_name)
+
+    def _run():
+        try:
+            qt = "flex" if queue_name == "Flexible" else "solo"
+            fetch_riot_api_profile_analysis(
+                config.ACCOUNT_NAME,
+                config.ACCOUNT_REGION,
+                config.RIOT_API_KEY,
+                queue_type=qt,
+            )
+        except Exception:
+            pass
+        finally:
+            with _auto_enrich_lock:
+                _auto_enrich_in_flight.discard(queue_name)
+
+    threading.Thread(target=_run, daemon=True).start()
+
+
 @app.route("/api/state")
 def api_state():
     with state_lock:
@@ -646,6 +691,8 @@ def api_state():
         "label": f"Parche {format_patch_short(patch_ver)} · LAS",
     }
     selected_queue = (request.args.get("queue") or "Solo/Dúo").strip()
+    if not snapshot["demo_mode"] and selected_queue in ("Solo/Dúo", "Flexible"):
+        _maybe_auto_enrich_pending_ranked(selected_queue)
     snapshot["block"] = get_block_summary(queue_filter=selected_queue)
     prefs = load_preferences()
     snapshot["preferences"] = prefs

@@ -599,6 +599,8 @@ function renderMatchDetailHtml(g, matchId) {
       const dmgStr = dmgVal > 0 ? dmgVal.toLocaleString('es-CL') : '--';
       const pinksVal = Number(p.pinks !== undefined ? p.pinks : 0);
       const pinksLbl = pinksVal === 1 ? '1 pink' : `${pinksVal} pinks`;
+      const isLiveSnap = det.source === 'live_client' || (!det.teams_summary && allP.every(x => Number(x.damage || 0) === 0));
+      const pinksSubHtml = isLiveSnap ? '' : `<div class="op-vis-sub">${pinksLbl}</div>`;
       const csM = p.cs_per_min !== undefined ? `${p.cs_per_min}/m` : '';
       const goldStr = p.gold ? fmtK(p.gold) : '--';
 
@@ -640,7 +642,7 @@ function renderMatchDetailHtml(g, matchId) {
         </td>
         <td class="op-col-vis">
           <div class="op-vis-top">${p.ward_score ?? 0} vis</div>
-          <div class="op-vis-sub">${pinksLbl}</div>
+          ${pinksSubHtml}
         </td>
         <td class="op-col-cs">
           <div class="op-cs-top">${p.cs ?? 0} <span class="muted">(${csM})</span></div>
@@ -779,7 +781,7 @@ function renderMatchDetailHtml(g, matchId) {
   const syncHintHtml = isLiveSnapshotOnly
     ? (isUnrankedLive
         ? `<div class="ef-sync-hint">📸 Resumen de partida en vivo (${colaStr}) — registrado desde el cliente local de LoL.</div>`
-        : `<div class="ef-sync-hint">⏳ Snapshot temporal de partida en vivo — sincronizando daño, oro y objetivos desde Riot API...</div>`)
+        : `<div class="ef-sync-hint">⏳ Snapshot temporal de partida en vivo — sincronizando daño, oro y objetivos desde Riot API... <button type="button" class="btn-chip" style="margin-left:8px;padding:2px 8px;font-size:0.72rem;" onclick="event.stopPropagation(); refreshProfileInline();">🔄 Analizar perfil</button></div>`)
     : '';
 
   // Bloque colapsable 🧩 Análisis de Draft & Composiciones (100% determinista)
