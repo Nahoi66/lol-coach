@@ -239,9 +239,9 @@ body {
   border-radius: 4px;
   object-fit: cover;
 }
-/* Cabecera HUD unificada de Fase 2 (2 líneas compactas ~75px en escritorio) */
+/* Cabecera HUD unificada de Fase 2 (2 líneas compactas ~75px en escritorio; glance-bar solo móvil <=900px) */
 @media (min-width: 901px) {
-  #section-live-game:not(.live-minimal) #live-glance-bar {
+  #section-live-game #live-glance-bar {
     display: none !important;
   }
 }
@@ -283,7 +283,6 @@ body {
   font-weight: 700;
 }
 .lh-sep { color: rgba(148, 163, 184, 0.35); }
-.lh-toggle-btn { padding: 3px 10px !important; font-size: 0.74rem !important; }
 .live-hud-bottom {
   display: flex;
   align-items: center;
@@ -336,8 +335,27 @@ body {
 #section-live-game #live-enemies-table .scout-row { margin-top: 1px; gap: 4px; font-size: 0.71rem; }
 #section-live-game .enemy-item-icon { width: 25px; height: 25px; }
 #section-live-game .dmg-profile-wrap { padding: 5px 9px; margin-bottom: 5px; }
-#section-live-game .live-right-card .label.mt-12 { margin-top: 7px !important; }
-#section-live-game .live-right-card .clean-list { margin-top: 3px; gap: 4px; }
+#section-live-game .live-build-reasons-box {
+  background: rgba(11, 18, 34, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  border-radius: 7px;
+  padding: 6px 10px;
+  margin-bottom: 7px;
+}
+#section-live-game .live-build-reasons-box .label {
+  font-size: 0.67rem;
+  color: #7dd3fc;
+  margin-bottom: 2px;
+}
+#section-live-game .live-build-reasons-box .clean-list {
+  margin-top: 2px;
+  gap: 2px;
+}
+#section-live-game .live-build-reasons-box .clean-list li {
+  margin-bottom: 0;
+  font-size: 0.77rem;
+  line-height: 1.28;
+}
 #section-live-game .live-right-card .clean-list li { margin-bottom: 1px; font-size: 0.79rem; line-height: 1.28; }
 #section-live-game .live-right-card .coach-tip-box {
   padding: 5px 10px;
@@ -1625,15 +1643,167 @@ tr:last-child td { border-bottom: none; }
 .dmg-prof-ap { background: linear-gradient(90deg, #9333ea, #c084fc); height: 100%; }
 .dmg-prof-ad { background: linear-gradient(90deg, #ea580c, #fb923c); height: 100%; }
 
-/* Modo vista limpia "Ver menos" en Fase 2 */
-#section-live-game.live-minimal .metrics-row,
-#section-live-game.live-minimal .live-hud-bottom,
-#section-live-game.live-minimal #live-checklist-bar,
-#section-live-game.live-minimal #live-hud-mission,
-#section-live-game.live-minimal #live-role-quest,
-#section-live-game.live-minimal #enemy-dmg-profile-bar,
-#section-live-game.live-minimal #live-build-reasons-block {
-  display: none !important;
+/* ===== FASE 1 (CHAMP SELECT): ENCAJE EN 1 PANTALLA EN ESCRITORIO (>=901px) ===== */
+@media (min-width: 901px) {
+  body.in-match-phase .container { padding-bottom: 10px; }
+  #section-champ-select .role-detected-bar {
+    padding: 3px 10px;
+    margin-bottom: 4px;
+    gap: 8px;
+    font-size: 0.78rem;
+  }
+  #section-champ-select .ban-banner {
+    padding: 3px 10px;
+    margin-bottom: 4px;
+    gap: 10px;
+  }
+  #section-champ-select .ban-banner .champ-icon-lg,
+  #section-champ-select .ban-banner .champ-icon-md,
+  #section-champ-select .ban-banner img {
+    width: 24px !important;
+    height: 24px !important;
+  }
+  #section-champ-select .ban-pick { font-size: 0.86rem; }
+  #section-champ-select .ban-banner .cp-reason { font-size: 0.75rem; }
+
+  #section-champ-select .counterpick-dual {
+    padding: 5px 10px;
+    margin-bottom: 5px;
+  }
+  #section-champ-select .cp-header-row {
+    margin-bottom: 3px;
+    gap: 8px;
+  }
+  #section-champ-select .cp-options-3 {
+    gap: 7px;
+  }
+  #section-champ-select .cp-opt-box {
+    padding: 4px 8px;
+  }
+  #section-champ-select .cp-opt-top {
+    margin-bottom: 1px;
+  }
+  #section-champ-select .cp-opt-top .label { font-size: 0.62rem; }
+  #section-champ-select .draft-grade { padding: 1px 5px; font-size: 0.67rem; }
+  #section-champ-select .cp-opt-title {
+    margin-bottom: 2px;
+    font-size: 0.84rem;
+  }
+  #section-champ-select .cp-opt-title img {
+    width: 22px !important;
+    height: 22px !important;
+  }
+  #section-champ-select .draft-bars {
+    gap: 5px;
+    margin-bottom: 2px;
+  }
+  #section-champ-select .draft-bar-label { font-size: 0.63rem; }
+  #section-champ-select .draft-bar-track { height: 3px; }
+  #section-champ-select .cp-opt-box .cp-reason {
+    font-size: 0.69rem;
+    line-height: 1.18;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  #section-champ-select .cp-more-bar {
+    margin-top: 3px;
+    padding-top: 2px;
+  }
+  #section-champ-select .cp-more-bar .btn-chip { padding: 1px 7px; font-size: 0.69rem; }
+
+  #section-champ-select .grid-2 { gap: 10px; }
+  #section-champ-select .grid-2 > .card { padding: 7px 10px; }
+  #section-champ-select .card-header { margin-bottom: 4px; gap: 6px; flex-wrap: nowrap; }
+  #section-champ-select .card-header h2 { font-size: 0.9rem; white-space: nowrap; }
+  #section-champ-select #btn-apply-runes,
+  #section-champ-select #btn-cs-apply-itemset {
+    padding: 3px 8px !important;
+    font-size: 0.72rem !important;
+    white-space: nowrap;
+  }
+  #section-champ-select #cs-role-badge { display: none; }
+  #section-champ-select #cs-champ-badge img { width: 20px !important; height: 20px !important; }
+
+  /* Columna izquierda: Counters + Hechizos + Plan de Línea */
+  #section-champ-select .cs-counters-inline { margin-bottom: 5px; }
+  #section-champ-select .cs-counters-head { margin-bottom: 2px; }
+  #section-champ-select .counters-split.counters-stacked { gap: 4px; }
+  #section-champ-select .counter-group { padding: 4px 7px; }
+  #section-champ-select .counter-group-title { margin-bottom: 2px; font-size: 0.65rem; }
+  #section-champ-select .counter-row { gap: 5px; }
+  #section-champ-select .counter-item { padding: 3px 2px; gap: 1px; }
+  #section-champ-select .counter-ava { width: 25px; height: 25px; }
+  #section-champ-select .counter-name { font-size: 0.67rem; }
+  #section-champ-select .summoner-box.summoner-compact { padding: 5px 9px; margin-bottom: 5px; }
+  #section-champ-select .summoner-compact .spell-icon { width: 24px; height: 24px; }
+  #section-champ-select .summoner-inline-val { font-size: 0.85rem !important; }
+  #section-champ-select .summoner-inline-reason { font-size: 0.71rem; line-height: 1.2; }
+  #section-champ-select .plan-box.plan-compact { padding: 6px 9px; margin-bottom: 0; }
+  #section-champ-select .plan-box.plan-compact .clean-list { margin-top: 2px; gap: 2px; }
+  #section-champ-select .plan-box.plan-compact .clean-list li {
+    margin-bottom: 0;
+    font-size: 0.76rem;
+    line-height: 1.24;
+  }
+
+  /* Columna derecha: Enemigos + Variantes + Runas + Orden de Habilidades */
+  #section-champ-select .draft-teams-top {
+    padding: 3px 8px !important;
+    margin-top: 0 !important;
+    margin-bottom: 4px !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 8px !important;
+  }
+  #section-champ-select #cs-enemies {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  #section-champ-select #cs-enemies img {
+    width: 20px !important;
+    height: 20px !important;
+  }
+  #section-champ-select #cs-enemies .enemy-pill,
+  #section-champ-select #cs-enemies .champ-chip {
+    padding: 1px 6px !important;
+    font-size: 0.72rem !important;
+  }
+  #section-champ-select .rune-var-bar { margin-bottom: 2px; gap: 6px; }
+  #section-champ-select .rune-var-bar button { padding: 2px 8px; font-size: 0.71rem; }
+  #section-champ-select #rune-variant-sub { font-size: 0.71rem !important; margin: 1px 0 4px 0 !important; }
+  #section-champ-select .rune-board {
+    padding: 5px 8px;
+    gap: 6px;
+  }
+  #section-champ-select .rb-col { gap: 2px; }
+  #section-champ-select .rb-col + .rb-col { padding-left: 7px; }
+  #section-champ-select .rb-head { font-size: 0.72rem; gap: 4px; margin-bottom: 0; }
+  #section-champ-select .rb-head img { width: 16px; height: 16px; }
+  #section-champ-select .rb-row { gap: 6px; }
+  #section-champ-select .rb-node { width: 23px; height: 23px; }
+  #section-champ-select .rb-node.key { width: 30px; height: 30px; }
+  #section-champ-select .rb-node.shard { width: 18px; height: 18px; padding: 2px; }
+  #section-champ-select .rb-summary { font-size: 0.64rem; line-height: 1.12; margin-top: 0; }
+  #section-champ-select .skill-matrix-compact {
+    margin-top: 4px !important;
+    padding: 3px 7px !important;
+  }
+  #section-champ-select .skill-matrix-compact .skill-matrix-top {
+    margin-bottom: 2px;
+    font-size: 0.71rem;
+  }
+  #section-champ-select .skill-matrix-compact .sk-cell {
+    height: 12px !important;
+    font-size: 0.58rem !important;
+  }
+  #section-champ-select .skill-matrix-compact .sk-hdr,
+  #section-champ-select .skill-matrix-compact .sk-key {
+    font-size: 0.6rem !important;
+  }
 }
 
 /* Badges de Resultado + PL exacto en columna RESULTADO / PL */

@@ -337,7 +337,7 @@
 
     <!-- FASE 2: LIVE GAME -->
     <section id="section-live-game" class="hidden">
-      <!-- Franja de Lectura en 2 segundos (siempre visible en móvil <=900px y en modo 👁️ Ver menos) -->
+      <!-- Franja de Lectura en 2 segundos (oculta en PC >900px, siempre visible en móvil <=900px) -->
       <div id="live-glance-bar" class="glance-bar"></div>
 
       <!-- Cabecera HUD unificada de 2 líneas compactas (~75px total) -->
@@ -354,7 +354,6 @@
             <span class="lh-sep">·</span>
             <span class="lh-kpi"><span class="lh-lbl">Visión / Oro</span> <strong id="live-vision-gold">--</strong></span>
           </div>
-          <button id="btn-live-detail-toggle" class="btn-chip lh-toggle-btn" type="button" onclick="toggleLiveDetailMode()" data-tip="Alterna entre vista rápida de 2 segundos y vista completa">👁️ Ver menos</button>
         </div>
         <div class="live-hud-bottom">
           <div id="live-checklist-bar" class="live-checklist-bar live-checklist-inline"></div>
@@ -373,6 +372,10 @@
           </div>
           <div id="apply-itemset-status" class="muted hidden" style="margin:-4px 0 8px 0;font-size:0.78rem;"></div>
           <div id="live-role-quest" class="muted hidden" style="font-size:0.8rem;margin:-4px 0 10px 0;padding:6px 10px;border-radius:8px;background:rgba(234,179,8,0.08);border:1px solid rgba(234,179,8,0.25);color:#fde68a;"></div>
+          <div id="live-build-reasons-block" class="live-build-reasons-box">
+            <div class="label">Por qué esta build ahora</div>
+            <ul id="build-reasons" class="clean-list"></ul>
+          </div>
           <div id="live-support-evo" class="sup-evo-pill hidden" style="margin:-2px 0 10px 0;"></div>
           <div id="live-full-build-box" class="full-build-box hidden"></div>
           <div class="build-block">
@@ -397,10 +400,6 @@
             <p id="live-gemini-text"></p>
           </div>
           <div id="live-enemies-table" class="mini-table-wrap"></div>
-          <div id="live-build-reasons-block">
-            <div class="label mt-12">Por qué esta build ahora</div>
-            <ul id="build-reasons" class="clean-list"></ul>
-          </div>
         </div>
       </div>
     </section>

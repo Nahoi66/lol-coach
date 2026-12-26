@@ -68,26 +68,6 @@ function initCompactMode() {
     const chk = document.getElementById('pref-compact-mode');
     if (chk) chk.checked = on;
   } catch (e) {}
-  initLiveDetailMode();
-}
-
-function toggleLiveDetailMode() {
-  const sec = document.getElementById('section-live-game');
-  if (!sec) return;
-  const minimal = sec.classList.toggle('live-minimal');
-  try { localStorage.setItem('eloforge_live_minimal', minimal ? '1' : '0'); } catch (e) {}
-  const btn = document.getElementById('btn-live-detail-toggle');
-  if (btn) btn.textContent = minimal ? '👁️ Ver detalles' : '👁️ Ver menos';
-}
-
-function initLiveDetailMode() {
-  try {
-    const minimal = localStorage.getItem('eloforge_live_minimal') === '1';
-    const sec = document.getElementById('section-live-game');
-    const btn = document.getElementById('btn-live-detail-toggle');
-    if (sec) sec.classList.toggle('live-minimal', minimal);
-    if (btn) btn.textContent = minimal ? '👁️ Ver detalles' : '👁️ Ver menos';
-  } catch (e) {}
 }
 
 function renderSupportEvoHtml(evo) {
