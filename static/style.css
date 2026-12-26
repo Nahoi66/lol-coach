@@ -865,11 +865,13 @@ tr:last-child td { border-bottom: none; }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-size: 1.25rem;
+  gap: 2px;
+  line-height: 1.1;
+  font-size: 1.22rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
-.donut-sub { font-size: 0.64rem; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.donut-sub { font-size: 0.66rem; color: var(--muted); font-weight: 600; white-space: nowrap; }
 .rank-hero-title {
   font-size: 1.32rem;
   font-weight: 800;
@@ -1961,6 +1963,8 @@ tr:last-child td { border-bottom: none; }
   transition: background 0.15s ease, color 0.15s ease;
 }
 .dq-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
+.dq-btn:focus { outline: none; }
+.dq-btn:focus-visible { outline: 2px solid rgba(56, 189, 248, 0.7); outline-offset: 2px; }
 .dq-btn.active {
   background: var(--cyan);
   color: #ffffff;

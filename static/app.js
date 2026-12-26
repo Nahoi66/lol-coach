@@ -2076,20 +2076,7 @@ function renderIdleDashboard(prof) {
   }
 
   const flexEl = document.getElementById('dash-flex-row');
-  if (flexEl && prof.flex_rank_label) {
-    const isFlexView = prof.dash_queue === 'flex';
-    const otherLbl = isFlexView ? (prof.solo_rank_label || 'Sin clasificar') : prof.flex_rank_label;
-    const otherRec = isFlexView ? (prof.solo_record || '') : (prof.flex_record || '');
-    const otherTitle = isFlexView ? 'Solo/Dúo:' : 'Flexible:';
-    const otherTarget = isFlexView ? 'solo' : 'flex';
-    const fCrest = getRankCrestStyle(otherLbl);
-    flexEl.classList.remove('hidden');
-    flexEl.style.cursor = 'pointer';
-    flexEl.onclick = () => selectDashQueue(otherTarget);
-    flexEl.innerHTML = `<span class="muted">${otherTitle}</span> <strong style="color:${fCrest.color};">${otherLbl}</strong> <span class="muted">· ${otherRec}</span>`;
-  } else if (flexEl) {
-    flexEl.classList.add('hidden');
-  }
+  if (flexEl) flexEl.classList.add('hidden');
 
   const gpiRow = document.getElementById('dash-gpi-row');
   if (gpiRow && Array.isArray(prof.gpi) && prof.gpi.length === 6) {
@@ -2166,7 +2153,7 @@ function renderIdleDashboard(prof) {
         <span class="muted"> · ${prof.avg_cs_min} CS/m · ${visTxt}</span>
       </div>
     </div>
-    ${renderDonutSvg(prof.recent_wr, `Reciente · ${prof.games_analyzed || 0}p`, `Winrate reciente (${prof.recent_wr}%)`, donutTipBody)}
+    ${renderDonutSvg(prof.recent_wr, `Últ. ${prof.games_analyzed || 0}p`, `Winrate reciente (${prof.recent_wr}%)`, donutTipBody)}
   `;
 
   const styleEl = document.getElementById('dash-style-line');
