@@ -180,6 +180,10 @@
 
     <!-- FASE 1: CHAMP SELECT -->
     <section id="section-champ-select" class="hidden">
+      <div id="cs-last-match-bar" class="last-match-bar hidden">
+        <span id="cs-last-match-badge" class="last-match-badge">📌 Última partida</span>
+        <button type="button" class="btn-chip last-match-clear-btn" onclick="clearLastMatchSnapshot()" data-tip="Borra el resumen guardado y vuelve al estado esperando partida">✕ Limpiar</button>
+      </div>
       <div class="role-detected-bar">
         <span id="cs-detected-role" class="pill pill-cyan">ROL DETECTADO: --</span>
         <span id="cs-direct-opponent" class="muted">Rival directo: esperando picks...</span>
@@ -274,8 +278,8 @@
             <div class="label">Plan de Línea (Ventanas de Castigo)</div>
             <ul id="cs-plan" class="clean-list"></ul>
           </div>
-          <div id="cs-gemini-box" class="gemini-box hidden">
-            <div class="label">Nota Gemini</div>
+          <div id="cs-gemini-box" class="gemini-box coach-tip-box hidden">
+            <div class="label coach-tip-label">⚒️ Consejo del Coach</div>
             <p id="cs-gemini-text"></p>
           </div>
         </div>
@@ -336,6 +340,10 @@
 
     <!-- FASE 2: LIVE GAME -->
     <section id="section-live-game" class="hidden">
+      <div id="live-last-match-bar" class="last-match-bar hidden">
+        <span id="live-last-match-badge" class="last-match-badge">📌 Última partida</span>
+        <button type="button" class="btn-chip last-match-clear-btn" onclick="clearLastMatchSnapshot()" data-tip="Borra el resumen guardado y vuelve al estado esperando partida">✕ Limpiar</button>
+      </div>
       <!-- Franja de Lectura en 2 segundos (oculta en PC >900px, siempre visible en móvil <=900px) -->
       <div id="live-glance-bar" class="glance-bar"></div>
 
@@ -371,6 +379,7 @@
           </div>
           <div id="apply-itemset-status" class="muted hidden" style="margin:-4px 0 8px 0;font-size:0.78rem;"></div>
           <div id="live-role-quest" class="muted hidden" style="font-size:0.8rem;margin:-4px 0 10px 0;padding:6px 10px;border-radius:8px;background:rgba(234,179,8,0.08);border:1px solid rgba(234,179,8,0.25);color:#fde68a;"></div>
+          <div id="live-boots-hint" class="muted hidden" style="font-size:0.74rem;margin:-2px 0 6px 0;color:#93c5fd;"></div>
           <div id="live-build-reasons-block" class="live-build-reasons-box">
             <div class="label">Por qué esta build ahora</div>
             <ul id="build-reasons" class="clean-list"></ul>
@@ -378,8 +387,8 @@
           <div id="live-support-evo" class="sup-evo-pill hidden" style="margin:-2px 0 10px 0;"></div>
           <div id="live-full-build-box" class="full-build-box hidden"></div>
           <div class="build-block">
-            <div class="build-row"><span class="slot-tag">Botas</span> <span id="build-boots" class="item-slot">--</span></div>
             <div class="build-row"><span class="slot-tag">1º Núcleo</span> <span id="build-core-1" class="item-slot">--</span></div>
+            <div class="build-row"><span class="slot-tag">Botas</span> <span id="build-boots" class="item-slot">--</span></div>
             <div class="build-row"><span class="slot-tag">2º Núcleo</span> <span id="build-core-2" class="item-slot">--</span></div>
             <div class="build-row"><span class="slot-tag sit">3º Sit.</span> <span id="build-sit-1" class="item-slot">--</span></div>
             <div class="build-row"><span class="slot-tag sit">4º Sit.</span> <span id="build-sit-2" class="item-slot">--</span></div>
@@ -529,7 +538,7 @@
         </div>
         <div class="table-wrap mt-12">
           <table>
-            <thead><tr><th>Campeón</th><th>Partidas</th><th>WR%</th><th>KDA</th><th>Muertes/p</th><th>CS/m</th></tr></thead>
+            <thead><tr><th>Campeón</th><th class="num-col">Partidas</th><th class="num-col">WR%</th><th class="num-col">KDA</th><th class="num-col">Muertes/p</th><th class="num-col">CS/m · Vis</th></tr></thead>
             <tbody id="pa-champs-body"></tbody>
           </table>
         </div>
@@ -697,7 +706,7 @@
           </div>
           <div class="set-version-row">
             <div class="set-version-info">
-              <strong id="set-app-version" style="color:#e5c07b;">v1.0.13</strong>
+              <strong id="set-app-version" style="color:#e5c07b;">v1.2.0</strong>
               <span class="muted">·</span>
               <span id="set-version-state" class="muted">Estás al día</span>
             </div>

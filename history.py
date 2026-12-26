@@ -992,9 +992,31 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
     min_cs = 0.0 if is_aram else adaptive["min_cs"]
     min_kp = 65.0 if is_aram else adaptive["min_kp"]
 
+    def _role_targets_for_game(raw_rol: str) -> tuple[float, float, float]:
+        """Metas (max_deaths, min_cs, min_kp) calibradas al rol real de cada partida en Grieta."""
+        if is_aram:
+            return 9.0, 0.0, 65.0
+        rl = str(raw_rol or "").strip().lower()
+        if rl in ("support", "sup", "soporte", "utility"):
+            return max_d + 0.5, 0.0, min(62.0, min_kp + 4.0)
+        if rl in ("jungla", "jungle", "jg"):
+            return max_d, max(5.4, round(min_cs - 0.8, 1)), min(60.0, min_kp + 3.0)
+        if rl in ("top",):
+            return max_d, max(6.0, round(min_cs - 0.4, 1)), max(42.0, min_kp - 6.0)
+        return max_d, min_cs, min_kp
+
     pool_ok = True if is_aram else (good_pick_count == n)
     deaths_ok = avg_deaths <= max_d
-    cs_ok = True if is_aram else ((avg_cs_adc >= min_cs) if avg_cs_adc is not None else True)
+    # Evaluar CS del bloque respetando el rol real de cada partida (no castigar Jungla ni Soporte con 6.8 de ADC)
+    if is_aram:
+        cs_ok = True
+    elif farm_games:
+        cs_passed_games = sum(
+            1 for g in farm_games if float(g.get("CS_min", 0.0) or 0.0) >= _role_targets_for_game(g.get("Rol", ""))[1]
+        )
+        cs_ok = (cs_passed_games == len(farm_games)) or (avg_cs_adc is not None and avg_cs_adc >= min_cs)
+    else:
+        cs_ok = True
     kp_ok = avg_kp >= min_kp
 
     if is_aram:
@@ -1086,18 +1108,58 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
         out = []
         for g in reversed(row_list):
             c = normalize_champ_name(g["Champ"])
+            g_max_d, g_min_cs, g_min_kp = _role_targets_for_game(g.get("Rol", ""))
             g_pool = True if is_aram else (c not in cold_set)
-            g_deaths = g["D"] <= max_d
-            g_cs = True if is_aram else ((g["CS_min"] >= min_cs) if g.get("Rol") not in ("Support", "SUP") else True)
-            g_kp = g["KP"] >= min_kp
+            g_deaths = g["D"] <= g_max_d
+            g_cs = True if (is_aram or g_min_cs <= 0.0) else (g["CS_min"] >= g_min_cs)
+            g_kp = g["KP"] >= g_min_kp
             if is_aram:
                 passed = sum([g_deaths, g_kp])
                 total_tk = 2
                 tk_icons = "".join("✅" if ok else "❌" for ok in (g_deaths, g_kp))
+                tk_details = [
+                    {
+                        "ok": g_deaths,
+                        "label": "Muertes (ARAM)",
+                        "tip": f"{g['D']} muertes (meta ARAM: ≤ {int(g_max_d)})",
+                    },
+                    {
+                        "ok": g_kp,
+                        "label": "Participación (KP%)",
+                        "tip": f"{g['KP']}% KP (meta ARAM: ≥ {int(g_min_kp)}%)",
+                    },
+                ]
             else:
                 passed = sum([g_pool, g_deaths, g_cs, g_kp])
                 total_tk = 4
                 tk_icons = "".join("✅" if ok else "❌" for ok in (g_pool, g_deaths, g_cs, g_kp))
+                cs_tip = (
+                    "Rol Soporte: no se exige CS/m"
+                    if g_min_cs <= 0.0
+                    else f"{g['CS_min']} CS/m (meta {g.get('Rol', 'Carril')}: ≥ {g_min_cs} CS/m)"
+                )
+                tk_details = [
+                    {
+                        "ok": g_pool,
+                        "label": "Pool de Campeones",
+                        "tip": f"{c} está dentro de tu pool saludable" if g_pool else f"{c} está marcado como pick frío (≤40% WR)",
+                    },
+                    {
+                        "ok": g_deaths,
+                        "label": "Control de Muertes",
+                        "tip": f"{g['D']} muertes (meta {g.get('Rol', 'Carril')}: ≤ {g_max_d:g})",
+                    },
+                    {
+                        "ok": g_cs,
+                        "label": "Farmeo (CS/m)" if g_min_cs > 0.0 else "Rol Soporte",
+                        "tip": cs_tip,
+                    },
+                    {
+                        "ok": g_kp,
+                        "label": "Participación (KP%)",
+                        "tip": f"{g['KP']}% KP (meta {g.get('Rol', 'Carril')}: ≥ {int(g_min_kp)}%)",
+                    },
+                ]
             grade, verdict = _grade_match(g, g_deaths, g_cs, g_kp)
             legacy_key = f"{g.get('Fecha', '')}|{c}"
             mkey = str(g.get("Match_ID") or "").strip() or legacy_key
@@ -1175,6 +1237,7 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
                         "passed": passed,
                         "total": total_tk,
                         "icons": tk_icons,
+                        "details": tk_details,
                     },
                 }
             )

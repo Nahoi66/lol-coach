@@ -1736,27 +1736,38 @@ tr:last-child td { border-bottom: none; }
   #section-champ-select #cs-role-badge { display: none; }
   #section-champ-select #cs-champ-badge img { width: 20px !important; height: 20px !important; }
 
-  /* Columna izquierda: Counters + Hechizos + Plan de Línea */
+  /* Columna izquierda: Counters + Hechizos + Plan de Línea (caras 52px sin romper 1 pantalla) */
   #section-champ-select .cs-counters-inline { margin-bottom: 5px; }
   #section-champ-select .cs-counters-head { margin-bottom: 2px; }
   #section-champ-select .counters-split.counters-stacked { gap: 4px; }
-  #section-champ-select .counter-group { padding: 4px 7px; }
-  #section-champ-select .counter-group-title { margin-bottom: 2px; font-size: 0.65rem; }
+  #section-champ-select .counter-group { padding: 3px 6px; }
+  #section-champ-select .counter-group-title { margin-bottom: 2px; font-size: 0.64rem; }
   #section-champ-select .counter-row { gap: 5px; }
-  #section-champ-select .counter-item { padding: 3px 2px; gap: 1px; }
-  #section-champ-select .counter-ava { width: 25px; height: 25px; }
-  #section-champ-select .counter-name { font-size: 0.67rem; }
-  #section-champ-select .summoner-box.summoner-compact { padding: 5px 9px; margin-bottom: 5px; }
+  #section-champ-select .counter-item { padding: 2px 2px; gap: 1px; }
+  #section-champ-select .counter-ava { width: 52px; height: 52px; }
+  #section-champ-select .counter-name { font-size: 0.68rem; }
+  #section-champ-select .counter-hit-badge { font-size: 0.56rem; padding: 0 4px; }
+  #section-champ-select .summoner-box.summoner-compact { padding: 4px 9px; margin-bottom: 4px; }
   #section-champ-select .summoner-compact .spell-icon { width: 24px; height: 24px; }
-  #section-champ-select .summoner-inline-val { font-size: 0.85rem !important; }
-  #section-champ-select .summoner-inline-reason { font-size: 0.71rem; line-height: 1.2; }
-  #section-champ-select .plan-box.plan-compact { padding: 6px 9px; margin-bottom: 0; }
+  #section-champ-select .summoner-inline-val { font-size: 0.84rem !important; }
+  #section-champ-select .summoner-inline-reason { font-size: 0.7rem; line-height: 1.18; }
+  #section-champ-select .plan-box.plan-compact { padding: 5px 9px; margin-bottom: 0; }
   #section-champ-select .plan-box.plan-compact .clean-list { margin-top: 2px; gap: 2px; }
   #section-champ-select .plan-box.plan-compact .clean-list li {
     margin-bottom: 0;
-    font-size: 0.76rem;
-    line-height: 1.24;
+    font-size: 0.74rem;
+    line-height: 1.22;
   }
+  #section-champ-select .coach-tip-box {
+    padding: 5px 9px;
+    margin-top: 5px;
+    margin-bottom: 0;
+    border: 1px solid rgba(226, 177, 91, 0.48);
+    border-left: 3px solid #e2b15b;
+    background: linear-gradient(90deg, rgba(226, 177, 91, 0.12), rgba(226, 177, 91, 0.04));
+  }
+  #section-champ-select .coach-tip-box .coach-tip-label { color: #f3c878; letter-spacing: 0.04em; }
+  #section-champ-select .coach-tip-box p { font-size: 0.76rem; line-height: 1.25; margin-top: 2px; }
 
   /* Columna derecha: Enemigos + Variantes + Runas + Orden de Habilidades */
   #section-champ-select .draft-teams-top {
@@ -1774,8 +1785,8 @@ tr:last-child td { border-bottom: none; }
     gap: 5px;
   }
   #section-champ-select #cs-enemies img {
-    width: 20px !important;
-    height: 20px !important;
+    width: 28px !important;
+    height: 28px !important;
   }
   #section-champ-select #cs-enemies .enemy-pill,
   #section-champ-select #cs-enemies .champ-chip {
@@ -2609,7 +2620,70 @@ body.compact-mode .mm-metrics {
   background: rgba(15, 24, 42, 0.75);
   border: 1px solid var(--border);
 }
-.hm-match-details { margin-top: 8px; }
+.hm-match-details {
+  margin-top: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 10px;
+  background: rgba(11, 18, 34, 0.72);
+  overflow: hidden;
+}
+.hm-map-summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  list-style: none;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.hm-map-summary::-webkit-details-marker { display: none; }
+.hm-map-summary:hover {
+  background: rgba(226, 177, 91, 0.10);
+}
+.hm-map-summary:focus-visible {
+  outline: 2px solid rgba(56, 189, 248, 0.65);
+  outline-offset: -2px;
+}
+.hm-sum-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.hm-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: #e2b15b;
+  background: rgba(226, 177, 91, 0.14);
+  border: 1px solid rgba(226, 177, 91, 0.35);
+}
+.hm-match-details[open] .hm-lbl-open { display: none; }
+.hm-match-details:not([open]) .hm-lbl-close { display: none; }
+.stage-svg-ico {
+  width: 15px;
+  height: 12px;
+  vertical-align: -1px;
+  margin-right: 4px;
+  flex-shrink: 0;
+}
+.tk-ico-hit {
+  display: inline-block;
+  cursor: help;
+  padding: 0 1px;
+}
+.op-kp-tip,
+.champ-sub-tip {
+  cursor: help;
+  border-bottom: 1px dotted rgba(148, 163, 184, 0.45);
+}
+.champ-acc-detail > span[data-tip] {
+  cursor: help;
+}
 .hm-pill-d { color: #fca5a5; font-size: 0.75rem; font-weight: 700; }
 .hm-pill-k { color: #fde047; font-size: 0.75rem; font-weight: 700; margin-left: 10px; }
 .hm-match-body {
@@ -2632,6 +2706,82 @@ body.compact-mode .mm-metrics {
 .hm-leg-dot.death { background: #f87171; border: 1.5px solid #fee2e2; box-shadow: 0 0 6px #ef4444; }
 .hm-leg-dot.kill { background: #facc15; border: 1.5px solid #fef9c3; box-shadow: 0 0 6px #facc15; }
 .hm-leg-note { font-size: 0.74rem; }
+
+/* Banner discreto 📌 Última partida (post-partida en IDLE) */
+.last-match-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(226, 177, 91, 0.14), rgba(15, 24, 42, 0.78));
+  border: 1px solid rgba(226, 177, 91, 0.38);
+}
+.last-match-badge {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fde68a;
+  letter-spacing: 0.01em;
+}
+.last-match-clear-btn {
+  padding: 2px 9px !important;
+  font-size: 0.72rem !important;
+  color: #cbd5e1 !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+}
+.last-match-clear-btn:hover {
+  color: #fca5a5 !important;
+  border-color: rgba(248, 113, 113, 0.5) !important;
+}
+
+/* Badges de filtro por rol principal + Perfil Táctico (Estilo actual vs. Qué mejorar) */
+.live-chk-pill.neutral {
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: #94a3b8;
+}
+.role-basis-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #93c5fd;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  white-space: nowrap;
+}
+.role-filter-note {
+  font-size: 0.73rem;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.role-filter-note strong { color: #93c5fd; }
+.style-split-row {
+  font-size: 0.84rem;
+  color: #dbe3f0;
+  line-height: 1.38;
+  margin-top: 6px;
+}
+.style-tag-cur {
+  color: #7dd3fc;
+  font-weight: 700;
+}
+.style-tag-imp {
+  color: #f3c878;
+  font-weight: 700;
+}
+.pa-champ-nowrap {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.pa-tnum { font-variant-numeric: tabular-nums; }
+.pa-nowrap { white-space: nowrap; }
+.text-warn { color: #f5c06a; font-weight: 700; }
+.pool-plan-box { justify-content: flex-start !important; }
 
 @media (max-width: 720px) {
   .hm-profile-grid { grid-template-columns: 1fr; justify-items: center; }

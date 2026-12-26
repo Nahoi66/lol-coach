@@ -1,4 +1,5 @@
 import json
+import re
 import threading
 import requests
 import config
@@ -1260,6 +1261,88 @@ def get_champion_build_class(champ: str, archetype: str) -> str:
     return "ad_caster"
 
 
+def _clean_gemini_text(raw: str) -> str:
+    """Limpia espacios rotos en tokens de Gemini (ej. 'Rel oj' -> 'Reloj', 'Z honya' -> 'Zhonya')."""
+    txt = re.sub(r"\s+", " ", str(raw or "")).strip()
+    if not txt:
+        return ""
+    fixes = (
+        (r"\bRel\s+oj\b", "Reloj"),
+        (r"\bZ\s+honya\b", "Zhonya"),
+        (r"\bB\s+anshee\b", "Banshee"),
+        (r"\bM\s+ikael\b", "Mikael"),
+        (r"\bR\s+unaan\b", "Runaan"),
+        (r"\bD\s+ominik\b", "Dominik"),
+        (r"\bS\s+erylda\b", "Serylda"),
+        (r"\bY\s+oumuu\b", "Youmuu"),
+        (r"\bM\s+orello\b", "Morello"),
+        (r"\bL\s+iche\b", "Liche"),
+    )
+    for pat, rep in fixes:
+        txt = re.sub(pat, rep, txt, flags=re.IGNORECASE)
+    return txt
+
+
+def get_prepick_role_counters(role: str, enemies: list[str], banned: list[str] | None = None) -> dict:
+    """
+    Devuelve los 5 mejores counters puros del rol contra los enemigos ya revelados en Champ Select
+    (independiente del champion pool del jugador). Si hay 0 enemigos, devuelve los mejores blind picks del rol.
+    """
+    from meta_loader import get_meta_section
+    role_norm = _normalize_diag_role(role)
+    role_key = {"Top": "TOP", "Jungla": "JUNGLA", "Mid": "MID", "ADC": "ADC", "Support": "SUPPORT"}.get(role_norm, "ADC")
+    banned_set = {normalize_champ_name(b).lower() for b in (banned or []) if b}
+    enemy_list = [normalize_champ_name(e) for e in (enemies or []) if e]
+    enemy_set = {e.lower() for e in enemy_list}
+
+    role_pools = {
+        "TOP": ["Ornn", "Renekton", "Jax", "Aatrox", "Gnar", "Camille", "Mordekaiser", "Malphite", "Fiora", "Ambessa"],
+        "JUNGLA": ["Viego", "Jarvan IV", "Vi", "Amumu", "Nocturne", "Sejuani", "Lee Sin", "Xin Zhao", "Lillia", "Volibear"],
+        "MID": ["Orianna", "Ahri", "Syndra", "Hwei", "Viktor", "Galio", "Lissandra", "Vex", "Taliyah", "Sylas"],
+        "ADC": ["Caitlyn", "Ashe", "Ezreal", "Jhin", "Xayah", "Kai'Sa", "Varus", "Tristana", "Sivir", "Miss Fortune"],
+        "SUPPORT": ["Nautilus", "Thresh", "Leona", "Braum", "Lulu", "Nami", "Milio", "Rakan", "Poppy", "Karma"],
+    }
+    blind_picks = {
+        "TOP": ["Ornn", "Renekton", "Aatrox", "Gnar", "Jax"],
+        "JUNGLA": ["Jarvan IV", "Viego", "Vi", "Sejuani", "Amumu"],
+        "MID": ["Orianna", "Ahri", "Syndra", "Hwei", "Viktor"],
+        "ADC": ["Caitlyn", "Ashe", "Ezreal", "Jhin", "Varus"],
+        "SUPPORT": ["Thresh", "Nautilus", "Nami", "Lulu", "Braum"],
+    }
+    counters_db = get_meta_section("champion_counters", {})
+    candidates = [c for c in role_pools.get(role_key, role_pools["ADC"]) if c.lower() not in banned_set and c.lower() not in enemy_set]
+
+    if not enemy_list:
+        picks = [c for c in blind_picks.get(role_key, blind_picks["ADC"]) if c.lower() not in banned_set][:5]
+        return {
+            "mode": "blind",
+            "title": f"Mejores Blind Picks ({_role_display_es(role_norm)})",
+            "subtitle": "Sin enemigos revelados aún — picks seguros de tu rol",
+            "picks": [{"name": c, "icon": get_champion_icon(c), "in_draft": False, "hits": []} for c in picks],
+        }
+
+    scored: list[tuple[int, int, str, list[str]]] = []
+    for idx, cand in enumerate(candidates):
+        entry = counters_db.get(f"{cand}|{role_key}") or counters_db.get(cand) or {}
+        strong_vs = {normalize_champ_name(x).lower() for x in (entry.get("strong_against") or [])}
+        weak_vs = {normalize_champ_name(x).lower() for x in (entry.get("weak_against") or [])}
+        hits = [e for e in enemy_list if e.lower() in strong_vs]
+        penalties = sum(1 for e in enemy_list if e.lower() in weak_vs)
+        score = len(hits) * 3 - penalties * 2
+        scored.append((score, -idx, cand, hits))
+    scored.sort(reverse=True)
+    top5 = scored[:5]
+    return {
+        "mode": "counter",
+        "title": f"Counters puros de {_role_display_es(role_norm)} vs. Draft Rival",
+        "subtitle": f"Mejores respuestas puras del rol contra {', '.join(enemy_list[:3])}",
+        "picks": [
+            {"name": c, "icon": get_champion_icon(c), "in_draft": bool(hits), "hits": hits}
+            for _, _, c, hits in top5
+        ],
+    }
+
+
 def detect_enemy_comp_profile(
     clean_enemies: list[str],
     tanks: list[str],
@@ -1725,28 +1808,41 @@ def get_champ_select_advice(
                 runes["secundaria"] = "Inspiración"
                 runes["menores_secundarias"] = ["Calzado Mágico", "Entrega de Galletas"]
 
-    if build_class == "on_hit_hybrid":
+    # Lectura 100% coherente con la matriz REAL de runas pintada en pantalla (jamás contradecir Primaria/Secundaria/1er ítem)
+    r_prim = str(runes.get("primaria") or "")
+    r_clave = str(runes.get("clave") or "Runas")
+    r_sec = str(runes.get("secundaria") or "")
+    r_min_p = list(runes.get("menores_primarias") or [])
+    r_min_s = list(runes.get("menores_secundarias") or [])
+
+    if champ == "Varus":
+        if r_clave == "Cometa Arcano":
+            synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} ({r_prim} + {r_sec}) con 1er ítem Espada Fantasma de Youmuu para poke y burst a distancia."
+        else:
+            synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} ({r_prim} + {r_sec}) con 1er ítem Espada del Rey Arruinado para derretir tanques On-Hit."
+    elif build_class == "on_hit_hybrid":
         first_item_hint = "Espada del Rey Arruinado" if ep_id == "tank_frontline" else "Matakrakens"
-        synergy_note = f"Lectura ({enemy_profile['label']}): {runes.get('clave', 'Runas')} + {first_item_hint} (escala On-Hit/Híbrido, sin crítico)."
+        synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} ({r_prim} + {r_sec}) + {first_item_hint} (escala On-Hit/Híbrido, sin crítico)."
     elif build_class == "crit_marksman":
-        if ep_id == "burst_squishy":
+        if ep_id == "burst_squishy" and r_prim == "Precisión" and r_sec == "Valor":
             first_item_hint = (
                 "El Coleccionista"
                 if champ in ("Jhin", "Draven", "Samira", "Miss Fortune", "Graves")
                 else ("Hexóptica C44" if champ in ("Caitlyn", "Tristana", "Lucian") else "Filo de la Tormenta")
             )
-            synergy_note = f"Lectura ({enemy_profile['label']}): Golpe de Gracia + Valor (Coraza Ósea) con 1er ítem {first_item_hint} para castigar blandos y aguantar el burst."
-        elif ep_id == "tank_frontline":
-            synergy_note = f"Lectura ({enemy_profile['label']}): Derribar (Corte) + Matakrakens / % Penetración para derretir frontline."
+            sec_detail = r_min_s[0] if r_min_s else "Coraza Ósea"
+            synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} + {r_sec} ({sec_detail}) con 1er ítem {first_item_hint} para castigar blandos y aguantar el burst."
+        elif ep_id == "tank_frontline" and r_prim == "Precisión":
+            synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} + Corte con Matakrakens / % Penetración para derretir frontline."
         elif ep_id == "heavy_poke":
-            synergy_note = f"Lectura ({enemy_profile['label']}): Sustain en runas + Grebas Glotonas para aguantar desgaste."
+            synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} ({r_sec}) + Grebas Glotonas para sostener el desgaste en línea."
         else:
-            synergy_note = f"Lectura ({enemy_profile['label']}): {runes.get('clave', 'Runas')} en sinergia con tu núcleo y Grebas Glotonas."
+            synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} ({r_prim} + {r_sec}) en sinergia con tu núcleo y Grebas Glotonas."
     elif durability == "bruiser_tank_frontline":
         boot_hint = "Botas de Mercurio" if len(cc_enemies) >= 2 else "Punteras de Acero Revestidas"
-        synergy_note = f"Lectura ({enemy_profile['label']}): {runes.get('clave', 'Runas')} + {boot_hint} para aguantar peleas frontales."
+        synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} ({r_prim} + {r_sec}) + {boot_hint} para aguantar peleas frontales."
     else:
-        synergy_note = f"Lectura ({enemy_profile['label']}): {runes.get('clave', 'Runas')} alineadas con tu rol de {role}."
+        synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} ({r_prim} + {r_sec}) alineadas con tu rol de {role}."
 
     rune_icons = {
         "primaria": get_rune_icon(runes.get("primaria")),
@@ -1767,17 +1863,52 @@ def get_champ_select_advice(
         """Genera una variante alternativa/situacional válida (desde meta_patch.json o inteligente por arquetipo)."""
         from meta_loader import get_meta_section
         alt_presets = get_meta_section("alt_presets", {})
+        if cn == "Varus":
+            if base_runes.get("clave") == "Cometa Arcano":
+                alt_r = {
+                    "primaria": "Precisión",
+                    "clave": "Cadencia Letal",
+                    "menores_primarias": ["Presencia de Mente", "Leyenda: Celeridad", "Corte"],
+                    "secundaria": "Inspiración",
+                    "menores_secundarias": ["Calzado Mágico", "Entrega de Galletas"],
+                    "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
+                }
+                return {
+                    "id": "alt",
+                    "label": "⚔️ Alternativa: On-Hit / Anti-Tanques",
+                    "subtitle": "Cadencia Letal + Rey Arruinado + Guinsoo para derretir tanques en peleas largas",
+                    "runes": alt_r,
+                    "rune_matrix": build_visual_rune_matrix(alt_r),
+                    "alt_items": ["Espada del Rey Arruinado", "Espadafuria de Guinsoo", "Terminus"],
+                }
+            alt_r = {
+                "primaria": "Brujería",
+                "clave": "Cometa Arcano",
+                "menores_primarias": ["Banda de Maná", "Trascendencia", "Quemadura"],
+                "secundaria": "Inspiración",
+                "menores_secundarias": ["Calzado Mágico", "Entrega de Galletas"],
+                "fragmentos": ["Fuerza Adaptable", "Fuerza Adaptable", "Vida Progresiva"],
+            }
+            return {
+                "id": "alt",
+                "label": "🏹 Alternativa: Letalidad / Poke",
+                "subtitle": "Cometa Arcano + Youmuu + Oportunidad para castigar objetivos blandos a distancia",
+                "runes": alt_r,
+                "rune_matrix": build_visual_rune_matrix(alt_r),
+                "alt_items": ["Espada Fantasma de Youmuu", "Oportunidad", "Rencor de Serylda"],
+            }
         if cn and cn in alt_presets:
             ap = alt_presets[cn]
             alt_r = dict(ap["runes"])
-            return {
-                "id": "alt",
-                "label": ap.get("label", "🔀 Alternativa / Situacional"),
-                "subtitle": ap.get("subtitle", "Estilo alternativo para matchups difíciles"),
-                "runes": alt_r,
-                "rune_matrix": build_visual_rune_matrix(alt_r),
-                "alt_items": ap.get("items") or [],
-            }
+            if alt_r.get("clave") != base_runes.get("clave"):
+                return {
+                    "id": "alt",
+                    "label": ap.get("label", "🔀 Alternativa / Situacional"),
+                    "subtitle": ap.get("subtitle", "Estilo alternativo para matchups difíciles"),
+                    "runes": alt_r,
+                    "rune_matrix": build_visual_rune_matrix(alt_r),
+                    "alt_items": ap.get("items") or [],
+                }
         # Fallback inteligente por arquetipo/rama (sin hardcodear listas por campeón)
         prim = str(base_runes.get("primaria") or "Precisión")
         if rl == "ADC" or prim == "Precisión":
@@ -1873,6 +2004,8 @@ def get_champ_select_advice(
         recommended_spell=recommended_spell_str,
         archetype=get_champion_archetype(champ, role),
     )
+    if clean_gemini_tip:
+        clean_gemini_tip = _clean_gemini_text(clean_gemini_tip)
 
     return {
         "champ": champ,
@@ -2562,8 +2695,10 @@ def get_live_build_advice(
     direct_opponent: str | None = None,
     current_gold: int = 0,
     is_demo: bool = False,
+    my_stats: dict | None = None,
 ) -> dict:
     """FASE 2: Build dinámica en vivo (Botas + Núcleo 1/2 + 3/4/5 situacional)."""
+    me = my_stats if isinstance(my_stats, dict) else {}
     champ = normalize_champ_name(my_champ)
     role = infer_role_from_champ(champ, my_role)
     archetype = get_champion_archetype(champ, role)
@@ -2697,12 +2832,12 @@ def get_live_build_advice(
             build_style = "Estilo: Letalidad / Poke"
             boots = "Botas Jonias de la Lucidez"
             core_1 = "Espada Fantasma de Youmuu"
-            core_2 = "Oportunidad"
+            core_2 = "Manamune"
             item_3 = "Rencor de Serylda" if not need_antiheal else "Sierraespada Quimopunk (Anti-curación)"
             item_4 = "Filo de la Noche"
-            item_5 = "Fauces de Malmortius" if fed_ap else "La Sanguinaria"
+            item_5 = "Fauces de Malmortius" if fed_ap else "Arco Axiomático"
             kit_reasons = [
-                "Youmuu + Oportunidad disparan el burst de tu Q cargada con W contra objetivos blandos.",
+                "Youmuu + Manamune (Muramana) disparan el burst de tu Q cargada con W y resuelven tu maná para poke constante.",
                 "Botas Jonias y Serylda reducen el enfriamiento de Q/R y agregan slow para encadenar poke.",
             ]
 
@@ -3043,6 +3178,82 @@ def get_live_build_advice(
 
     local_raw_6 = [boots, core_1, core_2, item_3, item_4, item_5]
     local_resolved_6 = _resolve_6_slots(local_raw_6, freeze_core=locked_core)
+
+    # Prioridad defensiva real cuando vas muy por detrás frente a burst feedeado (ej. 0/10/8 vs 60% AP -> Banshee tras Zhonya)
+    my_k_live = int(me.get("kills", 0) or 0)
+    my_d_live = int(me.get("deaths", 0) or 0)
+    severely_behind = (my_d_live >= 6) or (my_d_live >= 4 and (my_k_live / max(1, my_d_live)) <= 0.35)
+    magic_pct_live = int(threats.get("magic_pct", 0) or 0)
+    phys_pct_live = int(threats.get("phys_pct", 0) or 0)
+    is_ap_champ = (build_class in ("ap_burst", "ap_dps")) or (archetype == "Mago AP")
+    if severely_behind and (fed_ap or magic_pct_live >= 55) and is_ap_champ:
+        # Asegurar Zhonya + Velo de la Banshee en los primeros slots libres antes de ítems puramente ofensivos
+        zh_id, ban_id = "3157", "3102"
+        zh_idx = next((i for i, x in enumerate(local_resolved_6) if str(x.get("id") or "") == zh_id), -1)
+        insert_idx = max(3, zh_idx + 1) if zh_idx >= 1 else 3
+        cur_ban_idx = next((i for i, x in enumerate(local_resolved_6) if str(x.get("id") or "") == ban_id), -1)
+        if cur_ban_idx == -1 and insert_idx < 6:
+            ban_obj = resolve_item("Velo de la Banshee (Anti-AP / Escudo)", map_id=map_id, archetype=archetype)
+            local_resolved_6.insert(insert_idx, ban_obj)
+            local_resolved_6 = local_resolved_6[:6]
+            reasons.insert(0, "Velo de la Banshee (prioridad defensiva): vas por detrás contra daño mágico feedeado — su escudo frena el burst antes de seguir armando daño.")
+        elif cur_ban_idx > insert_idx:
+            ban_obj = local_resolved_6.pop(cur_ban_idx)
+            local_resolved_6.insert(insert_idx, ban_obj)
+            reasons.insert(0, "Velo de la Banshee (prioridad defensiva): vas por detrás contra daño mágico feedeado — su escudo frena el burst antes de seguir armando daño.")
+    elif severely_behind and (fed_ad or phys_pct_live >= 60) and is_ap_champ:
+        zh_id = "3157"
+        if zh_id not in {str(x.get("id") or "") for x in local_resolved_6}:
+            zh_obj = resolve_item("Reloj de Arena de Zhonya (Anti-AD)", map_id=map_id, archetype=archetype)
+            local_resolved_6.insert(2, zh_obj)
+            local_resolved_6 = local_resolved_6[:6]
+            reasons.insert(0, "Reloj de Arena de Zhonya (prioridad defensiva): estás por detrás frente a daño físico alto — te da armadura y estasis para sobrevivir.")
+
+    # Regla estricta de pasivas únicas (CERO duplicados: Heridas Graves, % Pen física, % Pen mágica, Salvavidas)
+    _UNIQUE_PASSIVE_GROUPS = (
+        {"3033", "6609", "3165", "3075"},  # Heridas Graves (Recordatorio Mortal, Quimopunk, Morello, Malla de Espinas)
+        {"3036", "3033", "6694"},          # % Penetración Armadura (Lord Dominik, Recordatorio Mortal, Serylda)
+        {"3135", "3137"},                  # % Penetración Mágica (Báculo del Vacío, Criptorretoño)
+        {"3053", "3156", "6673"},          # Salvavidas / Lifeline (Sterak, Fauces, Arcoescudo Inmortal)
+    )
+
+    def _dedup_unique_passives(slots_list: list[dict]) -> list[dict]:
+        seen_groups: set[int] = set()
+        used_all = {str(x.get("id") or "") for x in slots_list if x.get("id")}
+        fallback_pool = (
+            ["Llamasombra", "Velo de la Banshee", "Impulso Cósmico", "Sombrero Mortífero de Rabadon"]
+            if is_ap_champ
+            else (
+                ["Filo de la Noche", "Arco Axiomático", "Ángel Guardián", "Cimitarra Mercurial"]
+                if build_class == "ad_caster"
+                else ["Filo del Infinito", "Ángel Guardián", "Cimitarra Mercurial", "Bailarín Espectral"]
+            )
+        )
+        out_slots = []
+        for idx_s, s_obj in enumerate(slots_list):
+            sid = str(s_obj.get("id") or "")
+            hit_groups = [gi for gi, grp in enumerate(_UNIQUE_PASSIVE_GROUPS) if sid in grp]
+            conflict = any(gi in seen_groups for gi in hit_groups)
+            if conflict and idx_s >= 1:
+                replaced_obj = None
+                for fb_name in fallback_pool:
+                    cand = resolve_item(fb_name, map_id=map_id, archetype=archetype, exclude_ids=used_all | forbidden_ids)
+                    cid = str(cand.get("id") or "")
+                    c_groups = [gi for gi, grp in enumerate(_UNIQUE_PASSIVE_GROUPS) if cid in grp]
+                    if cid and cid not in used_all and not any(gi in seen_groups for gi in c_groups):
+                        replaced_obj = cand
+                        used_all.add(cid)
+                        for gi in c_groups:
+                            seen_groups.add(gi)
+                        break
+                out_slots.append(replaced_obj or s_obj)
+            else:
+                for gi in hit_groups:
+                    seen_groups.add(gi)
+                out_slots.append(s_obj)
+        return out_slots
+
+    local_resolved_6 = _dedup_unique_passives(local_resolved_6)
     final_resolved_6 = list(local_resolved_6)
 
     # Traducir los ítems ya comprados por los 5 enemigos a es_MX y detectar ítems del más feedeado
@@ -3228,15 +3439,21 @@ def get_live_build_advice(
 
     # Normalizar 100% a español LAS las razones y nota de Gemini (traducir cualquier ítem suelto en inglés)
     clean_reasons = []
+    seen_reason_keys: set[str] = set()
     for r_txt in (reasons or ["Comp equilibrada: sigue el núcleo estándar y compra 1 Pink antes de objetivos."]):
-        t = translate_english_item_names_in_text(r_txt, map_id=map_id)
+        t = _clean_gemini_text(translate_english_item_names_in_text(r_txt, map_id=map_id))
         if force_mortal_reminder and "Recuerdos de Lord Dominik" in t:
             t = t.replace("Recuerdos de Lord Dominik", "Recordatorio Mortal")
-        clean_reasons.append(t)
+        rk = t.lower()
+        if "complementa tu núcleo actual" in rk and any("complementa tu núcleo actual" in x for x in seen_reason_keys):
+            continue
+        if rk not in seen_reason_keys:
+            seen_reason_keys.add(rk)
+            clean_reasons.append(t)
     reasons = clean_reasons
 
     if gemini_note and gemini_note.get("tip"):
-        t_tip = translate_english_item_names_in_text(gemini_note["tip"], map_id=map_id)
+        t_tip = _clean_gemini_text(translate_english_item_names_in_text(gemini_note["tip"], map_id=map_id))
         if force_mortal_reminder and "Recuerdos de Lord Dominik" in t_tip:
             t_tip = t_tip.replace("Recuerdos de Lord Dominik", "Recordatorio Mortal")
         validated_tip = _validate_gemini_tip(
@@ -3246,7 +3463,7 @@ def get_live_build_advice(
             build_style=build_style,
             archetype=archetype,
         )
-        gemini_note = {"tip": validated_tip} if validated_tip else None
+        gemini_note = {"tip": _clean_gemini_text(validated_tip)} if validated_tip else None
 
     boots_obj = final_resolved_6[0]
     core_objs = [final_resolved_6[1], final_resolved_6[2]]
@@ -3299,9 +3516,34 @@ def get_live_build_advice(
         if str(n).strip()
     }
 
-    ordered_slots = [boots_obj, core_objs[0], core_objs[1], sit_objs[0], sit_objs[1], sit_objs[2]]
+    # Orden real 26.24: 1º Núcleo -> Botas (T2) -> 2º Núcleo -> 3º..6º
+    # (Excepción: Botas T2 antes del 1º Núcleo solo en SUP roamers, MID roamers o TOP vs 2+ auto-atacantes)
+    _BOOTS_RUSH_SUP = {"Bard", "Pyke", "Thresh", "Blitzcrank", "Rakan", "Alistar", "Nautilus", "Leona"}
+    _BOOTS_RUSH_MID = {"Twisted Fate", "Taliyah", "Galio", "Aurelion Sol"}
+    boots_before_core1 = (
+        (role == "Support" and champ in _BOOTS_RUSH_SUP)
+        or (role == "Mid" and champ in _BOOTS_RUSH_MID)
+        or (role == "Top" and len(threats.get("ad_carries") or []) >= 2)
+    )
+    if boots_before_core1:
+        ordered_slots = [boots_obj, core_objs[0], core_objs[1], sit_objs[0], sit_objs[1], sit_objs[2]]
+    else:
+        ordered_slots = [core_objs[0], boots_obj, core_objs[1], sit_objs[0], sit_objs[1], sit_objs[2]]
     if quest_item_6:
         ordered_slots.append(quest_item_6)
+    ordered_slots = _dedup_unique_passives(ordered_slots)
+    # Respetar Calzado Mágico: si el jugador lleva Magical Footwear (8304), no sugerir comprar Botas básicas (300g)
+    raw_runes_str = " ".join(str(x) for x in (me.get("runes") or []) + [me.get("keystone_name") or "", me.get("sub_style_name") or ""]).lower()
+    has_magical_footwear = (
+        "calzado" in raw_runes_str
+        or "magical footwear" in raw_runes_str
+        or "8304" in raw_runes_str
+    )
+    boots_hint = (
+        None
+        if (has_magical_footwear or boots_before_core1 or str(boots_obj.get("id") or "") in owned_ids)
+        else "💡 Botas básicas (300g) en un back temprano si te sobra oro."
+    )
     # Asegurar coherencia 100%: ninguna razón puede mencionar ítems que no estén en la build actual
     reasons = _ensure_reasons_match_build(reasons, ordered_slots, threats)
     next_assigned = False
@@ -3362,6 +3604,8 @@ def get_live_build_advice(
         "core_items": core_objs,
         "situational_items": sit_objs,
         "quest_item_6": quest_item_6,
+        "boots_hint": boots_hint,
+        "boots_before_core1": boots_before_core1,
         "role_quest": get_role_quest_2026(role, game_mode),
         "support_evolution": support_evo,
         "full_build_advice": full_build_advice,
@@ -3373,47 +3617,104 @@ def get_live_build_advice(
 
 
 def compute_player_style(analysis: dict) -> dict:
-    """Genera un perfil táctico/psicológico de estilo de jugador basado en métricas reales."""
-    role = analysis.get("main_role", "ADC")
-    k = float(analysis.get("avg_kills", 0.0))
-    d = float(analysis.get("avg_deaths", 0.0))
-    a = float(analysis.get("avg_assists", 0.0))
-    cs = float(analysis.get("avg_cs_min", 0.0))
-    pinks = float(analysis.get("avg_pinks", 0.0))
+    """
+    Genera un perfil táctico de estilo de jugador 100% aislado al rol principal (TOP, JUNGLA, MID, ADC, SOPORTE),
+    separando claramente 'Tu estilo actual' (current_style) y 'Qué mejorar' (what_to_improve).
+    Jamás recomienda abrir peleas ni entrar solo a poner visión profunda a un carry blando/mago, ni CS/m a Soporte.
+    """
+    from riot_api import build_calibrated_gpi, get_primary_role_metrics
+    pm = get_primary_role_metrics(analysis)
+    role = _normalize_diag_role(pm.get("role") or analysis.get("main_role", "ADC"))
+    role_es = _role_display_es(role)
+    k = float(pm.get("avg_kills", 0.0) or 0.0)
+    d = float(pm.get("avg_deaths", 0.0) or 0.0)
+    a = float(pm.get("avg_assists", 0.0) or 0.0)
+    cs = float(pm.get("avg_cs_min", 0.0) or 0.0)
+    pinks = float(pm.get("avg_pinks", 0.0) or 0.0)
+    vis = float(pm.get("avg_vision_score", 0.0) or 0.0)
+    kp = float(pm.get("avg_kp", 0.0) or 0.0)
 
-    aggr = "Alta" if k >= 7.5 else ("Media" if k >= 4.5 else "Baja")
-    surv = "Alta" if d <= 4.2 else ("Media" if d <= 5.8 else "Baja")
-    farm = "Élite" if cs >= 7.5 else ("Bueno" if cs >= 6.5 else ("N/A (Soporte)" if role == "Support" else "Bajo"))
-    vis = "Alta" if pinks >= 2.0 else ("Media" if pinks >= 1.0 else "Baja")
+    is_sup = role == "Support"
+    is_jg = role == "Jungla"
 
-    if k >= 7.5 and d >= 5.5:
-        archetype = "⚔️ Carry Agresivo Sin Freno"
-        note = "Generas muchísimas kills y presión, pero regalas bounties por sobreextender. Si bajas 1.5 muertes por partida subes división rápido."
-    elif k >= 7.0 and cs >= 7.2 and pinks < 1.0:
-        archetype = "🔥 Mecánico pero Desprotegido"
-        note = "Tienes manos y farmeo de elo alto, pero juegas a ciegas sin Pinks: un solo ward de control antes de dragón evita tus muertes evitables."
-    elif cs >= 7.0 and d <= 4.5 and k >= 6.0:
-        archetype = "🎯 Carry Metódico y Consistente"
-        note = "Perfil ideal para escalar: farmeas limpio y mueres poco. Enfócate en convertir tu ventaja en objetivos y torres antes del min 20."
-    elif role == "Support" or a >= 10.0:
-        archetype = "🛡️ Jugador de Equipo / Playmaker"
-        note = "Tu impacto está en abrir peleas y asistir. Controla tus muertes al iniciar y asegura visión profunda 45 s antes de cada objetivo."
-    elif d >= 6.2:
-        archetype = "🎲 Buscador de Peleas (Alto Riesgo)"
-        note = "Fuerzas demasiados intercambios 50/50. Prioriza oleadas seguras y pelea solo cuando tengas ventaja numérica o de enfriamientos."
+    # Sincronizar las 4 píldoras directamente con los puntajes calibrados del Radar GPI (<40 Baja, 40-65 Media, >65 Alta)
+    gpi_list, _ = build_calibrated_gpi(analysis)
+    def _gpi_lvl(score: int) -> str:
+        return "Alta" if score > 65 else ("Media" if score >= 40 else "Baja")
+    gpi_by_idx = [int(x.get("val", 50) or 50) for x in gpi_list] if len(gpi_list) >= 4 else [50, 50, 50, 50]
+    aggr = _gpi_lvl(gpi_by_idx[0])
+    farm_lvl = _gpi_lvl(gpi_by_idx[1])
+    surv = _gpi_lvl(gpi_by_idx[2])
+    vis_lvl = _gpi_lvl(gpi_by_idx[3])
+    farm_trait = f"Utilidad: {farm_lvl}" if is_sup else f"Farmeo: {farm_lvl}"
+
+    if is_sup:
+        if d >= 6.0:
+            archetype = "🛡️ Soporte Playmaker de Alto Riesgo"
+            current_style = f"Buscas jugadas y presencia constante en {role_es} ({a:.1f} asist./p, {kp:.0f}% KP), pero te expones demasiado ({d:.1f} muertes/p)."
+            what_to_improve = "Elige mejores ventanas de engage/peel, controla tus muertes antes de objetivos y prepara visión 45 s antes de cada Dragón o Barón."
+        elif vis_lvl == "Alta" and kp >= 55:
+            archetype = "🧭 Soporte Controlador y Playmaker"
+            current_style = f"Aportas visión sólida ({vis:.0f} vis, {pinks:.1f} pinks/p) y buena presencia en peleas ({kp:.0f}% KP)."
+            what_to_improve = "Acompaña los timings de tu jungla para transformar tu control de visión en torres y objetivos tempranos."
+        else:
+            archetype = "🛡️ Soporte de Utilidad en Crecimiento"
+            current_style = f"Juegas un {role_es} estable ({a:.1f} asist./p, {vis:.0f} vis/p) acompañando a tu carrilero."
+            what_to_improve = "Sube tu participación en rotaciones a Mid/río y lleva siempre 1 Pink al volver a base antes de cada objetivo."
+    elif is_jg:
+        if d >= 6.0:
+            archetype = "⚔️ Jungla Agresivo de Alto Riesgo"
+            current_style = f"Fuerzas escaramuzas frecuentes ({k:.1f}/{d:.1f}/{a:.1f}) buscando ritmo temprano en {role_es}."
+            what_to_improve = "Evita invasiones o ganks sin prioridad de carriles; asegura tu full clear antes de pelear objetivos."
+        elif cs >= 6.2 and d <= 4.8:
+            archetype = "🎯 Jungla Metódico y Controlador"
+            current_style = f"Equilibras bien campamentos ({cs:.1f} CS/m) con muertes controladas ({d:.1f}/p)."
+            what_to_improve = "Convierte tu ventaja de tempo en Larvas, Dragones y presión sobre la línea ganadora."
+        else:
+            archetype = "⚖️ Jungla Versátil en Crecimiento"
+            current_style = f"Alternas limpieza ({cs:.1f} CS/m) con presencia en peleas ({kp:.0f}% KP) en {role_es}."
+            what_to_improve = "Define un plan claro desde el minuto 1 (jugar hacia tu línea fuerte) y compra 1 Pink por objetivo."
     else:
-        archetype = "⚖️ Jugador Equilibrado en Crecimiento"
-        note = "Base estable sin extremos negativos; afina tu pool a 2–3 campeones en forma y sube tu impacto en objetivos."
+        # Carrileros: TOP, MID, ADC (jamás recomendar abrir peleas ni visión profunda en solitario a carries)
+        if k >= 7.5 and d >= 5.8:
+            archetype = f"⚔️ {role_es} Agresivo Sin Freno"
+            current_style = f"Generas mucha presión y kills en {role_es} ({k:.1f} kills/p), pero regalas bounties ({d:.1f} muertes/p)."
+            what_to_improve = "Mantén tu daño sin sobreextender en mid-game: juega detrás de tu frontline y baja 1.5 muertes por partida."
+        elif cs >= 7.0 and d <= 4.6:
+            archetype = f"🎯 {role_es} Metódico y Consistente"
+            current_style = f"Farmeas limpio ({cs:.1f} CS/m) y cuidas bien tu vida ({d:.1f} muertes/p) en {role_es}."
+            what_to_improve = "Acelera la conversión de tu ventaja de oro en torres y presencia en peleas clave (KP%)."
+        elif d >= 6.0:
+            archetype = f"🎲 {role_es} de Alto Riesgo"
+            current_style = f"Entras en demasiados intercambios 50/50 en {role_es} ({d:.1f} muertes/p, {cs:.1f} CS/m)."
+            what_to_improve = (
+                "Prioriza oleadas seguras, espera a que tu frontline absorba el primer CC y compra al menos 1 Pink defensivo."
+                if role in ("ADC", "Mid")
+                else "Trackea al jungla rival antes de empujar sin visión y pelea solo con ventaja de oleada o enfriamientos."
+            )
+        elif cs >= 6.4 and pinks < 0.8:
+            archetype = f"🔥 {role_es} Enfocado en Farm"
+            current_style = f"Sostienes buen ritmo de farmeo en {role_es} ({cs:.1f} CS/m), pero inviertes poco en visión ({pinks:.1f} pinks/p)."
+            what_to_improve = "Compra 1 Pink defensivo para cubrir tu flanco al empujar y acompaña las rotaciones a objetivos."
+        else:
+            archetype = f"⚖️ {role_es} Equilibrado en Crecimiento"
+            current_style = f"Base estable en {role_es} ({k:.1f}/{d:.1f}/{a:.1f}, {cs:.1f} CS/m) sin extremos negativos."
+            what_to_improve = "Afina tu pool a 2–3 campeones sólidos de tu rol y sube tu impacto en daño/objetivos en mid-game."
 
     return {
         "archetype": archetype,
         "traits": [
             f"Agresividad: {aggr}",
             f"Supervivencia: {surv}",
-            f"Farmeo: {farm}",
-            f"Visión: {vis}",
+            farm_trait,
+            f"Visión: {vis_lvl}",
         ],
-        "tactical_note": note,
+        "current_style": current_style,
+        "what_to_improve": what_to_improve,
+        "tactical_note": f"{current_style} {what_to_improve}",
+        "role": role,
+        "role_es": role_es,
+        "basis_label": pm.get("basis_label", ""),
     }
 
 
@@ -3466,18 +3767,22 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
     - Clasifica ⚠️ Evita / En pausa para WR bajo (< 45%), 0% WR o muertes excesivas.
     - Calibra errores y 3 metas numéricas según rol y liga (sin castigar CS/m a Soporte ni usar 6.8 en Jungla).
     """
-    role = _normalize_diag_role(analysis.get("main_role", "ADC"))
+    from riot_api import get_primary_role_metrics
+    pm = get_primary_role_metrics(analysis)
+    role = _normalize_diag_role(pm.get("role") or analysis.get("main_role", "ADC"))
     role_es = _role_display_es(role)
     rank_label = str(analysis.get("rank_label") or "Sin clasificar")
     tier_off = _rank_tier_offset(rank_label)
 
-    avg_d = float(analysis.get("avg_deaths", 0.0) or 0.0)
-    avg_a = float(analysis.get("avg_assists", 0.0) or 0.0)
-    avg_cs = float(analysis.get("avg_cs_min", 0.0) or 0.0)
-    avg_pinks = float(analysis.get("avg_pinks", 0.0) or 0.0)
-    avg_vis = float(analysis.get("avg_vision_score", 0.0) or 0.0)
-    avg_kp = float(analysis.get("avg_kp", 0.0) or 0.0)
-    wr = float(analysis.get("recent_wr", 0.0) or 0.0)
+    avg_k = float(pm.get("avg_kills", 0.0) or 0.0)
+    avg_d = float(pm.get("avg_deaths", 0.0) or 0.0)
+    avg_a = float(pm.get("avg_assists", 0.0) or 0.0)
+    avg_cs = float(pm.get("avg_cs_min", 0.0) or 0.0)
+    avg_pinks = float(pm.get("avg_pinks", 0.0) or 0.0)
+    avg_vis = float(pm.get("avg_vision_score", 0.0) or 0.0)
+    avg_kp = float(pm.get("avg_kp", 0.0) or 0.0)
+    wr = float(pm.get("recent_wr", 0.0) or 0.0)
+    role_games_n = int(pm.get("games", analysis.get("games_analyzed", 0)) or 0)
     cold = analysis.get("cold_champs", []) or []
     champs = analysis.get("champions", []) or []
 
@@ -3515,28 +3820,30 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
     )
     solid_picks = [c["champ"] for c in solid_rows[:3]]
 
-    # ⚠️ Evita / En pausa: mismo rol con WR < 45% (≥ 2p), 0% WR o muertes excesivas
+    # ⚠️ Evita / En pausa: exigir ≥ 2p con WR < 45% (o derrota real 0% WR con muertes altas) — jamás castigar 1V 0D (100% WR)
     avoid_picks: list[str] = []
     for c in role_champs:
         cname = c["champ"]
         if cname in solid_picks:
             continue
         g = int(c.get("games", 0) or 0)
+        c_wins = int(c.get("wins", 0) or 0)
         c_wr = float(c.get("wr_pct", 0) or 0)
         c_d = float(c.get("avg_deaths", 0) or 0)
-        if (g >= 2 and c_wr < 45.0) or (c_wr == 0.0 and (g >= 2 or c_d >= 7.0)) or c_d >= 9.0:
+        if (g >= 2 and (c_wr < 45.0 or c_d >= 9.0)) or (c_wins == 0 and c_wr == 0.0 and (g >= 2 or c_d >= 7.0)):
             avoid_picks.append(cname)
     for c_name in cold:
         if c_name not in solid_picks and c_name not in avoid_picks:
-            if any(x.get("champ") == c_name for x in role_champs):
+            c_match = next((x for x in role_champs if x.get("champ") == c_name), None)
+            if c_match and (int(c_match.get("games", 0) or 0) >= 2 or int(c_match.get("wins", 0) or 0) == 0):
                 avoid_picks.append(c_name)
 
     if len(solid_picks) >= 2:
-        pool_line = f"Rol {role_es} · ✅ Deja fijos: {', '.join(solid_picks[:3])}."
+        pool_line = f"Rol {role_es} · ✅ Deja fijos (≥ 2p, ≥ 50% WR y muertes controladas): {', '.join(solid_picks[:3])}."
     elif len(solid_picks) == 1:
-        pool_line = f"Rol {role_es} · ✅ Base sólida: {solid_picks[0]} · Falta muestra (≥ 2–3p con ≥ 50% WR en {role_es}) para definir tu 2º pick fijo."
+        pool_line = f"Rol {role_es} · ✅ Base sólida: {solid_picks[0]} · Falta muestra (≥ 2–3p con ≥ 50% WR y muertes controladas en {role_es}) para definir tu 2º pick fijo."
     else:
-        pool_line = f"Rol {role_es} · Falta muestra sólida (≥ 2p con ≥ 50% WR en {role_es}) para fijar tu pool; consolida 2 campeones cómodos en tu rol."
+        pool_line = f"Rol {role_es} · Falta muestra sólida (≥ 2p con ≥ 50% WR y muertes controladas en {role_es}) para fijar tu pool; consolida 2 campeones cómodos en tu rol."
 
     if avoid_picks:
         pool_line += f" ⚠️ Evita / en pausa: {', '.join(avoid_picks[:3])}."
@@ -3695,9 +4002,14 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
 
     if config.GEMINI_API_KEY:
         try:
+            champs_src_prompt = role_champs if role_champs else champs
             champs_txt = ", ".join(
-                f"{c['champ']}[{_role_display_es(_normalize_diag_role(c.get('role') or role))}]({c['wins']}V-{c['losses']}D, {c['wr_pct']}%, KDA {c.get('kda', 0)}, {c['avg_deaths']}D, {c['avg_cs']}CS/m)"
-                for c in champs[:8]
+                (
+                    f"{c['champ']}[{_role_display_es(_normalize_diag_role(c.get('role') or role))}]({c['wins']}V-{c['losses']}D, {c['wr_pct']}%, KDA {c.get('kda', 0)}, {c['avg_deaths']}D, {c.get('avg_vision', 0)}vis)"
+                    if role == "Support"
+                    else f"{c['champ']}[{_role_display_es(_normalize_diag_role(c.get('role') or role))}]({c['wins']}V-{c['losses']}D, {c['wr_pct']}%, KDA {c.get('kda', 0)}, {c['avg_deaths']}D, {c['avg_cs']}CS/m)"
+                )
+                for c in champs_src_prompt[:6]
             )
             p_style = result.get("player_style") or {}
             badges_txt = ", ".join(
@@ -3729,9 +4041,9 @@ def generate_profile_diagnosis(analysis: dict) -> dict:
                 f"si un badge marca 'Bueno', 'Alto' o 'Sólido' (ej. Farmeo: Bueno), PROHIBIDO listarlo como error ni pedirle metas irrealistas. "
                 f"Usa ÚNICAMENTE estos datos reales (prohibido inventar datos): "
                 f"Jugador: {analysis.get('riot_id')}. Rango: {rank_label}. Record: {analysis.get('ranked_record')}. "
-                f"Cola analizada: {analysis.get('queue_analyzed')} ({analysis.get('games_analyzed')}p, {wr}% WR). "
-                f"Rol principal: {role_es}. Promedios: {analysis.get('avg_kills')}/{avg_d}/{avg_a}, "
-                f"{avg_cs} CS/m, {avg_vis} vis/p, {avg_pinks} Pinks/p, {avg_kp}% KP. Campeones: {champs_txt}."
+                f"Cola analizada: {analysis.get('queue_analyzed')} ({pm.get('basis_label')}, {wr}% WR en {role_games_n}p de {role_es}). "
+                f"Rol principal: {role_es}. Promedios SOLO de {role_es}: {avg_k}/{avg_d}/{avg_a}, "
+                f"{'' if role == 'Support' else f'{avg_cs} CS/m, '}{avg_vis} vis/p, {avg_pinks} Pinks/p, {avg_kp}% KP. Campeones de {role_es}: {champs_txt}."
             )
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"

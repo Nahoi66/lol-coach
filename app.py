@@ -9,12 +9,14 @@ import edge_tts
 from flask import Flask, Response, jsonify, render_template, request
 
 from advisor import (
+    ROLE_QUESTS_2026,
     champ_covers_team_need,
     generate_profile_diagnosis,
     get_ban_recommendation,
     get_champ_select_advice,
     get_draft_counterpick,
     get_live_build_advice,
+    get_prepick_role_counters,
 )
 from champion_data import load_ddragon_champions
 from ddragon_sync import format_patch_short, sync_ddragon
@@ -84,10 +86,68 @@ app_state = {
     "last_updated": "",
     "champ_select": None,
     "champ_select_advice": None,
+    "last_champ_select": None,
+    "last_champ_select_advice": None,
+    "last_draft_counterpick": None,
+    "last_ban_recommendation": None,
     "live_game": None,
     "live_build": None,
+    "last_in_game": None,
     "last_saved_game": None,
 }
+_snapshot_loaded_for_slug: str | None = None
+_last_snapshot_disk_save_ts: float = 0.0
+
+
+def _persist_last_match_snapshot_to_disk(account_name: str | None = None) -> None:
+    """Persiste last_champ_select y last_in_game en accounts/<slug>/cache/last_match_snapshot.json."""
+    try:
+        import json as _json
+        acc = account_name if account_name is not None else config.ACCOUNT_NAME
+        path = config.get_last_match_snapshot_path(acc)
+        with state_lock:
+            payload = {
+                "account_slug": config.get_account_slug(acc),
+                "saved_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "last_champ_select": app_state.get("last_champ_select"),
+                "last_champ_select_advice": app_state.get("last_champ_select_advice"),
+                "last_draft_counterpick": app_state.get("last_draft_counterpick"),
+                "last_ban_recommendation": app_state.get("last_ban_recommendation"),
+                "last_in_game": app_state.get("last_in_game"),
+            }
+        if not payload["last_champ_select"] and not payload["last_in_game"]:
+            if path.exists():
+                path.unlink(missing_ok=True)
+            return
+        path.write_text(_json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _ensure_last_match_snapshot_loaded(account_name: str | None = None) -> None:
+    """Carga el snapshot guardado para la cuenta activa (aislamiento total al cambiar de cuenta)."""
+    global _snapshot_loaded_for_slug
+    acc = account_name if account_name is not None else config.ACCOUNT_NAME
+    slug = config.get_account_slug(acc)
+    if _snapshot_loaded_for_slug == slug:
+        return
+    _snapshot_loaded_for_slug = slug
+    loaded = None
+    try:
+        import json as _json
+        path = config.get_last_match_snapshot_path(acc)
+        if path.exists():
+            data = _json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("account_slug") in (None, slug):
+                loaded = data
+    except Exception:
+        loaded = None
+    with state_lock:
+        app_state["last_champ_select"] = (loaded or {}).get("last_champ_select")
+        app_state["last_champ_select_advice"] = (loaded or {}).get("last_champ_select_advice")
+        app_state["last_draft_counterpick"] = (loaded or {}).get("last_draft_counterpick")
+        app_state["last_ban_recommendation"] = (loaded or {}).get("last_ban_recommendation")
+        app_state["last_in_game"] = (loaded or {}).get("last_in_game")
 
 # Estado interno para detectar fin de partida, guardar snapshot, Core congelado y alertas defensivas
 _active_game_snapshot: dict | None = None
@@ -159,21 +219,34 @@ def _build_live_checklist(live_data: dict, pink_bought: bool) -> dict:
         draft_detail = f"{champ} · {mem_status['label']}"
 
     deaths_ok = deaths <= lvl["max_deaths"]
-    cs_ok = (cs_min >= lvl["min_cs"]) if role == "ADC" else True
-    kp_ok = kp >= lvl["min_kp"]
+    game_sec = float(live_data.get("game_time_sec", 0.0) or 0.0)
+    is_early_neutral = game_sec < 120.0
+    allies_list = live_data.get("allies") or []
+    team_kills_tot = sum(int(a.get("kills", 0) or 0) for a in allies_list)
+    kp_neutral = is_early_neutral or team_kills_tot == 0
 
-    # Visión real calibrada a minuto y rol (reemplaza el antiguo 'Pink: Falta 1' porque Live Client Data no cuenta pinks en mapa ni el slot dedicado 2026)
+    role_l = str(role or "ADC").strip().lower()
+    role_min_kp = 58 if role_l in ("support", "sup") else (56 if role_l in ("jungla", "jungle") else (44 if role_l == "top" else 50))
+    role_min_cs = 0.0 if role_l in ("support", "sup") else (max(5.5, round(lvl["min_cs"] - 0.8, 1)) if role_l in ("jungla", "jungle") else (max(6.0, round(lvl["min_cs"] - 0.4, 1)) if role_l == "top" else lvl["min_cs"]))
+
+    cs_ok = True if role_min_cs <= 0 else (cs_min >= role_min_cs)
+    kp_ok = kp >= role_min_kp
+
+    # Visión real calibrada a minuto y rol
     ward_score = int(round(float(me.get("ward_score", 0.0) or 0.0)))
-    mins = max(1.0, float(live_data.get("game_time_sec", 0.0) or 0.0) / 60.0)
-    vis_per_min_target = 1.5 if role == "Support" else (0.9 if role == "Jungla" else 0.7)
+    mins = max(1.0, game_sec / 60.0)
+    vis_per_min_target = 1.5 if role_l in ("support", "sup") else (0.9 if role_l in ("jungla", "jungle") else 0.7)
     expected_vis = max(2, int(round(mins * vis_per_min_target)))
     vis_ok = True if mins < 4.0 else (ward_score >= expected_vis)
+
+    cs_status = "neutral" if (role_min_cs > 0 and is_early_neutral) else ("ok" if cs_ok else "bad")
+    kp_status = "neutral" if kp_neutral else ("ok" if kp_ok else "bad")
 
     items = [
         {"key": "draft", "label": "Draft/Pick", "ok": draft_status == "ok", "status": draft_status, "detail": draft_detail},
         {"key": "deaths", "label": "Muertes", "ok": deaths_ok, "status": "ok" if deaths_ok else "bad", "detail": f"{deaths} (≤{lvl['max_deaths']})"},
-        {"key": "cs", "label": "CS/m", "ok": cs_ok, "status": "ok" if cs_ok else "bad", "detail": f"{cs_min} (≥{lvl['min_cs']})" if role == "ADC" else "N/A"},
-        {"key": "kp", "label": "KP%", "ok": kp_ok, "status": "ok" if kp_ok else "bad", "detail": f"{kp}% (≥{int(lvl['min_kp'])}%)"},
+        {"key": "cs", "label": "CS/m", "ok": cs_ok, "status": cs_status, "detail": f"{cs_min} (≥{role_min_cs})" if role_min_cs > 0 else "N/A"},
+        {"key": "kp", "label": "KP%", "ok": kp_ok, "status": kp_status, "detail": f"{kp}% (≥{role_min_kp}%)"},
         {"key": "vision", "label": "Visión", "ok": vis_ok, "status": "ok" if vis_ok else "warn", "detail": f"{ward_score} (meta ≥{expected_vis})"},
     ]
     passed = sum(1 for it in items if it["status"] == "ok")
@@ -304,6 +377,7 @@ def _build_demo_state(mode: str, demo_role: str = "bottom") -> dict:
             my_item_ids=live["me"]["item_ids"],
             current_gold=int(live["me"].get("gold", 0) or 0),
             is_demo=True,
+            my_stats=live["me"],
         )
         live_checklist = _build_live_checklist(live, pink_bought=True)
         prefs = load_preferences()
@@ -392,6 +466,7 @@ def _background_poller():
                 locked_core=_locked_core_slots,
                 direct_opponent=_last_cs_direct_opponent,
                 current_gold=int(me.get("gold", 0) or 0),
+                my_stats=me,
             )
             live_checklist = _build_live_checklist(live_data, _game_pink_bought)
 
@@ -457,18 +532,31 @@ def _background_poller():
             )
 
             with state_lock:
-                # Conservar el último briefing de Champ Select mientras la partida siga activa
+                # Conservar el último briefing de Champ Select mientras la partida siga activa y post-partida
                 if app_state.get("champ_select") and app_state.get("champ_select_advice"):
                     app_state["last_champ_select"] = app_state["champ_select"]
                     app_state["last_champ_select_advice"] = app_state["champ_select_advice"]
+                    app_state["last_draft_counterpick"] = app_state.get("draft_counterpick")
+                    app_state["last_ban_recommendation"] = app_state.get("ban_recommendation")
                 app_state["phase"] = "IN_GAME"
                 app_state["live_game"] = live_data
                 app_state["live_build"] = build
                 app_state["live_checklist"] = live_checklist
                 app_state["micro_challenge"] = micro_ch
+                app_state["last_in_game"] = {
+                    "live_game": live_data,
+                    "live_build": build,
+                    "live_checklist": live_checklist,
+                    "micro_challenge": micro_ch,
+                }
                 app_state["champ_select"] = None
                 app_state["champ_select_advice"] = None
                 app_state["last_updated"] = datetime.now().strftime("%H:%M:%S")
+            # Persistir a disco cada ~15 s durante IN_GAME para sobrevivir cierres bruscos
+            global _last_snapshot_disk_save_ts
+            if (time.time() - _last_snapshot_disk_save_ts) >= 15.0:
+                _last_snapshot_disk_save_ts = time.time()
+                _persist_last_match_snapshot_to_disk()
 
             time.sleep(1.0 if waiting_gemini else LIVE_POLL_SECONDS)
             continue
@@ -502,24 +590,39 @@ def _background_poller():
                     saved = save_game_snapshot(_active_game_snapshot, queue_label=q_lbl, lp_delta=lp_delta_str)
                     with state_lock:
                         app_state["last_saved_game"] = saved
-                    # Enriquecer automáticamente el snapshot de Live Client Data con Match-V5 (reintentos 15s y 90s)
+                    # Enriquecer automáticamente el snapshot de Live Client Data con Match-V5 (reintentos 30s -> 90s -> 180s con ?refresh=1)
                     if q_lbl in ("Solo/Dúo", "Flexible") and (config.RIOT_API_KEY or config.WORKER_URL):
                         def _post_game_enrich_bg(q_name: str):
                             qt = "flex" if q_name == "Flexible" else "solo"
-                            for delay_s in (15.0, 75.0):
+                            for delay_s in (30.0, 60.0, 90.0):
                                 time.sleep(delay_s)
                                 try:
-                                    fetch_riot_api_profile_analysis(
+                                    res = fetch_riot_api_profile_analysis(
                                         config.ACCOUNT_NAME,
                                         config.ACCOUNT_REGION,
                                         config.RIOT_API_KEY,
                                         queue_type=qt,
+                                        force_refresh=True,
                                     )
+                                    if res and res.get("ok"):
+                                        from visual_icons import get_champion_icon as _gci_bg
+                                        for cr in res.get("champions", []) or []:
+                                            cr["icon"] = _gci_bg(cr.get("champ"))
+                                        diag = generate_profile_diagnosis(res)
+                                        if qt == "flex":
+                                            import json as _json
+                                            fl_full = {**res, "diagnosis": diag, "analyzed_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
+                                            fl_path = config.get_profile_analysis_path("flex")
+                                            fl_path.parent.mkdir(parents=True, exist_ok=True)
+                                            fl_path.write_text(_json.dumps(fl_full, ensure_ascii=False, indent=2), encoding="utf-8")
+                                        else:
+                                            merge_lcu_analysis_into_memory(res, diag)
                                     if not has_pending_live_ranked(q_name, min_age_seconds=0):
                                         break
                                 except Exception:
                                     pass
                         threading.Thread(target=_post_game_enrich_bg, args=(q_lbl,), daemon=True).start()
+                _persist_last_match_snapshot_to_disk()
                 _active_game_snapshot = None
                 _game_start_lp = None
                 _missed_live_polls = 0
@@ -542,6 +645,26 @@ def _background_poller():
 
             is_aram_cs = bool(cs_data.get("is_aram", False))
             cs_game_mode = "ARAM" if is_aram_cs else "CLASSIC"
+            # Poblar retratos de enemigos, misión de rol y counters puros del rol incluso en "Sin elegir"
+            from visual_icons import get_champion_icon as _gci_cs
+            cs_data["enemy_icons"] = [
+                {"name": en, "icon": _gci_cs(en)}
+                for en in (cs_data.get("enemies") or [])
+                if en
+            ]
+            cs_role_key = str(cs_data.get("my_role") or "").strip().lower()
+            cs_role_norm_map = {"top": "Top", "jungle": "Jungla", "jungla": "Jungla", "middle": "Mid", "mid": "Mid", "bottom": "ADC", "adc": "ADC", "utility": "Support", "support": "Support", "sup": "Support"}
+            cs_role_norm = cs_role_norm_map.get(cs_role_key, str(cs_data.get("my_role_label") or "ADC"))
+            cs_data["role_quest"] = None if is_aram_cs else ROLE_QUESTS_2026.get(cs_role_norm)
+            cs_data["prepick_counters"] = (
+                None
+                if is_aram_cs
+                else get_prepick_role_counters(
+                    cs_role_norm,
+                    cs_data.get("enemies", []),
+                    cs_data.get("banned_champs", []),
+                )
+            )
             advice = None
             counterpick = None if is_aram_cs else get_draft_counterpick(
                 cs_data.get("my_role", ""),
@@ -582,27 +705,39 @@ def _background_poller():
                         f"Selección con {cs_data['my_champ']}: lleva {hechizo}. {plan_corto}",
                     )
             with state_lock:
+                was_new_cs = app_state.get("phase") != "CHAMP_SELECT"
                 app_state["phase"] = "CHAMP_SELECT"
                 app_state["champ_select"] = cs_data
                 app_state["champ_select_advice"] = advice
-                app_state["last_champ_select"] = None
-                app_state["last_champ_select_advice"] = None
                 app_state["draft_counterpick"] = counterpick
                 app_state["ban_recommendation"] = ban_rec
+                # Al iniciar un nuevo Champ Select: limpiar last_in_game viejo y actualizar last_champ_select
+                app_state["last_in_game"] = None
+                if cs_data and advice:
+                    app_state["last_champ_select"] = cs_data
+                    app_state["last_champ_select_advice"] = advice
+                    app_state["last_draft_counterpick"] = counterpick
+                    app_state["last_ban_recommendation"] = ban_rec
+                elif was_new_cs:
+                    app_state["last_champ_select"] = None
+                    app_state["last_champ_select_advice"] = None
+                    app_state["last_draft_counterpick"] = None
+                    app_state["last_ban_recommendation"] = None
                 app_state["live_game"] = None
                 app_state["live_build"] = None
                 app_state["last_updated"] = datetime.now().strftime("%H:%M:%S")
+            if was_new_cs or (cs_data and advice):
+                _persist_last_match_snapshot_to_disk()
             time.sleep(LCU_POLL_SECONDS)
             continue
 
-        # 3) Sin partida ni champ select -> IDLE
+        # 3) Sin partida ni champ select -> IDLE (conservar snapshots last_champ_select y last_in_game post-partida)
         voice_coach.reset_champ_select_milestones()
+        _ensure_last_match_snapshot_loaded()
         with state_lock:
             app_state["phase"] = "IDLE"
             app_state["champ_select"] = None
             app_state["champ_select_advice"] = None
-            app_state["last_champ_select"] = None
-            app_state["last_champ_select_advice"] = None
             app_state["draft_counterpick"] = None
             app_state["ban_recommendation"] = None
             app_state["live_game"] = None
@@ -653,12 +788,26 @@ def _maybe_auto_enrich_pending_ranked(queue_name: str) -> None:
     def _run():
         try:
             qt = "flex" if queue_name == "Flexible" else "solo"
-            fetch_riot_api_profile_analysis(
+            res = fetch_riot_api_profile_analysis(
                 config.ACCOUNT_NAME,
                 config.ACCOUNT_REGION,
                 config.RIOT_API_KEY,
                 queue_type=qt,
+                force_refresh=True,
             )
+            if res and res.get("ok"):
+                from visual_icons import get_champion_icon as _gci_bg
+                for cr in res.get("champions", []) or []:
+                    cr["icon"] = _gci_bg(cr.get("champ"))
+                diag = generate_profile_diagnosis(res)
+                if qt == "flex":
+                    import json as _json
+                    fl_full = {**res, "diagnosis": diag, "analyzed_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
+                    fl_path = config.get_profile_analysis_path("flex")
+                    fl_path.parent.mkdir(parents=True, exist_ok=True)
+                    fl_path.write_text(_json.dumps(fl_full, ensure_ascii=False, indent=2), encoding="utf-8")
+                else:
+                    merge_lcu_analysis_into_memory(res, diag)
         except Exception:
             pass
         finally:
@@ -668,8 +817,22 @@ def _maybe_auto_enrich_pending_ranked(queue_name: str) -> None:
     threading.Thread(target=_run, daemon=True).start()
 
 
+@app.route("/api/clear-last-match", methods=["POST"])
+def api_clear_last_match():
+    """Limpia el snapshot congelado de la última partida (memoria + disco de la cuenta activa)."""
+    with state_lock:
+        app_state["last_champ_select"] = None
+        app_state["last_champ_select_advice"] = None
+        app_state["last_draft_counterpick"] = None
+        app_state["last_ban_recommendation"] = None
+        app_state["last_in_game"] = None
+    _persist_last_match_snapshot_to_disk()
+    return jsonify({"ok": True})
+
+
 @app.route("/api/state")
 def api_state():
+    _ensure_last_match_snapshot_loaded()
     with state_lock:
         snapshot = dict(app_state)
 
@@ -719,7 +882,8 @@ def api_state():
         saved_prof = get_saved_profile_analysis()
         dash_queue = "solo"
     if saved_prof and isinstance(saved_prof, dict):
-        from riot_api import build_calibrated_gpi, refresh_cached_micro_macro
+        from riot_api import build_calibrated_gpi, get_primary_role_metrics, refresh_cached_micro_macro
+        from advisor import compute_player_style
         refresh_cached_micro_macro(saved_prof)
         from visual_icons import get_champion_icon, get_champion_splash
         champs_out = []
@@ -729,16 +893,17 @@ def api_state():
                 cc["icon"] = get_champion_icon(cc.get("champ"))
             champs_out.append(cc)
         top_champ = champs_out[0]["champ"] if champs_out else None
-        ak = float(saved_prof.get("avg_kills", 0) or 0)
-        ad = float(saved_prof.get("avg_deaths", 0) or 0)
-        aa = float(saved_prof.get("avg_assists", 0) or 0)
-        kda_val = round((ak + aa) / max(1.0, ad), 2)
-        vis_v = float(saved_prof.get("avg_vision_score", 0) or 0)
-        dmg_sh = float(saved_prof.get("avg_dmg_share", 0) or 0)
-        gold_sh = float(saved_prof.get("avg_gold_share", 0) or 0)
-        kp_v = float(saved_prof.get("avg_kp", 0) or 0)
+
+        # Fuente única de verdad filtrada al primary_role (si >= 3p; cero fuga de autofills)
+        pm = get_primary_role_metrics(saved_prof)
+        kda_val = float(pm.get("kda", 0) or 0)
+        vis_v = float(pm.get("avg_vision_score", 0) or 0)
+        dmg_sh = float(pm.get("avg_dmg_share", 0) or 0)
+        gold_sh = float(pm.get("avg_gold_share", 0) or 0)
+        kp_v = float(pm.get("avg_kp", 0) or 0)
 
         gpi, gpi_meta = build_calibrated_gpi(saved_prof, dash_queue=dash_queue)
+        fresh_player_style = compute_player_style(saved_prof)
 
         snapshot["profile_dashboard"] = {
             "dash_queue": dash_queue,
@@ -767,21 +932,24 @@ def api_state():
             "main_champ_splash": get_champion_splash(top_champ) if top_champ else None,
             "queue_analyzed": saved_prof.get("queue_analyzed", "Clasificatoria Solo/Dúo"),
             "games_analyzed": saved_prof.get("games_analyzed", 0),
-            "recent_wr": saved_prof.get("recent_wr", 0),
-            "main_role": saved_prof.get("main_role", "ADC"),
+            "role_filtered": bool(pm.get("filtered", False)),
+            "role_games": int(pm.get("games", saved_prof.get("games_analyzed", 0)) or 0),
+            "role_filter_label": pm.get("basis_label", ""),
+            "recent_wr": pm.get("recent_wr", saved_prof.get("recent_wr", 0)),
+            "main_role": pm.get("role", saved_prof.get("main_role", "ADC")),
             "secondary_role": saved_prof.get("secondary_role") or (saved_prof.get("diagnosis") or {}).get("secondary_role"),
             "secondary_role_games": saved_prof.get("secondary_role_games") or (saved_prof.get("diagnosis") or {}).get("secondary_role_games") or 0,
-            "avg_kills": saved_prof.get("avg_kills", 0),
-            "avg_deaths": saved_prof.get("avg_deaths", 0),
-            "avg_assists": saved_prof.get("avg_assists", 0),
-            "avg_cs_min": saved_prof.get("avg_cs_min", 0),
-            "avg_pinks": saved_prof.get("avg_pinks", 0),
-            "avg_vision_score": saved_prof.get("avg_vision_score", 0),
+            "avg_kills": pm.get("avg_kills", 0),
+            "avg_deaths": pm.get("avg_deaths", 0),
+            "avg_assists": pm.get("avg_assists", 0),
+            "avg_cs_min": pm.get("avg_cs_min", 0),
+            "avg_pinks": pm.get("avg_pinks", 0),
+            "avg_vision_score": vis_v,
             "kpis": {
                 "dmg_share": dmg_sh,
                 "gold_share": gold_sh,
-                "dpm": int(saved_prof.get("avg_dpm", 0) or 0),
-                "gpm": int(saved_prof.get("avg_gpm", 0) or 0),
+                "dpm": int(pm.get("avg_dpm", 0) or 0),
+                "gpm": int(pm.get("avg_gpm", 0) or 0),
                 "kp": kp_v,
                 "vision": vis_v,
                 "kda": kda_val,
@@ -789,7 +957,7 @@ def api_state():
             "gpi": gpi,
             "gpi_meta": gpi_meta,
             "analyzed_at": saved_prof.get("analyzed_at", ""),
-            "player_style": (saved_prof.get("diagnosis") or {}).get("player_style"),
+            "player_style": fresh_player_style,
             "pool_plan": (saved_prof.get("diagnosis") or {}).get("pool_plan"),
             "hot_champs": saved_prof.get("hot_champs") or [],
             "cold_champs": saved_prof.get("cold_champs") or [],

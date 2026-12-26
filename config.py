@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 from dotenv import load_dotenv
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 
 
 def is_frozen() -> bool:
@@ -133,6 +133,13 @@ def get_coach_memory_path(account_name: str | None = None) -> Path:
 def get_profile_analysis_path(queue: str = "solo", account_name: str | None = None) -> Path:
     fname = "profile_analysis_flex.json" if str(queue).lower() == "flex" else "profile_analysis.json"
     return get_account_data_dir(account_name) / fname
+
+
+def get_last_match_snapshot_path(account_name: str | None = None) -> Path:
+    """Ruta aislada por cuenta para conservar el último Champ Select y En Partida post-partida."""
+    cache_dir = get_account_data_dir(account_name) / "cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    return cache_dir / "last_match_snapshot.json"
 
 # Pool base inicial del jugador (opcional en .env; si está vacío el coach aprende solo de historial.csv)
 MAIN_POOL_RAW = os.getenv("MAIN_POOL", "").strip()

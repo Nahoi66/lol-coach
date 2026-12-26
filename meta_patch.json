@@ -2,7 +2,7 @@
   "schema_version": 1,
   "patch": "26.24",
   "ddragon_version": "16.24.1",
-  "updated_at": "2026-12-26T03:10:00Z",
+  "updated_at": "2026-12-26T18:00:00Z",
   "expert_profiles": {
     "Xayah": {
       "style": "Estilo: Crítico / Plumas (Navori)",
@@ -3452,6 +3452,10 @@
     "Syndra": [
       "Castigar: cuando falle su E (empujón/stun), queda totalmente inmóvil para castigarla o llamar a tu jungla.",
       "Respetar: muévete en diagonal para no regalarle Q gratis al farmear tus magos."
+    ],
+    "Samira": [
+      "Castigar: apenas gaste su W (Giro de Cuchillas, ~30 s CD) que destruye proyectiles, castígala y corta su combo antes de que alcance rango S.",
+      "Respetar: no lances proyectiles clave (Q/R) mientras tenga W disponible y mantén distancia de su E + soporte de engage."
     ]
   },
   "champion_counters": {

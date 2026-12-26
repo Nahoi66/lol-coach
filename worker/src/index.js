@@ -313,6 +313,7 @@ async function handleProfile(request, env, url) {
   if (!platHost || !regHost) return jsonResp({ ok: false, error: "Región no soportada." }, 400);
 
   const queue = String(url.searchParams.get("queue") || "solo").trim().toLowerCase() === "flex" ? "flex" : "solo";
+  const forceRefresh = url.searchParams.get("refresh") === "1";
   const now = Math.floor(Date.now() / 1000);
   const cacheKey = `${region}:${parsed.full.toLowerCase()}:${queue}`;
   const profTtl = Number(env.PROFILE_CACHE_TTL_SEC || 480);
@@ -322,9 +323,12 @@ async function handleProfile(request, env, url) {
     .bind(cacheKey)
     .first();
   if (cachedProf && cachedProf.expires_at > now) {
-    try {
-      return jsonResp({ ...JSON.parse(cachedProf.payload_json), cached: true });
-    } catch (_) {}
+    const cachedAge = now - (cachedProf.expires_at - profTtl);
+    if (!forceRefresh || cachedAge < 20) {
+      try {
+        return jsonResp({ ...JSON.parse(cachedProf.payload_json), cached: true });
+      } catch (_) {}
+    }
   }
 
   // 1) Account-V1

@@ -126,8 +126,11 @@ def _build_rank_benchmarks(rank_label: str | None, main_role: str) -> dict:
         nxt_label = nxt_key
         tier_summary = f"{cur_label} → {nxt_label}"
 
+    # Unificar KP% con el Radar GPI calibrado por rol + liga
+    _KP_ROLE_DELTA = {"Support": 0, "Jungla": -1, "Top": -7, "Mid": -7, "ADC": -7}
     def _project(tier_key: str) -> dict:
         b = _TIER_BENCHMARKS_BASE[tier_key]
+        kp_base = max(42, b["kp"] - 5 + _KP_ROLE_DELTA.get(main_role, -7))
         if main_role == "Support":
             return {
                 "cs10": 0,
@@ -137,9 +140,10 @@ def _build_rank_benchmarks(rank_label: str | None, main_role: str) -> dict:
                 "solo_deaths": b["solo_deaths"],
                 "late_deaths": b["late_deaths"],
                 "dmg_gold_ratio": b["dmg_gold_ratio"],
-                "kp": b["kp"],
+                "kp": kp_base,
                 "turret_dmg": b["turret_s"],
                 "vision": b["vis_s"],
+                "pinks": round(2.4 + 0.35 * _TIER_ORDER.index(tier_key), 1) if tier_key in _TIER_ORDER else 4.0,
             }
         if main_role == "Jungla":
             return {
@@ -150,9 +154,10 @@ def _build_rank_benchmarks(rank_label: str | None, main_role: str) -> dict:
                 "solo_deaths": b["solo_deaths"],
                 "late_deaths": b["late_deaths"],
                 "dmg_gold_ratio": b["dmg_gold_ratio"],
-                "kp": b["kp"],
+                "kp": kp_base,
                 "turret_dmg": b["turret_j"],
                 "vision": b["vis_j"],
+                "pinks": round(1.3 + 0.25 * _TIER_ORDER.index(tier_key), 1) if tier_key in _TIER_ORDER else 2.5,
             }
         return {
             "cs10": b["cs10_l"],
@@ -162,9 +167,10 @@ def _build_rank_benchmarks(rank_label: str | None, main_role: str) -> dict:
             "solo_deaths": b["solo_deaths"],
             "late_deaths": b["late_deaths"],
             "dmg_gold_ratio": b["dmg_gold_ratio"],
-            "kp": b["kp"],
+            "kp": kp_base,
             "turret_dmg": b["turret_l"],
             "vision": b["vis_l"],
+            "pinks": round(0.9 + 0.22 * _TIER_ORDER.index(tier_key), 1) if tier_key in _TIER_ORDER else 2.0,
         }
 
     return {
@@ -392,11 +398,30 @@ def build_stage_improvement_plan(
             "theme": "other",
             "gap": kp_gap,
             "below_cur": role_kp < kp_cur,
-            "title": "Mejorar rotaciones y presencia (KP%)",
+            "title": "Mejorar presencia y visión en objetivos (KP%)" if is_sup else "Mejorar rotaciones y presencia (KP%)",
             "metric": f"{role_kp}% KP · Meta {nxt_lbl}: ≥ {int(kp_target)}%",
+            "actions": (
+                [
+                    "Prepara visión junto a tu jungla o carry 30–45 s antes de cada Dragón, Heraldo o Barón.",
+                    "Acompaña las rotaciones del grupo en Mid Game y no te aísles solo en el mapa.",
+                ]
+                if is_sup
+                else [
+                    "Empuja la línea lateral/mid antes de que falten 30 s para el objetivo y rota primero.",
+                    "Evita quedarte farmeando lejos cuando tu equipo prepara pelea de objetivo.",
+                ]
+            ),
+        })
+    if not is_sup and avg_pinks < 0.5:
+        mid_other_cands.append({
+            "theme": "other",
+            "gap": 0.14,
+            "below_cur": True,
+            "title": "Invertir en visión defensiva (Pinks)",
+            "metric": f"{avg_pinks} Pinks/p · Meta {nxt_lbl}: ≥ 1.5",
             "actions": [
-                "Empuja la línea lateral/mid antes de que falten 30 s para el objetivo y rota primero.",
-                "Evita quedarte farmeando lejos cuando tu equipo prepara pelea de objetivo.",
+                "Compra al menos 1 Pink defensivo en cada partida para cubrir tu flanco en línea o río.",
+                "Coloca tu Centinela de Control 45 s antes de cada Dragón o Barón para evitar emboscadas.",
             ],
         })
     if not is_sup and tur_gap >= 0.08:
@@ -558,7 +583,7 @@ def build_stage_improvement_plan(
     cards = [
         {
             "key": "early",
-            "stage": "🌅 Early Game (0–14 min)",
+            "stage": "Early Game (0–14 min)",
             "status": e_st,
             "badge": e_badge,
             "title": e_pick["title"],
@@ -570,7 +595,7 @@ def build_stage_improvement_plan(
         },
         {
             "key": "mid",
-            "stage": "☀️ Mid Game (14–25 min)",
+            "stage": "Mid Game (14–25 min)",
             "status": m_st,
             "badge": m_badge,
             "title": m_pick["title"],
@@ -582,7 +607,7 @@ def build_stage_improvement_plan(
         },
         {
             "key": "late",
-            "stage": "🌙 Late Game (25m+)",
+            "stage": "Late Game (25m+)",
             "status": l_st,
             "badge": l_badge,
             "title": l_pick["title"],
@@ -691,6 +716,147 @@ def build_death_heatmap_summary(tl_items: list[dict], main_role: str, dd_ver: st
         "counts": counts,
         "top_zones": top_zones,
         "hot_zone": hot_zone,
+    }
+
+
+def get_primary_role_metrics(saved_prof: dict | None) -> dict:
+    """
+    Fuente única de verdad por rol principal (TOP, JUNGLA, MID, ADC, SOPORTE).
+    Si el primary_role tiene >= 3 partidas en la cola analizada, devuelve las métricas
+    estrictamente aisladas a ese rol (cero fuga de autofills). Si tiene < 3p, cae con
+    transparencia a 'Muestra mixta (pocas partidas por rol)'.
+    """
+    if not isinstance(saved_prof, dict):
+        return {"filtered": False, "role": "ADC", "role_es": "ADC", "games": 0, "total_games": 0, "basis_label": "Sin datos"}
+
+    role_norm_map = {
+        "top": "Top", "jungla": "Jungla", "jungle": "Jungla", "jg": "Jungla",
+        "mid": "Mid", "middle": "Mid", "adc": "ADC", "bottom": "ADC", "bot": "ADC",
+        "support": "Support", "sup": "Support", "soporte": "Support", "utility": "Support",
+    }
+    role_es_map = {"Top": "TOP", "Jungla": "JUNGLA", "Mid": "MID", "ADC": "ADC", "Support": "SOPORTE"}
+    main_role = role_norm_map.get(str(saved_prof.get("main_role") or "ADC").strip().lower(), "ADC")
+    role_es = role_es_map.get(main_role, main_role.upper())
+    total_games = int(saved_prof.get("games_analyzed", 0) or 0)
+
+    rgm = saved_prof.get("role_gpi_metrics") if isinstance(saved_prof.get("role_gpi_metrics"), dict) else None
+    mm = saved_prof.get("micro_macro") if isinstance(saved_prof.get("micro_macro"), dict) else {}
+
+    if rgm and int(rgm.get("games", 0) or 0) >= 3 and role_norm_map.get(str(rgm.get("role") or main_role).lower(), main_role) == main_role:
+        g = int(rgm["games"])
+        avg_d = float(rgm.get("avg_deaths", 0) or 0)
+        avg_a = float(rgm.get("avg_assists", 0) or 0)
+        kda = float(rgm.get("kda", 0) or 0)
+        avg_k = float(rgm.get("avg_kills", 0) or 0)
+        if avg_k <= 0 and kda > 0:
+            avg_k = max(0.0, kda * max(1.0, avg_d) - avg_a)
+        if kda <= 0:
+            kda = (avg_k + avg_a) / max(1.0, avg_d)
+        return {
+            "filtered": True,
+            "role": main_role,
+            "role_es": role_es,
+            "games": g,
+            "total_games": total_games,
+            "basis_label": f"Solo partidas de {role_es} ({g}p)",
+            "avg_kills": round(avg_k, 1),
+            "avg_deaths": round(avg_d, 1),
+            "avg_assists": round(avg_a, 1),
+            "kda": round(kda, 2),
+            "avg_cs_min": round(float(rgm.get("avg_cs_min", 0) or 0), 1),
+            "avg_vision_score": round(float(rgm.get("avg_vision", 0) or 0), 1),
+            "vspm": round(float(rgm.get("vspm", 0) or 0), 2),
+            "avg_pinks": round(float(rgm.get("avg_pinks", 0) or 0), 1),
+            "avg_kp": round(float(rgm.get("avg_kp", 0) or 0), 1),
+            "avg_dmg_share": round(float(rgm.get("avg_dmg_share", 0) or 0), 1),
+            "avg_gold_share": round(float(rgm.get("avg_gold_share", 0) or 0), 1),
+            "avg_dpm": int(round(float(rgm.get("avg_dpm", saved_prof.get("avg_dpm", 0)) or 0))),
+            "avg_gpm": int(round(float(rgm.get("avg_gpm", saved_prof.get("avg_gpm", 0)) or 0))),
+            "recent_wr": round(float(rgm.get("wr_pct", saved_prof.get("recent_wr", 50.0)) or 50.0), 1),
+            "avg_dur_min": max(15.0, float(rgm.get("avg_dur_min", 30.0) or 30.0)),
+        }
+
+    # Reconstrucción fiel por rol desde champions[] (para perfiles cacheados previos / LCU)
+    champs = saved_prof.get("champions") or []
+    role_champs = [
+        c for c in champs
+        if role_norm_map.get(str(c.get("role") or "").strip().lower(), "") == main_role
+        and int(c.get("games", 0) or 0) > 0
+    ]
+    rc_games = sum(int(c.get("games", 0) or 0) for c in role_champs)
+    if rc_games >= 3:
+        w_wins = sum(int(c.get("wins", 0) or 0) for c in role_champs)
+        kda_v = round(sum(float(c.get("kda", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 2)
+        d_v = round(sum(float(c.get("avg_deaths", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 1)
+        cs_v = round(sum(float(c.get("avg_cs", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 1)
+        vis_v = round(sum(float(c.get("avg_vision", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 1)
+        pk_v = round(sum(float(c.get("avg_pinks", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 1)
+        kp_v = round(sum(float(c.get("avg_kp", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 1)
+        dmg_v = round(sum(float(c.get("avg_dmg_share", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games, 1)
+        dpm_v = int(round(sum(float(c.get("avg_dpm", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games))
+        gpm_v = int(round(sum(float(c.get("avg_gpm", 0) or 0) * int(c["games"]) for c in role_champs) / rc_games))
+        wr_v = round((w_wins / rc_games) * 100.0, 1)
+        if mm.get("role_vision") is not None and float(mm.get("role_vision") or 0) > 0:
+            vis_v = float(mm["role_vision"])
+        if mm.get("role_kp") is not None and float(mm.get("role_kp") or 0) > 0:
+            kp_v = float(mm["role_kp"])
+        a_v = float(mm.get("role_assists", 0) or 0)
+        if a_v <= 0:
+            a_v = round(float(saved_prof.get("avg_assists", 0) or 0), 1)
+        k_v = round(max(0.0, kda_v * max(1.0, d_v) - a_v), 1)
+        gold_sh = float(saved_prof.get("avg_gold_share", 0) or 0)
+        if mm.get("dmg_gold_ratio") and float(mm["dmg_gold_ratio"]) > 0 and dmg_v > 0:
+            gold_sh = round(dmg_v / float(mm["dmg_gold_ratio"]), 1)
+        return {
+            "filtered": True,
+            "role": main_role,
+            "role_es": role_es,
+            "games": rc_games,
+            "total_games": total_games,
+            "basis_label": f"Solo partidas de {role_es} ({rc_games}p)",
+            "avg_kills": k_v,
+            "avg_deaths": d_v,
+            "avg_assists": round(a_v, 1),
+            "kda": kda_v,
+            "avg_cs_min": cs_v,
+            "avg_vision_score": round(vis_v, 1),
+            "vspm": round(vis_v / 30.0, 2),
+            "avg_pinks": pk_v,
+            "avg_kp": round(kp_v, 1),
+            "avg_dmg_share": dmg_v,
+            "avg_gold_share": gold_sh,
+            "avg_dpm": dpm_v,
+            "avg_gpm": gpm_v,
+            "recent_wr": wr_v,
+            "avg_dur_min": 30.0,
+        }
+
+    ak = float(saved_prof.get("avg_kills", 0) or 0)
+    ad = float(saved_prof.get("avg_deaths", 0) or 0)
+    aa = float(saved_prof.get("avg_assists", 0) or 0)
+    vis_v = float(saved_prof.get("avg_vision_score", 0) or 0)
+    return {
+        "filtered": False,
+        "role": main_role,
+        "role_es": role_es,
+        "games": total_games,
+        "total_games": total_games,
+        "basis_label": "Muestra mixta (pocas partidas por rol)",
+        "avg_kills": round(ak, 1),
+        "avg_deaths": round(ad, 1),
+        "avg_assists": round(aa, 1),
+        "kda": round((ak + aa) / max(1.0, ad), 2),
+        "avg_cs_min": round(float(saved_prof.get("avg_cs_min", 0) or 0), 1),
+        "avg_vision_score": round(vis_v, 1),
+        "vspm": round(vis_v / 30.0, 2),
+        "avg_pinks": round(float(saved_prof.get("avg_pinks", 0) or 0), 1),
+        "avg_kp": round(float(saved_prof.get("avg_kp", 0) or 0), 1),
+        "avg_dmg_share": round(float(saved_prof.get("avg_dmg_share", 0) or 0), 1),
+        "avg_gold_share": round(float(saved_prof.get("avg_gold_share", 0) or 0), 1),
+        "avg_dpm": int(round(float(saved_prof.get("avg_dpm", 0) or 0))),
+        "avg_gpm": int(round(float(saved_prof.get("avg_gpm", 0) or 0))),
+        "avg_dur_min": 30.0,
+        "recent_wr": round(float(saved_prof.get("recent_wr", 50.0) or 50.0), 1),
     }
 
 
@@ -1101,7 +1267,13 @@ def _worker_headers() -> dict[str, str]:
     return h
 
 
-def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, queue_type: str = "solo") -> dict:
+def fetch_riot_api_profile_analysis(
+    riot_id: str,
+    region: str,
+    api_key: str,
+    queue_type: str = "solo",
+    force_refresh: bool = False,
+) -> dict:
     """Consulta oficial a Riot API (directa o vía Cloudflare Worker en Modo Dual) para Solo/Dúo o Flexible."""
     import config
     worker_url = getattr(config, "WORKER_URL", "").strip().rstrip("/")
@@ -1124,9 +1296,12 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         # Modo Dual (Producción): consultar Worker seguro con caché D1 (sin RIOT_API_KEY local)
         try:
             q_param = "flex" if is_flex else "solo"
+            w_params = {"riot_id": riot_id, "region": reg, "queue": q_param}
+            if force_refresh:
+                w_params["refresh"] = "1"
             w_resp = requests.get(
                 f"{worker_url}/v1/profile",
-                params={"riot_id": riot_id, "region": reg, "queue": q_param},
+                params=w_params,
                 headers=_worker_headers(),
                 timeout=18.0,
             )
@@ -1346,7 +1521,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
             {
                 "games": 0, "wins": 0, "cs10_sum": 0.0, "cs10_cnt": 0, "plates_sum": 0.0,
                 "turret_dmg_sum": 0.0, "dmg_share_sum": 0.0, "gold_share_sum": 0.0,
-                "vis_sum": 0.0, "vspm_sum": 0.0, "pinks_sum": 0.0, "gpm_sum": 0.0,
+                "vis_sum": 0.0, "vspm_sum": 0.0, "pinks_sum": 0.0, "dpm_sum": 0.0, "gpm_sum": 0.0,
                 "dur_sum": 0.0, "kp_sum": 0.0, "k_sum": 0.0, "d_sum": 0.0, "a_sum": 0.0, "cs_min_sum": 0.0,
             },
         )
@@ -1363,6 +1538,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         rm["vis_sum"] += vis_score
         rm["vspm_sum"] += (vis_score / dur_min)
         rm["pinks_sum"] += pinks
+        rm["dpm_sum"] += (my_dmg / dur_min)
         rm["gpm_sum"] += (my_gold / dur_min)
         rm["dur_sum"] += dur_min
         rm["kp_sum"] += kp_val
@@ -1962,6 +2138,7 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
             "games": rm_g,
             "wr_pct": round((int(rm_main.get("wins", 0)) / rm_g) * 100.0, 1),
             "kda": round((float(rm_main.get("k_sum", 0.0)) + float(rm_main.get("a_sum", 0.0))) / max(1.0, rm_d), 2),
+            "avg_kills": round(float(rm_main.get("k_sum", 0.0)) / rm_g, 1),
             "avg_deaths": round(rm_d / rm_g, 1),
             "avg_assists": round(float(rm_main.get("a_sum", 0.0)) / rm_g, 1),
             "avg_cs_min": round(float(rm_main.get("cs_min_sum", 0.0)) / rm_g, 1),
@@ -1971,13 +2148,23 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
             "avg_kp": round(float(rm_main.get("kp_sum", 0.0)) / rm_g, 1),
             "avg_dmg_share": round(float(rm_main.get("dmg_share_sum", 0.0)) / rm_g, 1),
             "avg_gold_share": round(float(rm_main.get("gold_share_sum", 0.0)) / rm_g, 1),
-            "avg_gpm": round(float(rm_main.get("gpm_sum", 0.0)) / rm_g, 0),
+            "avg_dpm": int(round(float(rm_main.get("dpm_sum", 0.0)) / rm_g)),
+            "avg_gpm": int(round(float(rm_main.get("gpm_sum", 0.0)) / rm_g)),
             "avg_dur_min": round(float(rm_main.get("dur_sum", 0.0)) / rm_g, 1),
         }
 
+    _role_es_map = {"Top": "TOP", "Jungla": "JUNGLA", "Mid": "MID", "ADC": "ADC", "Support": "SOPORTE"}
+    use_rgm = role_gpi_metrics is not None
     return {
         "ok": True,
         "role_gpi_metrics": role_gpi_metrics,
+        "role_filtered": use_rgm,
+        "role_games": rm_g if use_rgm else total_g,
+        "role_filter_label": (
+            f"Solo partidas de {_role_es_map.get(main_role, main_role.upper())} ({rm_g}p)"
+            if use_rgm
+            else "Muestra mixta (pocas partidas por rol)"
+        ),
         "source": "riot_api",
         "riot_id": canonical_id,
         "profile_icon": profile_icon_url,
@@ -1992,23 +2179,23 @@ def fetch_riot_api_profile_analysis(riot_id: str, region: str, api_key: str, que
         "micro_macro": micro_macro,
         "queue_analyzed": queue_label,
         "games_analyzed": total_g,
-        "recent_wr": round((wins / total_g) * 100.0, 1),
+        "recent_wr": role_gpi_metrics["wr_pct"] if use_rgm else round((wins / total_g) * 100.0, 1),
         "main_role": main_role,
         "primary_role": main_role,
         "secondary_role": secondary_role,
         "secondary_role_games": secondary_role_games,
         "role_counts": role_counts,
-        "avg_kills": round(k_sum / total_g, 1),
-        "avg_deaths": round(d_sum / total_g, 1),
-        "avg_assists": round(a_sum / total_g, 1),
-        "avg_cs_min": round(role_metrics[main_role]["cs_min_sum"] / max(1, role_metrics[main_role]["games"]), 1) if (main_role in ("ADC", "Mid", "Top") and main_role in role_metrics and role_metrics[main_role]["games"] > 0) else round(cs_min_sum / total_g, 1),
-        "avg_pinks": round(pinks_sum / total_g, 1),
-        "avg_vision_score": round(vis_sum / total_g, 1),
-        "avg_dmg_share": round(dmg_share_sum / total_g, 1),
-        "avg_gold_share": round(gold_share_sum / total_g, 1),
-        "avg_dpm": int(round(dpm_sum / total_g)),
-        "avg_gpm": int(round(gpm_sum / total_g)),
-        "avg_kp": round(kp_sum / total_g, 1),
+        "avg_kills": role_gpi_metrics["avg_kills"] if use_rgm else round(k_sum / total_g, 1),
+        "avg_deaths": role_gpi_metrics["avg_deaths"] if use_rgm else round(d_sum / total_g, 1),
+        "avg_assists": role_gpi_metrics["avg_assists"] if use_rgm else round(a_sum / total_g, 1),
+        "avg_cs_min": role_gpi_metrics["avg_cs_min"] if use_rgm else round(cs_min_sum / total_g, 1),
+        "avg_pinks": role_gpi_metrics["avg_pinks"] if use_rgm else round(pinks_sum / total_g, 1),
+        "avg_vision_score": role_gpi_metrics["avg_vision"] if use_rgm else round(vis_sum / total_g, 1),
+        "avg_dmg_share": role_gpi_metrics["avg_dmg_share"] if use_rgm else round(dmg_share_sum / total_g, 1),
+        "avg_gold_share": role_gpi_metrics["avg_gold_share"] if use_rgm else round(gold_share_sum / total_g, 1),
+        "avg_dpm": role_gpi_metrics["avg_dpm"] if use_rgm else int(round(dpm_sum / total_g)),
+        "avg_gpm": role_gpi_metrics["avg_gpm"] if use_rgm else int(round(gpm_sum / total_g)),
+        "avg_kp": role_gpi_metrics["avg_kp"] if use_rgm else round(kp_sum / total_g, 1),
         "hot_champs": hot_champs,
         "cold_champs": cold_champs,
         "champions": champions[:8],
