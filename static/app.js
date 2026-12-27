@@ -1812,7 +1812,15 @@ function renderLiveGame(data) {
         const fullTip = `${tipStats}${tipMatch}${tipAdvice}`.replace(/"/g, '&quot;');
         tagPart = `<span class="${isThreat ? 'scout-tag-bad' : 'scout-tag-good'}" style="cursor:help;" data-tip-title="${tipTitle}" data-tip="${fullTip}">${e.scout.tag}</span>`;
       }
-      scoutHtml = `<div class="scout-row"><span class="scout-rank ${e.scout.tier || ''}">${e.scout.rank}</span>${wrPart}${tagPart}</div>`;
+      let premadePart = '';
+      if (e.scout.premade_group) {
+        const pg = Number(e.scout.premade_group) === 2 ? 2 : 1;
+        const pSize = Number(e.scout.premade_size || 2);
+        const pShared = Number(e.scout.premade_shared || 2);
+        const pLbl = pSize >= 3 ? `Premade (${pSize})` : 'Dúo';
+        premadePart = `<span class="premade-pill pm-g${pg}" data-tip-title="👥 ${pLbl} detectado" data-tip="Han coincidido en ${pShared} de sus últimas 10 partidas.">👥 ${pLbl}</span>`;
+      }
+      scoutHtml = `<div class="scout-row"><span class="scout-rank ${e.scout.tier || ''}">${e.scout.rank}</span>${wrPart}${tagPart}${premadePart}</div>`;
     }
     return `<tr>
       <td>
@@ -2941,6 +2949,85 @@ function renderIdleDashboard(prof) {
     `;
   } else if (mmCard) {
     mmCard.classList.add('hidden');
+  }
+
+  // Tarjeta 6: 🎯 Ciclo de Hábito & Progreso Real (v1.3.0 — 100% datos locales, 5 roles)
+  const habCard = document.getElementById('dash-habit-cycle-card');
+  const habBody = document.getElementById('dash-habit-body');
+  const habBadge = document.getElementById('dash-habit-badge');
+  const hc = prof.habit_cycle;
+  if (habCard && habBody && hc) {
+    habCard.classList.remove('hidden');
+    if (habBadge) habBadge.textContent = `${hc.queue || 'Solo/Dúo'} · ${hc.role_es || 'ROL'}`;
+
+    const evo = hc.evolution || {};
+    const evoHtml = evo.available && Array.isArray(evo.metrics)
+      ? `<div class="habit-sub muted">${evo.subtitle || ''}</div>
+         <div class="habit-evo-grid">
+           ${evo.metrics.map(m => {
+             const dCls = m.state === 'good' ? 'hb-good' : (m.state === 'bad' ? 'hb-bad' : 'hb-flat');
+             const arr = m.state === 'good' ? '▲ ' : (m.state === 'bad' ? '▼ ' : '');
+             const halfN = Number(evo.half || 0);
+             const lowerNote = m.lower_better ? ' En Muertes/p, ▼ rojo indica que subieron las muertes y ▲ verde que bajaron.' : '';
+             const evoTip = `Últimas ${halfN}p vs. ${halfN}p anteriores de tu historial local: ${m.recent} vs. ${m.previous} (${m.delta}).${lowerNote}`.replace(/"/g, '&quot;');
+             return `<div class="habit-evo-box" data-tip-title="${m.label} (${evo.role_es})" data-tip="${evoTip}">
+               <div class="habit-evo-lbl">${m.label}</div>
+               <div class="habit-evo-val">${m.recent}</div>
+               <div class="habit-evo-delta ${dCls}">${arr}${m.delta} <span class="muted">(${m.previous})</span></div>
+             </div>`;
+           }).join('')}
+         </div>`
+      : `<div class="habit-empty muted">${evo.subtitle || 'Juega al menos 6 partidas en tu rol principal para ver tu evolución.'}</div>`;
+
+    const mu = hc.matchups || {};
+    const fmtMuRow = (it, isBan) => {
+      const ico = it.icon ? `<img class="champ-icon-xs" src="${it.icon}" alt="${it.champ}" loading="lazy" />` : '';
+      const wrCls = isBan ? 'd-num' : 'k-num';
+      return `<div class="habit-mu-row">
+        <span class="habit-mu-left">${ico}<strong>vs. ${it.champ}</strong></span>
+        <span class="habit-mu-right"><span class="muted">${it.wins}V-${it.losses}D</span> <strong class="${wrCls}">(${it.wr_pct}%)</strong></span>
+      </div>`;
+    };
+    let muHtml = '';
+    if (mu.has_data) {
+      const bans = (mu.ban_candidates || []).map(x => fmtMuRow(x, true)).join('') || '<div class="habit-mu-none muted">Sin rivales con &lt;50% WR (≥2p).</div>';
+      const doms = (mu.dominated || []).map(x => fmtMuRow(x, false)).join('') || '<div class="habit-mu-none muted">Sin rivales con ≥50% WR (≥2p).</div>';
+      muHtml = `<div class="habit-mu-sec">
+        <div class="habit-mu-hdr d-num">🚫 Candidatos a Ban</div>
+        ${bans}
+      </div>
+      <div class="habit-mu-sec" style="margin-top:8px;">
+        <div class="habit-mu-hdr k-num">✅ Rivales que dominas</div>
+        ${doms}
+      </div>`;
+    } else {
+      muHtml = `<div class="habit-empty muted">${mu.empty_note || 'Se desbloquea al repetir rivales en esta cola.'}</div>`;
+    }
+
+    const sh = hc.session_health || {};
+    const shCls = sh.status === 'good' ? 'hb-sess-good' : (sh.status === 'bad' ? 'hb-sess-bad' : (sh.status === 'warn' ? 'hb-sess-warn' : 'hb-sess-idle'));
+    const sessHtml = `
+      <div class="habit-sess-badge ${shCls}">${sh.badge || '⚪ Sesión sin iniciar hoy'}</div>
+      <div class="habit-sess-stats">${sh.stats_line || ''}</div>
+      <div class="habit-sess-advice">${sh.advice || ''}</div>
+    `;
+
+    habBody.innerHTML = `<div class="habit-grid">
+      <div class="habit-col">
+        <div class="habit-col-title">📈 Evolución Real</div>
+        ${evoHtml}
+      </div>
+      <div class="habit-col">
+        <div class="habit-col-title">⚔️ Tus Matchups Personales</div>
+        ${muHtml}
+      </div>
+      <div class="habit-col">
+        <div class="habit-col-title">🔋 Salud de Sesión (4h)</div>
+        ${sessHtml}
+      </div>
+    </div>`;
+  } else if (habCard) {
+    habCard.classList.add('hidden');
   }
 }
 

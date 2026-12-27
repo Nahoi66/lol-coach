@@ -1379,6 +1379,17 @@ def get_prepick_role_counters(role: str, enemies: list[str], banned: list[str] |
     }
 
 
+_FRONTLINE_JUGGERNAUTS = {
+    "Sion", "Garen", "Pantheon", "Darius", "Mordekaiser", "Sett", "Volibear", "Aatrox",
+    "Cho'Gath", "Dr. Mundo", "Tahm Kench", "Ornn", "Shen", "Malphite", "Nasus", "Urgot",
+    "Illaoi", "K'Sante", "Swain", "Jarvan IV", "Vi", "Xin Zhao", "Warwick", "Sejuani",
+    "Zac", "Amumu", "Leona", "Nautilus", "Alistar", "Braum", "Rell", "Maokai", "Poppy",
+    "Galio", "Udyr", "Skarner", "Trundle", "Renekton", "Olaf", "Briar", "Hecarim",
+    "Ambessa", "Rammus", "Gragas", "Nunu & Willump", "Yorick", "Gnar", "Kled", "Wukong",
+    "Taric", "Thresh", "Blitzcrank",
+}
+
+
 def detect_enemy_comp_profile(
     clean_enemies: list[str],
     tanks: list[str],
@@ -1387,13 +1398,16 @@ def detect_enemy_comp_profile(
     ap_enemies: list[str],
 ) -> dict:
     """Lectura realista del equipo enemigo: tank_frontline | burst_squishy | heavy_poke | sustained_dps."""
-    if len(tanks) >= 2:
+    frontline = list(dict.fromkeys(
+        list(tanks or []) + [e for e in (clean_enemies or []) if e in _FRONTLINE_JUGGERNAUTS]
+    ))
+    if len(frontline) >= 2:
         return {
             "id": "tank_frontline",
             "label": "Frontline / Tanques",
-            "detail": f"Múltiples tanques ({', '.join(tanks[:2])}): prioriza Derribar + DPS sostenido y % penetración.",
+            "detail": f"Múltiples frontline/colosos ({', '.join(frontline[:3])}): prioriza Corte (+8% daño > 60% HP) + DPS sostenido y % penetración.",
         }
-    if len(tanks) <= 1 and (len(divers) >= 2 or (len(divers) >= 1 and len(ap_enemies) >= 2)):
+    if len(frontline) <= 1 and (len(divers) >= 2 or (len(divers) >= 1 and len(ap_enemies) >= 2)):
         threats = list(dict.fromkeys(divers + ap_enemies))[:2]
         return {
             "id": "burst_squishy",

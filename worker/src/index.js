@@ -96,12 +96,21 @@ async function checkRateLimit(env, bucketKey, maxHits, windowSec) {
   return { ok: true, remaining: maxHits - row.hits - 1 };
 }
 
-async function riotGet(url, apiKey) {
-  const resp = await fetch(url, {
-    headers: { "X-Riot-Token": apiKey, Accept: "application/json" },
-  });
-  if (resp.status !== 200) return { status: resp.status, data: null };
-  return { status: 200, data: await resp.json() };
+async function riotGet(url, apiKey, retries = 1) {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const resp = await fetch(url, {
+      headers: { "X-Riot-Token": apiKey, Accept: "application/json" },
+    });
+    if (resp.status === 429 && attempt < retries) {
+      const ra = Number(resp.headers.get("Retry-After") || 1);
+      const waitMs = Math.min(2500, Math.max(500, Math.round(ra * 1000)));
+      await new Promise((r) => setTimeout(r, waitMs));
+      continue;
+    }
+    if (resp.status !== 200) return { status: resp.status, data: null };
+    return { status: 200, data: await resp.json() };
+  }
+  return { status: 429, data: null };
 }
 
 function fmtLeagueEntry(ent) {
@@ -339,8 +348,20 @@ async function handleProfile(request, env, url) {
   if (accRes.status === 401 || accRes.status === 403) {
     return jsonResp({ ok: false, error: "Clave Riot API en el servidor expiró o fue rechazada." }, 502);
   }
+  if (accRes.status === 429) {
+    return jsonResp(
+      { ok: false, error: "⏳ Límite temporal de Riot API alcanzado; espera unos segundos y vuelve a intentar." },
+      429
+    );
+  }
+  if (accRes.status === 404) {
+    return jsonResp({ ok: false, error: `No se encontró la cuenta ${parsed.full} (HTTP 404).` }, 404);
+  }
   if (accRes.status !== 200 || !accRes.data?.puuid) {
-    return jsonResp({ ok: false, error: `No se encontró la cuenta ${parsed.full} (HTTP ${accRes.status}).` }, 404);
+    return jsonResp(
+      { ok: false, error: `Error temporal de Riot API (HTTP ${accRes.status}); intenta en unos segundos.` },
+      502
+    );
   }
   const puuid = accRes.data.puuid;
   const canonicalId = `${accRes.data.gameName || parsed.gameName}#${accRes.data.tagLine || parsed.tagLine}`;
@@ -438,6 +459,7 @@ async function handleScout(request, env) {
   const now = Math.floor(Date.now() / 1000);
   const ttl = Number(env.SCOUT_CACHE_TTL_SEC || 1800);
   const results = {};
+  const recentIdsByPlayer = {};
 
   for (const item of rawList) {
     const parsed = parseRiotId(item);
@@ -454,13 +476,24 @@ async function handleScout(request, env) {
       .first();
     if (cached && cached.expires_at > now) {
       try {
-        results[parsed.full] = JSON.parse(cached.payload_json);
-        continue;
+        const parsedCache = JSON.parse(cached.payload_json);
+        if (Array.isArray(parsedCache.recent_ids)) {
+          recentIdsByPlayer[parsed.full] = parsedCache.recent_ids;
+          const { recent_ids: _omit, ...pubInfo } = parsedCache;
+          results[parsed.full] = pubInfo;
+          continue;
+        }
       } catch (_) {}
     }
 
-    const lg = await riotGet(`https://${platHost}/lol/league/v4/entries/by-puuid/${puuid}`, env.RIOT_API_KEY);
+    const [lg, idsRes] = await Promise.all([
+      riotGet(`https://${platHost}/lol/league/v4/entries/by-puuid/${puuid}`, env.RIOT_API_KEY),
+      riotGet(`https://${regHost}/lol/match/v5/matches/by-puuid/${puuid}/ids?start=0&count=10`, env.RIOT_API_KEY),
+    ]);
     const entries = Array.isArray(lg.data) ? lg.data : [];
+    const recentIds = Array.isArray(idsRes.data) ? idsRes.data.slice(0, 10) : [];
+    recentIdsByPlayer[parsed.full] = recentIds;
+
     const solo = entries.find((e) => e.queueType === "RANKED_SOLO_5x5") || entries[0] || null;
     let info = { rank: "Sin rango", tier: "unranked", wr: null, games: 0, tag: null, tag_type: null };
     if (solo) {
@@ -480,8 +513,59 @@ async function handleScout(request, env) {
     await env.DB.prepare(
       "INSERT INTO scout_cache (puuid, payload_json, expires_at) VALUES (?, ?, ?) ON CONFLICT(puuid) DO UPDATE SET payload_json = excluded.payload_json, expires_at = excluded.expires_at"
     )
-      .bind(puuid, JSON.stringify(info), now + ttl)
+      .bind(puuid, JSON.stringify({ ...info, recent_ids: recentIds }), now + ttl)
       .run();
+  }
+
+  // Detección ligera de Premades / Dúos: >= 2 matchIds compartidos en las últimas 10 partidas
+  const playerNames = Object.keys(recentIdsByPlayer);
+  const adj = {};
+  const sharedMap = {};
+  for (const p of playerNames) adj[p] = new Set();
+  for (let i = 0; i < playerNames.length; i++) {
+    const a = playerNames[i];
+    const setA = new Set(recentIdsByPlayer[a] || []);
+    if (setA.size < 2) continue;
+    for (let j = i + 1; j < playerNames.length; j++) {
+      const b = playerNames[j];
+      const listB = recentIdsByPlayer[b] || [];
+      let common = 0;
+      for (const mid of listB) {
+        if (setA.has(mid)) common++;
+      }
+      if (common >= 2) {
+        adj[a].add(b);
+        adj[b].add(a);
+        sharedMap[a] = Math.max(sharedMap[a] || 0, common);
+        sharedMap[b] = Math.max(sharedMap[b] || 0, common);
+      }
+    }
+  }
+  const visited = new Set();
+  let groupId = 0;
+  for (const p of playerNames) {
+    if (visited.has(p) || adj[p].size === 0) continue;
+    groupId++;
+    const stack = [p];
+    const comp = [];
+    while (stack.length > 0) {
+      const cur = stack.pop();
+      if (visited.has(cur)) continue;
+      visited.add(cur);
+      comp.push(cur);
+      for (const nb of adj[cur]) {
+        if (!visited.has(nb)) stack.push(nb);
+      }
+    }
+    if (comp.length >= 2) {
+      for (const m of comp) {
+        if (results[m]) {
+          results[m].premade_group = groupId;
+          results[m].premade_size = comp.length;
+          results[m].premade_shared = sharedMap[m] || 2;
+        }
+      }
+    }
   }
   return jsonResp({ ok: true, results });
 }

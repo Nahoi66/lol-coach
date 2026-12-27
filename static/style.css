@@ -1023,11 +1023,39 @@ tr:last-child td { border-bottom: none; }
   visibility: visible;
   transform: translateX(-50%) translateY(0);
 }
+#dash-player-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  overflow: visible;
+}
 #dash-player-tags .htip-card {
   bottom: auto;
   top: calc(100% + 8px);
   left: 0;
   transform: translateY(-4px);
+}
+.premade-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: help;
+}
+.premade-pill.pm-g1 {
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  color: #7dd3fc;
+}
+.premade-pill.pm-g2 {
+  background: rgba(226, 177, 91, 0.18);
+  border: 1px solid rgba(226, 177, 91, 0.52);
+  color: #fde68a;
 }
 #dash-player-tags .htip-wrap:hover > .htip-card {
   transform: translateY(0);
@@ -2701,6 +2729,85 @@ body.compact-mode .mm-metrics {
   cursor: not-allowed !important;
   filter: grayscale(0.45);
   box-shadow: none !important;
+}
+
+/* 🎯 Ciclo de Hábito & Progreso Real (v1.3.0) */
+.habit-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+.habit-col {
+  background: rgba(11, 18, 34, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.habit-col-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #e2b15b;
+  letter-spacing: 0.01em;
+}
+.habit-sub {
+  font-size: 0.74rem;
+  margin-top: -3px;
+}
+.habit-evo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.habit-evo-box {
+  background: rgba(15, 24, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 8px;
+  padding: 7px 9px;
+  cursor: help;
+}
+.habit-evo-lbl { font-size: 0.71rem; color: var(--muted); }
+.habit-evo-val { font-size: 1.02rem; font-weight: 800; color: #f8fafc; font-variant-numeric: tabular-nums; margin-top: 1px; }
+.habit-evo-delta { font-size: 0.72rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.habit-evo-delta.hb-good { color: #34d399; }
+.habit-evo-delta.hb-bad { color: #f87171; }
+.habit-evo-delta.hb-flat { color: var(--muted); }
+.habit-mu-hdr { font-size: 0.73rem; font-weight: 700; margin-bottom: 4px; }
+.habit-mu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(15, 24, 42, 0.65);
+  margin-bottom: 4px;
+  font-size: 0.79rem;
+}
+.habit-mu-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.habit-mu-right { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.77rem; }
+.habit-mu-none, .habit-empty { font-size: 0.78rem; line-height: 1.45; }
+.habit-sess-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.habit-sess-badge.hb-sess-good { background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+.habit-sess-badge.hb-sess-warn { background: rgba(234, 179, 8, 0.16); border: 1px solid rgba(234, 179, 8, 0.45); color: #fde047; }
+.habit-sess-badge.hb-sess-bad { background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.5); color: #fca5a5; }
+.habit-sess-badge.hb-sess-idle { background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.35); color: #cbd5e1; }
+.habit-sess-stats { font-size: 0.8rem; font-weight: 700; color: #e2e8f0; }
+.habit-sess-advice { font-size: 0.79rem; color: #cbd5e1; line-height: 1.45; }
+@media (max-width: 960px) {
+  .habit-grid { grid-template-columns: 1fr; }
 }
 .hm-pill-d { color: #fca5a5; font-size: 0.75rem; font-weight: 700; }
 .hm-pill-k { color: #fde047; font-size: 0.75rem; font-weight: 700; margin-left: 10px; }

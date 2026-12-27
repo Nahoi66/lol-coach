@@ -1501,3 +1501,240 @@ def build_live_micro_challenge(live_data: dict, pink_bought: bool = False) -> di
         "status": "ok" if ok else "warn",
         "badge": "✅ En meta" if ok else "⏳ Rota más",
     }
+
+
+def _norm_habit_role(raw: str | None) -> str:
+    s = str(raw or "").strip().lower()
+    if s in ("top",):
+        return "Top"
+    if s in ("jungla", "jungle", "jg"):
+        return "Jungla"
+    if s in ("mid", "middle"):
+        return "Mid"
+    if s in ("support", "sup", "soporte", "utility"):
+        return "Support"
+    return "ADC"
+
+
+def build_habit_cycle_summary(
+    queue_filter: str = "Solo/Dúo",
+    main_role: str = "ADC",
+    rows_override: list[dict] | None = None,
+    details_override: dict | None = None,
+    now_dt: datetime | None = None,
+) -> dict:
+    """
+    Feature Estrella v1.3.0: 🎯 Ciclo de Hábito & Progreso Real (100% datos locales, 0 llamadas a Riot API).
+    Universal para los 5 roles (TOP, JUNGLA, MID, ADC, SOPORTE), aislado por cuenta, cola y rol principal.
+    """
+    q_norm = _normalize_queue_name(queue_filter)
+    role_norm = _norm_habit_role(main_role)
+    role_es_map = {"Top": "TOP", "Jungla": "JUNGLA", "Mid": "MID", "ADC": "ADC", "Support": "SOPORTE"}
+    role_es = role_es_map.get(role_norm, role_norm.upper())
+    is_sup = role_norm == "Support"
+
+    all_q_rows = list(rows_override) if rows_override is not None else read_history(queue_filter=q_norm)
+    # Orden cronológico ascendente (más antigua -> más reciente)
+    all_q_rows.sort(key=lambda r: str(r.get("Fecha") or ""))
+    details = details_override if details_override is not None else _load_match_details()
+    now_ref = now_dt or datetime.now()
+
+    role_rows = [r for r in all_q_rows if _norm_habit_role(r.get("Rol")) == role_norm]
+
+    # ── 1) 📈 Evolución Real (Recientes vs. Anteriores en tu rol principal) ─────
+    if len(role_rows) >= 6:
+        half = min(10, len(role_rows) // 2)
+        subset = role_rows[-(half * 2) :]
+        prev_grp = subset[:half]
+        rec_grp = subset[half:]
+
+        def _avg(grp: list[dict], key: str, default_val: float = 0.0) -> float:
+            vals = []
+            for g in grp:
+                v = g.get(key)
+                if v == "" or v is None:
+                    continue
+                try:
+                    vals.append(float(v))
+                except Exception:
+                    pass
+            return (sum(vals) / len(vals)) if vals else default_val
+
+        def _wr(grp: list[dict]) -> float:
+            known = [g for g in grp if str(g.get("Resultado", "")).strip().upper() in ("V", "D")]
+            if not known:
+                return 0.0
+            wins = sum(1 for g in known if str(g.get("Resultado", "")).strip().upper() == "V")
+            return (wins / len(known)) * 100.0
+
+        def _mk_delta(label: str, cur_v: float, prev_v: float, fmt: str, suffix: str, lower_better: bool = False) -> dict:
+            diff = cur_v - prev_v
+            if abs(diff) < (0.05 if "1f" in fmt else 0.5):
+                state = "flat"
+                sign = ""
+            else:
+                improved = (diff < 0) if lower_better else (diff > 0)
+                state = "good" if improved else "bad"
+                sign = "+" if diff > 0 else ""
+            return {
+                "label": label,
+                "recent": f"{cur_v:{fmt}}{suffix}",
+                "previous": f"{prev_v:{fmt}}{suffix}",
+                "delta": f"{sign}{diff:{fmt}}{suffix}",
+                "state": state,
+                "lower_better": lower_better,
+            }
+
+        if is_sup:
+            metrics_evo = [
+                _mk_delta("Visión/p", _avg(rec_grp, "Vision"), _avg(prev_grp, "Vision"), ".1f", "", False),
+                _mk_delta("Pinks/p", _avg(rec_grp, "Pinks"), _avg(prev_grp, "Pinks"), ".1f", "", False),
+                _mk_delta("KP%", _avg(rec_grp, "KP"), _avg(prev_grp, "KP"), ".0f", "%", False),
+                _mk_delta("Muertes/p", _avg(rec_grp, "D"), _avg(prev_grp, "D"), ".1f", "", True),
+            ]
+        else:
+            metrics_evo = [
+                _mk_delta("CS/m", _avg(rec_grp, "CS_min"), _avg(prev_grp, "CS_min"), ".1f", "", False),
+                _mk_delta("Muertes/p", _avg(rec_grp, "D"), _avg(prev_grp, "D"), ".1f", "", True),
+                _mk_delta("Visión/p", _avg(rec_grp, "Vision"), _avg(prev_grp, "Vision"), ".1f", "", False),
+                _mk_delta("WR%", _wr(rec_grp), _wr(prev_grp), ".0f", "%", False),
+            ]
+        evolution = {
+            "available": True,
+            "role_es": role_es,
+            "half": half,
+            "subtitle": f"Últimas {half}p vs. {half}p anteriores en {role_es} · historial acumulado ({half * 2}p)",
+            "metrics": metrics_evo,
+        }
+    else:
+        evolution = {
+            "available": False,
+            "role_es": role_es,
+            "half": 0,
+            "subtitle": f"Necesitas al menos 6 partidas en {role_es} ({q_norm}) para medir tu evolución (llevas {len(role_rows)}).",
+            "metrics": [],
+        }
+
+    # ── 2) ⚔️ Tus Matchups Personales (Candidatos a Ban vs. Mejores Rivales) ────
+    opp_stats: dict[str, dict] = {}
+    for g in role_rows:
+        res = str(g.get("Resultado", "") or "").strip().upper()
+        if res not in ("V", "D"):
+            continue
+        c_mine = normalize_champ_name(g.get("Champ", ""))
+        mid = str(g.get("Match_ID", "") or "").strip()
+        legacy_key = f"{g.get('Fecha', '')}|{c_mine}"
+        det = (details.get(mid) if mid else None) or details.get(legacy_key)
+        if not isinstance(det, dict):
+            continue
+        allies_list = det.get("allies") or []
+        enemies_list = det.get("enemies") or []
+        me_idx = next((i for i, p in enumerate(allies_list) if isinstance(p, dict) and p.get("is_me")), -1)
+        if me_idx < 0 or me_idx >= len(enemies_list):
+            continue
+        opp_p = enemies_list[me_idx]
+        opp_name = normalize_champ_name((opp_p or {}).get("champion", ""))
+        if not opp_name or opp_name == "Sin elegir":
+            continue
+        st = opp_stats.setdefault(opp_name, {"champ": opp_name, "wins": 0, "losses": 0, "games": 0})
+        st["games"] += 1
+        if res == "V":
+            st["wins"] += 1
+        else:
+            st["losses"] += 1
+
+    repeated = [
+        {
+            **st,
+            "wr_pct": int(round((st["wins"] / st["games"]) * 100.0)),
+            "icon": get_champion_icon(st["champ"]),
+        }
+        for st in opp_stats.values()
+        if st["games"] >= 2
+    ]
+    ban_candidates = sorted(
+        [x for x in repeated if x["wr_pct"] < 50],
+        key=lambda x: (x["wr_pct"], -x["losses"], -x["games"], x["champ"]),
+    )[:3]
+    ban_names = {x["champ"] for x in ban_candidates}
+    dominated = sorted(
+        [x for x in repeated if x["wr_pct"] >= 50 and x["champ"] not in ban_names],
+        key=lambda x: (-x["wr_pct"], -x["wins"], -x["games"], x["champ"]),
+    )[:3]
+
+    matchups = {
+        "has_data": bool(ban_candidates or dominated),
+        "role_es": role_es,
+        "ban_candidates": ban_candidates,
+        "dominated": dominated,
+        "empty_note": f"Se desbloquea al repetir rivales directos (≥ 2p) en {role_es} ({q_norm}).",
+    }
+
+    # ── 3) 🔋 Salud de Sesión (últimas 4 horas en la cola activa) ───────────────
+    sess_rows: list[dict] = []
+    for g in all_q_rows:
+        f_str = str(g.get("Fecha") or "").strip()
+        try:
+            dt = datetime.strptime(f_str, "%Y-%m-%d %H:%M")
+            diff_min = (now_ref - dt).total_seconds() / 60.0
+            if 0 <= diff_min <= 240.0:
+                sess_rows.append(g)
+        except Exception:
+            continue
+
+    base_pool = role_rows if len(role_rows) >= 3 else all_q_rows
+    base_avg_d = (
+        sum(float(g.get("D", 0) or 0) for g in base_pool) / len(base_pool)
+        if base_pool
+        else 5.0
+    )
+
+    if not sess_rows:
+        session_health = {
+            "status": "idle",
+            "badge": "⚪ Sesión sin iniciar hoy",
+            "stats_line": f"0 partidas en {q_norm} en las últimas 4h",
+            "advice": "Arranca enfocado en tu objetivo #1 del Plan por Etapa y cierra el bloque de 3 con cabeza fría.",
+            "games": 0,
+        }
+    else:
+        sn = len(sess_rows)
+        sw = sum(1 for g in sess_rows if str(g.get("Resultado", "")).strip().upper() == "V")
+        sl = sum(1 for g in sess_rows if str(g.get("Resultado", "")).strip().upper() == "D")
+        s_avg_d = round(sum(float(g.get("D", 0) or 0) for g in sess_rows) / sn, 1)
+        s_streak = compute_loss_streak(sess_rows)
+
+        if s_streak >= 3 or (s_streak >= 2 and s_avg_d >= base_avg_d + 1.5) or (sn >= 5 and sl > sw and s_avg_d > base_avg_d + 1.0):
+            s_status = "bad"
+            s_badge = "🔴 Riesgo de fatiga / Tilt"
+            s_advice = (
+                f"Llevas {s_streak} derrotas seguidas con {s_avg_d} muertes/p (tu promedio: {base_avg_d:.1f}). "
+                "Haz una pausa de 10–15 minutos o cierra sesión para proteger tu PL."
+                if s_streak >= 2
+                else f"Sesión larga ({sn}p) con muertes por encima de tu promedio ({s_avg_d} vs {base_avg_d:.1f}). Descansa antes de volver a encolar."
+            )
+        elif sw >= sl and s_streak <= 1 and s_avg_d <= base_avg_d + 0.8:
+            s_status = "good"
+            s_badge = "🟢 En forma"
+            s_advice = f"Buen ritmo hoy ({sw}V-{sl}D · {s_avg_d} muertes/p). Mantén disciplina de visión y tu pool de confort."
+        else:
+            s_status = "warn"
+            s_badge = "🟡 Ritmo regular"
+            s_advice = f"Sesión pareja ({sw}V-{sl}D · {s_avg_d} muertes/p). Evita autopiloto en la próxima partida y revisa tus muertes clave."
+
+        session_health = {
+            "status": s_status,
+            "badge": s_badge,
+            "stats_line": f"{sw}V {sl}D en últimas 4h · {s_avg_d} muertes/p",
+            "advice": s_advice,
+            "games": sn,
+        }
+
+    return {
+        "queue": q_norm,
+        "role": role_norm,
+        "role_es": role_es,
+        "evolution": evolution,
+        "matchups": matchups,
+        "session_health": session_health,
+    }

@@ -511,16 +511,31 @@ def build_stage_improvement_plan(
             ],
         })
     if vis_gap >= 0.08:
+        if is_sup or is_jg:
+            vis_late_title = "Visión profunda antes de objetivos tardíos"
+            vis_late_actions = [
+                "Asegura visión en los accesos a Barón y Dragón Anciano 1 minuto antes de que salgan.",
+                "Limpia centinelas enemigos en grupo sin facecheckear arbustos oscuros.",
+            ]
+        elif main_role == "Top":
+            vis_late_title = "Visión de flanco en línea lateral"
+            vis_late_actions = [
+                "Coloca visión en las entradas de jungla antes de empujar línea lateral o hacer splitpush.",
+                "Guarda un ángulo seguro de Teletransporte o flanco hacia Barón y Dragón.",
+            ]
+        else:
+            vis_late_title = "Visión segura con Talismán Azul"
+            vis_late_actions = [
+                "Usa Alteración Visión Lejana (Talismán Azul) en enfriamiento para revelar arbustos y fosos sin hacer facecheck.",
+                "Compra 1 Pink defensivo de flanco para cubrir tu espalda; nunca te adelantes solo a wardear.",
+            ]
         late_other_cands.append({
             "theme": "other",
             "gap": vis_gap,
             "below_cur": role_vision < vis_cur,
-            "title": "Visión profunda antes de objetivos tardíos",
+            "title": vis_late_title,
             "metric": f"{role_vision} vis/p · Meta {nxt_lbl}: {int(vis_target)}+",
-            "actions": [
-                "Asegura visión en los accesos a Barón y Dragón Anciano 1 minuto antes de que salgan.",
-                "Limpia centinelas enemigos en grupo sin facecheckear arbustos oscuros.",
-            ],
+            "actions": vis_late_actions,
         })
     if is_sup and kp_gap >= 0.06:
         late_other_cands.append({
@@ -1316,8 +1331,18 @@ def fetch_riot_api_profile_analysis(
                 timeout=18.0,
             )
             w_data = w_resp.json() if w_resp.content else {}
+            if w_resp.status_code == 429:
+                return {
+                    "ok": False,
+                    "status": 429,
+                    "error": w_data.get("error") or "⏳ Límite temporal de Riot API alcanzado; espera unos segundos y vuelve a intentar.",
+                }
             if w_resp.status_code != 200 or not w_data.get("ok"):
-                return {"ok": False, "error": w_data.get("error") or f"Error del servidor remoto (HTTP {w_resp.status_code})."}
+                return {
+                    "ok": False,
+                    "status": w_resp.status_code,
+                    "error": w_data.get("error") or f"Error del servidor remoto (HTTP {w_resp.status_code}).",
+                }
             puuid = str(w_data["puuid"])
             canonical_id = str(w_data.get("riot_id") or riot_id)
             icon_id = w_data.get("profile_icon_id")
@@ -1344,9 +1369,13 @@ def fetch_riot_api_profile_analysis(
         )
         st, acc_data = _riot_get(acc_url, key)
         if st == 401 or st == 403:
-            return {"ok": False, "error": "Tu clave Riot API expiró o no es válida (las claves de desarrollo duran 24h)."}
+            return {"ok": False, "status": st, "error": "Tu clave Riot API expiró o no es válida (las claves de desarrollo duran 24h)."}
+        if st == 429:
+            return {"ok": False, "status": 429, "error": "⏳ Límite temporal de Riot API alcanzado; espera unos segundos y vuelve a intentar."}
+        if st == 404:
+            return {"ok": False, "status": 404, "error": f"No se encontró la cuenta {riot_id} en la API de Riot (HTTP 404)."}
         if st != 200 or not isinstance(acc_data, dict) or not acc_data.get("puuid"):
-            return {"ok": False, "error": f"No se encontró la cuenta {riot_id} en la API de Riot (HTTP {st})."}
+            return {"ok": False, "status": st, "error": f"Error temporal al consultar la API de Riot (HTTP {st}); intenta en unos segundos."}
 
         puuid = acc_data["puuid"]
         canonical_id = f"{acc_data.get('gameName', game_name)}#{acc_data.get('tagLine', tag_line)}"
@@ -2221,6 +2250,56 @@ _scout_in_flight: set[str] = set()
 def get_cached_scouting(match_sig: str) -> dict[str, dict]:
     with _scout_lock:
         return dict(_scout_cache.get(match_sig, {}))
+
+
+def detect_premade_groups(recent_ids_by_player: dict[str, list[str]], min_shared: int = 2) -> dict[str, dict]:
+    """
+    Agrupa jugadores que comparten >= min_shared matchIds idénticos en sus últimas 10 partidas.
+    Devuelve {player_name: {"premade_group": 1..N, "premade_size": k, "premade_shared": m}}.
+    """
+    names = list(recent_ids_by_player.keys())
+    adj: dict[str, set[str]] = {n: set() for n in names}
+    shared_max: dict[str, int] = {}
+    for i in range(len(names)):
+        a = names[i]
+        set_a = {str(x).strip() for x in (recent_ids_by_player.get(a) or []) if x}
+        if len(set_a) < min_shared:
+            continue
+        for j in range(i + 1, len(names)):
+            b = names[j]
+            set_b = {str(x).strip() for x in (recent_ids_by_player.get(b) or []) if x}
+            common = len(set_a & set_b)
+            if common >= min_shared:
+                adj[a].add(b)
+                adj[b].add(a)
+                shared_max[a] = max(shared_max.get(a, 0), common)
+                shared_max[b] = max(shared_max.get(b, 0), common)
+    visited: set[str] = set()
+    out: dict[str, dict] = {}
+    gid = 0
+    for n in names:
+        if n in visited or not adj[n]:
+            continue
+        gid += 1
+        stack = [n]
+        comp: list[str] = []
+        while stack:
+            cur = stack.pop()
+            if cur in visited:
+                continue
+            visited.add(cur)
+            comp.append(cur)
+            for nb in adj[cur]:
+                if nb not in visited:
+                    stack.append(nb)
+        if len(comp) >= 2:
+            for m in comp:
+                out[m] = {
+                    "premade_group": gid,
+                    "premade_size": len(comp),
+                    "premade_shared": shared_max.get(m, min_shared),
+                }
+    return out
 
 
 def scout_enemies_async(enemies: list[dict], region: str, api_key: str, match_sig: str):

@@ -35,6 +35,7 @@ from config import (
 )
 from feedback import save_and_send_feedback
 from history import (
+    build_habit_cycle_summary,
     build_live_micro_challenge,
     compute_adaptive_level,
     ensure_history_file,
@@ -965,6 +966,10 @@ def api_state():
             "goals": (saved_prof.get("diagnosis") or {}).get("goals") or [],
             "champions": champs_out,
             "loss_streak": loss_streak,
+            "habit_cycle": build_habit_cycle_summary(
+                queue_filter="Flexible" if dash_queue == "flex" else "Solo/Dúo",
+                main_role=pm.get("role", saved_prof.get("main_role", "ADC")),
+            ),
         }
     else:
         snapshot["profile_dashboard"] = None
