@@ -714,7 +714,7 @@
           </div>
           <div class="set-version-row">
             <div class="set-version-info">
-              <strong id="set-app-version" style="color:#e5c07b;">v1.3.0</strong>
+              <strong id="set-app-version" style="color:#e5c07b;">v1.3.1</strong>
               <span class="muted">·</span>
               <span id="set-version-state" class="muted">Estás al día</span>
             </div>
@@ -741,6 +741,14 @@
             <label class="set-field-label">Webhook de Discord</label>
             <input id="set-discord" class="input-field" type="password" placeholder="https://discord.com/api/webhooks/..." />
           </div>
+          <div class="set-item-row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+            <div class="set-item-copy">
+              <div class="set-item-title">Re-sincronizar datos limpios</div>
+              <div class="set-item-sub">Borra historial y caché de esta cuenta y descarga todo de cero (conserva tus preferencias y notas)</div>
+            </div>
+            <button id="btn-reset-account-data" class="btn btn-secondary" type="button" style="padding:5px 11px;font-size:0.78rem;white-space:nowrap;" onclick="resetAccountDataClean()">🧹 Re-sincronizar</button>
+          </div>
+          <div id="set-reset-status" class="muted hidden" style="margin-top:6px;font-size:0.78rem;"></div>
         </details>
       </div>
 

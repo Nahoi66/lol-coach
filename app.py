@@ -157,6 +157,26 @@ _last_defensive_item: str | None = None
 _last_defensive_alert_ts = 0.0
 _locked_core_slots: list[dict] | None = None
 _game_pink_bought = False
+_seen_boots_id: str | None = None
+_manual_boots_mission_slot = False
+_BOOTS_TIER_RANK: dict[str, int] = {
+    "1001": 1,
+    "3006": 2, "3008": 2, "3009": 2, "3020": 2, "3047": 2, "3111": 2, "3158": 2,
+    "3168": 3, "3170": 3, "3171": 3, "3172": 3, "3173": 3, "3174": 3, "3175": 3,
+}
+
+
+def _track_seen_boots(item_ids: list) -> str | None:
+    """Recuerda el mayor itemID de botas visto en slots 0-5 durante la partida activa (workaround Riot #1211)."""
+    global _seen_boots_id
+    cur_rank = _BOOTS_TIER_RANK.get(str(_seen_boots_id or ""), 0)
+    for raw in item_ids or []:
+        sid = str(raw).strip()
+        rk = _BOOTS_TIER_RANK.get(sid, 0)
+        if rk >= cur_rank and rk > 0:
+            _seen_boots_id = sid
+            cur_rank = rk
+    return _seen_boots_id
 _game_start_announced = False
 _game_start_ts = 0.0
 _game_start_lp: dict | None = None
@@ -398,6 +418,7 @@ def _build_demo_state(mode: str, demo_role: str = "bottom") -> dict:
 def _background_poller():
     global _active_game_snapshot, _missed_live_polls, _last_defensive_item, _last_defensive_alert_ts
     global _locked_core_slots, _game_pink_bought, _game_start_announced, _game_start_ts, _game_start_lp
+    global _seen_boots_id, _manual_boots_mission_slot
     global _last_cs_role, _last_cs_direct_opponent, _last_cs_enemies_sig, _last_cs_change_ts
     sync_ddragon()
     load_ddragon_champions()
@@ -424,6 +445,8 @@ def _background_poller():
                 _last_defensive_alert_ts = 0.0
                 _locked_core_slots = None
                 _game_pink_bought = False
+                _seen_boots_id = None
+                _manual_boots_mission_slot = False
                 _game_start_announced = False
                 _game_start_ts = time.time()
                 # Detectar cola exacta (Solo/Dúo, Flexible, Normal, ARAM, Práctica)
@@ -452,6 +475,7 @@ def _background_poller():
             if me.get("has_pink_now"):
                 _game_pink_bought = True
             me["pink_bought"] = _game_pink_bought
+            _track_seen_boots(me.get("item_ids", []))
 
             game_mode = live_data.get("game_mode", "CLASSIC")
             effective_role = _last_cs_role or me["role"]
@@ -469,6 +493,8 @@ def _background_poller():
                 direct_opponent=_last_cs_direct_opponent,
                 current_gold=int(me.get("gold", 0) or 0),
                 my_stats=me,
+                seen_boots_id=_seen_boots_id,
+                boots_in_mission_slot=_manual_boots_mission_slot,
             )
             live_checklist = _build_live_checklist(live_data, _game_pink_bought)
 
@@ -630,6 +656,8 @@ def _background_poller():
                 _missed_live_polls = 0
                 _last_defensive_item = None
                 _locked_core_slots = None
+                _seen_boots_id = None
+                _manual_boots_mission_slot = False
                 voice_coach.reset_game_milestones()
 
         # 2) Verificar si estamos en Selección de Campeones (LCU API local)
@@ -817,6 +845,14 @@ def _maybe_auto_enrich_pending_ranked(queue_name: str) -> None:
                 _auto_enrich_in_flight.discard(queue_name)
 
     threading.Thread(target=_run, daemon=True).start()
+
+
+@app.route("/api/mark-boots-mission", methods=["POST"])
+def api_mark_boots_mission():
+    """Respaldo manual para marcar Botas como completadas en slot 8 de Misión Bot 2026 (Riot #1211)."""
+    global _manual_boots_mission_slot
+    _manual_boots_mission_slot = True
+    return jsonify({"ok": True, "boots_in_mission_slot": True})
 
 
 @app.route("/api/clear-last-match", methods=["POST"])
@@ -1041,7 +1077,14 @@ def api_settings():
 
     if updates:
         update_env_values(updates)
-        if "MAIN_POOL" in updates:
+        if "ACCOUNT_NAME" in updates:
+            # Limpiar snapshots en memoria al cambiar de cuenta para no mostrar datos de la cuenta anterior
+            with state_lock:
+                app_state["last_champ_select"] = None
+                app_state["last_in_game"] = None
+                app_state["last_match_meta"] = None
+            rebuild_coach_memory(write_disk=True)
+        elif "MAIN_POOL" in updates:
             rebuild_coach_memory(write_disk=True)
 
     prefs = load_preferences()
@@ -1061,6 +1104,105 @@ def api_settings():
             "preferences": prefs,
         }
     )
+
+
+@app.route("/api/reset-account-data", methods=["POST"])
+def api_reset_account_data():
+    """
+    Limpia únicamente los datos cacheados/historial de la cuenta activa (conservando preferences.json y match_notes.json)
+    y re-descarga de cero desde el Worker/Riot API con ?refresh=1.
+    """
+    import shutil
+    acc_dir = config.get_account_data_dir()
+    removed = []
+    for fname in (
+        "historial.csv",
+        "match_details.json",
+        "coach_memory.json",
+        "profile_analysis.json",
+        "profile_analysis_flex.json",
+    ):
+        p = acc_dir / fname
+        if p.exists():
+            try:
+                p.unlink()
+                removed.append(fname)
+            except Exception:
+                pass
+    cache_sub = acc_dir / "cache"
+    if cache_sub.exists() and cache_sub.is_dir():
+        try:
+            shutil.rmtree(cache_sub, ignore_errors=True)
+            removed.append("cache/")
+        except Exception:
+            pass
+
+    with state_lock:
+        app_state["last_champ_select"] = None
+        app_state["last_in_game"] = None
+        app_state["last_match_meta"] = None
+        app_state["last_updated"] = datetime.now().strftime("%H:%M:%S")
+
+    target_id = config.ACCOUNT_NAME
+    if not target_id or target_id.lower() == "tunombre#las":
+        return jsonify({
+            "ok": True,
+            "removed": removed,
+            "reanalyzed": False,
+            "message": "Datos locales limpiados. Configura tu Riot ID (Nombre#TAG) para descargar tu historial fresco.",
+        })
+
+    if not (config.RIOT_API_KEY or config.WORKER_URL):
+        return jsonify({
+            "ok": True,
+            "removed": removed,
+            "reanalyzed": False,
+            "message": "Datos locales limpiados. Abre LoL o configura tu API para re-analizar.",
+        })
+
+    # Re-descargar Solo/Dúo con force_refresh=True (?refresh=1)
+    solo_res = fetch_riot_api_profile_analysis(
+        target_id, config.ACCOUNT_REGION, config.RIOT_API_KEY, queue_type="solo", force_refresh=True
+    )
+    reanalyzed_queues = []
+    if solo_res.get("ok"):
+        from visual_icons import get_champion_icon
+        for c_row in solo_res.get("champions", []) or []:
+            c_row["icon"] = get_champion_icon(c_row.get("champ"))
+        diag = generate_profile_diagnosis(solo_res)
+        save_profile_analysis(solo_res, diag)
+        reanalyzed_queues.append("Solo/Dúo")
+
+    # Re-descargar Flexible también si existe en la cuenta
+    flex_res = fetch_riot_api_profile_analysis(
+        target_id, config.ACCOUNT_REGION, config.RIOT_API_KEY, queue_type="flex", force_refresh=True
+    )
+    if flex_res.get("ok"):
+        from visual_icons import get_champion_icon
+        for c_row in flex_res.get("champions", []) or []:
+            c_row["icon"] = get_champion_icon(c_row.get("champ"))
+        f_diag = generate_profile_diagnosis(flex_res)
+        f_full = {**flex_res, "diagnosis": f_diag, "analyzed_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
+        try:
+            import json as _json
+            fp = config.get_profile_analysis_path("flex")
+            fp.parent.mkdir(parents=True, exist_ok=True)
+            fp.write_text(_json.dumps(f_full, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+        reanalyzed_queues.append("Flexible")
+
+    if not reanalyzed_queues:
+        err = solo_res.get("error") or flex_res.get("error") or "No se pudo descargar el perfil tras limpiar."
+        return jsonify({"ok": False, "removed": removed, "error": err}), 400
+
+    return jsonify({
+        "ok": True,
+        "removed": removed,
+        "reanalyzed": True,
+        "queues": reanalyzed_queues,
+        "message": f"Datos limpiados y re-sincronizados de cero ({', '.join(reanalyzed_queues)}).",
+    })
 
 
 @app.route("/api/analyze-profile", methods=["GET", "POST"])

@@ -1770,14 +1770,28 @@ def get_champ_select_advice(
                 )
 
     # Ventanas de castigo flexibles según rival directo (calibradas al rol real: jamás farmear en Support)
+    def _opp_key_ability(opp_name: str | None) -> str:
+        if not opp_name:
+            return "su habilidad clave"
+        try:
+            from meta_loader import load_meta_patch
+            ka_map = (load_meta_patch() or {}).get("key_abilities") or {}
+            hit = ka_map.get(opp_name) or ka_map.get(normalize_champ_name(opp_name))
+            if hit:
+                return str(hit).strip()
+        except Exception:
+            pass
+        return "su habilidad de engage/CC"
+
     punish_pair = get_opponent_punish_window(opp)
+    opp_ka = _opp_key_ability(opp)
     if role == "Support":
         if punish_pair and not any(k in (punish_pair[0] + " " + punish_pair[1]).lower() for k in ("farmea", "farmear", "cs", "súbdito", "subdito")):
             plan = [punish_pair[0], punish_pair[1]]
         elif opp:
             plan = [
-                f"Castigar: pelea el nivel 2 en botlane (3 melees de la 2ª oleada), controla arbustos y castiga a {opp} cada vez que gaste su habilidad clave.",
-                f"Respetar: si {opp} tiene ventaja de oleada o engage listo, protege a tu ADC, mantén visión en río/tribush y guarda tu CC para peel o contra-engage.",
+                f"Castigar: pelea el nivel 2 en botlane (3 melees de la 2ª oleada), controla arbustos y castiga a {opp} cada vez que gaste {opp_ka}.",
+                f"Respetar: si {opp} tiene ventaja de oleada o {opp_ka} disponible, protege a tu ADC, mantén visión en río/tribush y guarda tu CC para peel o contra-engage.",
             ]
         else:
             plan = [
@@ -1789,8 +1803,8 @@ def get_champ_select_advice(
             plan = [punish_pair[0], punish_pair[1]]
         elif opp:
             plan = [
-                f"Castigar: busca nivel 2 primero y castiga a {opp} cada vez que gaste su habilidad principal en la oleada.",
-                f"Respetar: si {opp} mantiene ventaja de oleada o todos sus enfriamientos, farmea seguro y guarda visión en río.",
+                f"Castigar: busca nivel 2 primero y castiga a {opp} cada vez que gaste {opp_ka} en la oleada.",
+                f"Respetar: si {opp} mantiene ventaja de oleada o {opp_ka} disponible, farmea seguro y guarda visión en río.",
             ]
 
     # Enriquecimiento opcional con Gemini si GEMINI_API_KEY o WORKER_URL está configurada (respeta debounce allow_gemini)
@@ -2746,6 +2760,8 @@ def get_live_build_advice(
     current_gold: int = 0,
     is_demo: bool = False,
     my_stats: dict | None = None,
+    seen_boots_id: str | None = None,
+    boots_in_mission_slot: bool = False,
 ) -> dict:
     """FASE 2: Build dinámica en vivo (Botas + Núcleo 1/2 + 3/4/5 situacional)."""
     me = my_stats if isinstance(my_stats, dict) else {}
@@ -3591,6 +3607,23 @@ def get_live_build_advice(
     if quest_item_6:
         ordered_slots.append(quest_item_6)
     ordered_slots = _dedup_unique_passives(ordered_slots)
+    # Workaround RiotGames/developer-relations #1211: al completar Misión Bot 2026,
+    # las Botas pasan al slot 8 (que liveclientdata 127.0.0.1:2999 no expone).
+    _BOOTS_ALL_IDS = {
+        "1001", "3006", "3008", "3009", "3020", "3047", "3111", "3158",
+        "3168", "3170", "3171", "3172", "3173", "3174", "3175",
+    }
+    has_any_boots_now = bool(owned_ids & _BOOTS_ALL_IDS)
+    seen_b = str(seen_boots_id or "").strip()
+    auto_boots_mission = (
+        role == "ADC"
+        and mode_upper == "CLASSIC"
+        and not has_any_boots_now
+        and seen_b in _BOOTS_ALL_IDS
+        and (len(owned_completed_ids) >= 1 or float(game_time_sec or 0.0) >= 600.0)
+    )
+    boots_moved_to_mission = bool(boots_in_mission_slot or auto_boots_mission)
+
     # Respetar Calzado Mágico: si el jugador lleva Magical Footwear (8304), no sugerir comprar Botas básicas (300g)
     raw_runes_str = " ".join(str(x) for x in (me.get("runes") or []) + [me.get("keystone_name") or "", me.get("sub_style_name") or ""]).lower()
     has_magical_footwear = (
@@ -3600,7 +3633,7 @@ def get_live_build_advice(
     )
     boots_hint = (
         None
-        if (has_magical_footwear or boots_before_core1 or str(boots_obj.get("id") or "") in owned_ids)
+        if (has_magical_footwear or boots_before_core1 or has_any_boots_now or boots_moved_to_mission)
         else "💡 Botas básicas (300g) en un back temprano si te sobra oro."
     )
     # Asegurar coherencia 100%: ninguna razón puede mencionar ítems que no estén en la build actual
@@ -3611,6 +3644,7 @@ def get_live_build_advice(
     for slot in ordered_slots:
         sid = str(slot.get("id") or "").strip()
         sname = str(slot.get("name") or "").strip().lower()
+        is_boots_slot = (slot is boots_obj)
         # Nota pasiva discreta de resistencias sobre el ítem de penetración correspondiente
         if threats.get("resistance_note_ad") and any(k in sname for k in pen_ad_keys):
             slot["passive_note"] = threats["resistance_note_ad"]
@@ -3618,13 +3652,20 @@ def get_live_build_advice(
             slot["passive_note"] = threats["resistance_note_ap"]
         else:
             slot["passive_note"] = None
-        # Coincidencia estricta: itemID exacto en inventario, o nombre completo exacto (sin fallbacks)
-        is_bought = (bool(sid) and sid in owned_ids) or (
-            not owned_ids and bool(sname) and sname in owned_exact_names
+        # Coincidencia estricta: itemID exacto en inventario, botas en slot de misión 2026, o nombre exacto
+        is_bought = (
+            (is_boots_slot and boots_moved_to_mission)
+            or (bool(sid) and sid in owned_ids)
+            or (not owned_ids and bool(sname) and sname in owned_exact_names)
         )
         if is_bought:
             slot["status"] = "bought"
-            slot["status_label"] = "✅ Comprado"
+            if is_boots_slot and boots_moved_to_mission and not has_any_boots_now:
+                slot["in_mission_slot"] = True
+                slot["status_label"] = "✅ Comprado (slot de misión)"
+            else:
+                slot["in_mission_slot"] = False
+                slot["status_label"] = "✅ Comprado"
             slot["recipe"] = None
             slot["buy_plan"] = None
         elif not next_assigned:
@@ -3638,6 +3679,14 @@ def get_live_build_advice(
             slot["status_label"] = "⏳ Pendiente"
             slot["recipe"] = get_item_components(sid, map_id=map_id, owned_ids=my_item_ids)
             slot["buy_plan"] = None
+
+    show_boots_mission_btn = (
+        role == "ADC"
+        and mode_upper == "CLASSIC"
+        and not is_demo
+        and boots_obj.get("status") != "bought"
+        and (len(owned_completed_ids) >= 1 or float(game_time_sec or 0.0) >= 600.0)
+    )
 
     is_full_build = bool(ordered_slots) and all(s.get("status") == "bought" for s in ordered_slots)
     full_build_advice = (
@@ -3665,6 +3714,7 @@ def get_live_build_advice(
         "quest_item_6": quest_item_6,
         "boots_hint": boots_hint,
         "boots_before_core1": boots_before_core1,
+        "show_boots_mission_btn": show_boots_mission_btn,
         "role_quest": get_role_quest_2026(role, game_mode),
         "support_evolution": support_evo,
         "full_build_advice": full_build_advice,

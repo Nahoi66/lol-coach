@@ -1658,12 +1658,16 @@ function renderLiveGame(data) {
 
   const liveBootsHint = document.getElementById('live-boots-hint');
   if (liveBootsHint) {
-    if (build.boots_hint) {
-      liveBootsHint.textContent = build.boots_hint;
+    if (build.boots_hint || build.show_boots_mission_btn) {
+      const hintSpan = build.boots_hint ? `<span>${build.boots_hint}</span>` : '';
+      const missionBtn = build.show_boots_mission_btn
+        ? `<button type="button" class="btn-chip" style="margin-left:8px;padding:1px 8px;font-size:0.72rem;" onclick="markBootsInMissionSlot()" title="Si ya completaste Misión Bot y Riot movió tus botas al slot 8">✓ Ya en slot de misión</button>`
+        : '';
+      liveBootsHint.innerHTML = `${hintSpan}${missionBtn}`;
       liveBootsHint.classList.remove('hidden');
     } else {
       liveBootsHint.classList.add('hidden');
-      liveBootsHint.textContent = '';
+      liveBootsHint.innerHTML = '';
     }
   }
 
@@ -2108,6 +2112,13 @@ function renderBlock(block) {
       </tr>
     `;
   }).join('');
+}
+
+async function markBootsInMissionSlot() {
+  try {
+    await fetch('/api/mark-boots-mission', { method: 'POST' });
+    fetchState();
+  } catch (e) {}
 }
 
 async function clearLastMatchSnapshot() {
@@ -3428,6 +3439,46 @@ function selectFlashKey(key) {
   if (pF) pF.classList.toggle('active', k === 'F');
 }
 
+async function resetAccountDataClean() {
+  const okConfirm = window.confirm(
+    '¿Limpiar el historial y caché local de tu cuenta activa y volver a descargar tus partidas reales de cero desde el servidor?\n\n(Tus preferencias y notas personales se conservarán intactas.)'
+  );
+  if (!okConfirm) return;
+  const btn = document.getElementById('btn-reset-account-data');
+  const st = document.getElementById('set-reset-status');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Limpiando...'; }
+  if (st) {
+    st.classList.remove('hidden');
+    st.style.color = '#93c5fd';
+    st.textContent = '⏳ Limpiando archivos locales y descargando tu historial fresco desde Riot API...';
+  }
+  try {
+    const res = await fetch('/api/reset-account-data', { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      if (st) {
+        st.style.color = '#fca5a5';
+        st.textContent = `⚠️ ${data.error || 'No se pudo re-sincronizar.'}`;
+      }
+      return;
+    }
+    if (st) {
+      st.style.color = '#6ee7b7';
+      st.textContent = `✅ ${data.message || 'Datos re-sincronizados de cero.'}`;
+    }
+    _lastIdleDashSig = '';
+    _lastBlockSig = '';
+    fetchState();
+  } catch (e) {
+    if (st) {
+      st.style.color = '#fca5a5';
+      st.textContent = '⚠️ Error de conexión local al re-sincronizar.';
+    }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🧹 Re-sincronizar'; }
+  }
+}
+
 async function openSettingsModal() {
   document.getElementById('set-status').textContent = '';
   try {
@@ -3579,6 +3630,9 @@ async function saveSettings() {
     if (data.ok) {
       document.getElementById('brand-account').textContent = data.account_name;
       document.getElementById('brand-region').textContent = data.account_region;
+      _lastIdleDashSig = '';
+      _lastBlockSig = '';
+      fetchState();
       statusEl.textContent = '✅ Perfil guardado correctamente.';
       setTimeout(() => closeModal('modal-settings'), 1200);
     }

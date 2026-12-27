@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 from dotenv import load_dotenv
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 
 
 def is_frozen() -> bool:
@@ -67,7 +67,8 @@ def get_account_slug(account_name: str | None = None) -> str:
 def _maybe_migrate_legacy_account_data(acc_dir: Path, slug: str, acc_name: str) -> None:
     """
     Migra una sola vez los archivos legados de la raíz (%APPDATA%\\EloForge\\) a accounts/<slug>/
-    SOLO si pertenecen a esta misma cuenta (evita mezclar cuentas distintas en el mismo PC).
+    SOLO si pertenecen verificadamente a esta misma cuenta (evita mezclar cuentas distintas).
+    Nunca copia coach_memory.json legado (se reconstruye limpio desde partidas verificadas).
     """
     if slug == "_default" or slug in _MIGRATED_ACCOUNTS:
         return
@@ -76,23 +77,71 @@ def _maybe_migrate_legacy_account_data(acc_dir: Path, slug: str, acc_name: str) 
         return
     legacy_prof = USER_DATA_DIR / "cache" / "profile_analysis.json"
     legacy_csv = USER_DATA_DIR / "historial.csv"
-    if not legacy_prof.exists() and not legacy_csv.exists():
+    if not legacy_prof.exists():
+        # Sin profile_analysis.json legado que acredite pertenencia de cuenta, jamás migrar archivos sueltos
         return
-    # Verificar pertenencia: si existe profile_analysis.json legado, debe coincidir el riot_id
-    if legacy_prof.exists():
-        try:
-            pdata = json.loads(legacy_prof.read_text(encoding="utf-8"))
-            legacy_rid = str(pdata.get("riot_id") or "").strip().lower()
-            if legacy_rid and legacy_rid != acc_name.strip().lower():
-                return  # Pertenece a otra cuenta -> jamás migrar aquí
-        except Exception:
-            return
+    try:
+        pdata = json.loads(legacy_prof.read_text(encoding="utf-8"))
+        legacy_rid = str(pdata.get("riot_id") or "").strip().lower()
+        if not legacy_rid or legacy_rid != acc_name.strip().lower():
+            return  # Pertenece a otra cuenta -> jamás migrar aquí
+    except Exception:
+        return
     import shutil
+    acc_l = acc_name.strip().lower()
+    acc_base = acc_l.split("#", 1)[0].strip()
+
+    # Filtrar match_details.json legado estrictamente a partidas donde aparece acc_name
+    legacy_det = USER_DATA_DIR / "cache" / "match_details.json"
+    verified_match_ids: set[str] = set()
+    if legacy_det.exists() and not (acc_dir / "match_details.json").exists():
+        try:
+            raw_dets = json.loads(legacy_det.read_text(encoding="utf-8"))
+            if isinstance(raw_dets, dict):
+                clean_dets = {}
+                for k, det in raw_dets.items():
+                    if not isinstance(det, dict):
+                        continue
+                    det_acc = str(det.get("account_name") or "").strip().lower()
+                    all_p = list(det.get("allies") or []) + list(det.get("enemies") or [])
+                    has_me = any(
+                        str(p.get("name") or "").strip().lower() in (acc_l, acc_base)
+                        for p in all_p
+                        if isinstance(p, dict)
+                    )
+                    if has_me or (det_acc and det_acc == acc_l):
+                        clean_dets[k] = det
+                        verified_match_ids.add(str(k))
+                if clean_dets:
+                    (acc_dir / "match_details.json").write_text(
+                        json.dumps(clean_dets, ensure_ascii=False), encoding="utf-8"
+                    )
+        except Exception:
+            pass
+
+    # Filtrar historial.csv legado conservando solo filas con Match_ID verificado (si hubo detalles)
+    if legacy_csv.exists() and not (acc_dir / "historial.csv").exists():
+        try:
+            import csv
+            with open(legacy_csv, "r", newline="", encoding="utf-8") as f:
+                reader = csv.DictReader(f)
+                fieldnames = reader.fieldnames or []
+                kept = []
+                for row in reader:
+                    mid = str(row.get("Match_ID") or "").strip()
+                    lkey = f"{row.get('Fecha', '')}|{row.get('Champ', '')}"
+                    if not verified_match_ids or (mid and mid in verified_match_ids) or (lkey in verified_match_ids):
+                        kept.append(row)
+            if kept and fieldnames:
+                with open(acc_dir / "historial.csv", "w", newline="", encoding="utf-8") as f:
+                    w = csv.DictWriter(f, fieldnames=fieldnames)
+                    w.writeheader()
+                    w.writerows(kept)
+        except Exception:
+            pass
+
     pairs = [
-        (legacy_csv, acc_dir / "historial.csv"),
-        (USER_DATA_DIR / "cache" / "match_details.json", acc_dir / "match_details.json"),
         (USER_DATA_DIR / "match_notes.json", acc_dir / "match_notes.json"),
-        (USER_DATA_DIR / "coach_memory.json", acc_dir / "coach_memory.json"),
         (legacy_prof, acc_dir / "profile_analysis.json"),
         (USER_DATA_DIR / "cache" / "profile_analysis_flex.json", acc_dir / "profile_analysis_flex.json"),
     ]
