@@ -1760,7 +1760,13 @@ function renderLiveGame(data) {
   renderItemSlot('build-core-2', (build.core_items || [])[1], build.core[1], myGold);
   renderItemSlot('build-sit-1', (build.situational_items || [])[0], build.situational[0], myGold);
   renderItemSlot('build-sit-2', (build.situational_items || [])[1], build.situational[1], myGold);
-  renderItemSlot('build-sit-3', (build.situational_items || [])[2], build.situational[2], myGold);
+  const row5 = document.getElementById('build-row-5');
+  if (row5 && (build.situational_items || [])[2]) {
+    row5.classList.remove('hidden');
+    renderItemSlot('build-sit-3', (build.situational_items || [])[2], build.situational[2], myGold);
+  } else if (row5) {
+    row5.classList.add('hidden');
+  }
   const row6 = document.getElementById('build-row-6');
   if (row6 && build.quest_item_6) {
     row6.classList.remove('hidden');

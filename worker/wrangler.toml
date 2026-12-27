@@ -12,11 +12,12 @@ database_id = "4f1a313f-ff1c-44e9-abc0-d74cdbcbecbe"
 
 [vars]
 APP_NAME = "EloForge"
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_FALLBACK_MODEL = "gemini-flash-lite-latest"
 MATCH_CACHE_TTL_DAYS = "21"
 PROFILE_CACHE_TTL_SEC = "480"
 SCOUT_CACHE_TTL_SEC = "1800"
-COACH_TIP_DAILY_LIMIT = "25"
+COACH_TIP_DAILY_LIMIT = "80"
 FEEDBACK_HOURLY_LIMIT = "15"
 
 # SECRETOS (NUNCA escribirlos aquí; cargarlos con `npx wrangler secret put`):

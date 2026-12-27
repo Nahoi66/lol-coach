@@ -1241,7 +1241,7 @@ ROLE_QUESTS_2026 = {
     },
     "Support": {
         "badge": "🛡️ Misión Support 2026",
-        "reward": "Slot dedicado de Pinks (40g) → espacio libre para un ítem completo extra.",
+        "reward": "Pinks (40g) en slot de misión → espacio libre para tu 4º ítem completo (Solsticio/etc. + Botas + 4).",
     },
     "Mid": {
         "badge": "🔮 Misión Mid 2026",
@@ -2070,6 +2070,16 @@ def get_champ_select_advice(
     )
     if clean_gemini_tip:
         clean_gemini_tip = _clean_gemini_text(clean_gemini_tip)
+    elif champ and champ != "Sin elegir":
+        clean_gemini_tip = _build_deterministic_cs_tip(
+            champ=champ,
+            role=role,
+            opp=opp,
+            clean_enemies=clean_enemies,
+            summoner_str=recommended_spell_str,
+            cc_enemies=cc_enemies,
+            dive_enemies=dive_enemies,
+        )
 
     return {
         "champ": champ,
@@ -2297,6 +2307,69 @@ def _detect_damage_type(cname: str, items_lower: list[str], item_ids: list[str] 
     return "AP" if (cname in AP_THREAT_CHAMPS or cname in AP_TANK_SUPPORT_CHAMPS) else "AD"
 
 
+def _build_deterministic_cs_tip(
+    champ: str,
+    role: str,
+    opp: str | None,
+    clean_enemies: list[str],
+    summoner_str: str,
+    cc_enemies: list[str],
+    dive_enemies: list[str],
+) -> str:
+    """Fallback determinista corto (1-2 frases) para ⚒️ Consejo del Coach en Fase 1 (5 roles)."""
+    vs_txt = f"contra {opp}" if opp else (f"contra {', '.join(clean_enemies[:2])}" if clean_enemies else "en fase de líneas")
+    threat_note = ""
+    if dive_enemies:
+        threat_note = f" Guarda tu movilidad o CC para frenar la entrada de {dive_enemies[0]}."
+    elif cc_enemies:
+        threat_note = f" Respeta el rango de control de {cc_enemies[0]} antes de comprometer tu posición."
+    if role == "Support":
+        return f"Con {champ} {vs_txt}, pelea el control de arbustos y el nivel 2 en botlane para marcar el ritmo de la línea.{threat_note or ' Prioriza visión en río al min 3:00 y protege a tu ADC en cada intercambio.'}"
+    if role == "Jungla":
+        return f"Con {champ} en Jungla, planifica tu primer recorrido hacia el carril con más CC aliado y llega a tiempo al cangrejo.{threat_note or ' Trackea el inicio del jungla rival para avisar posibles ganks al min 3:15.'}"
+    if role == "Top":
+        return f"Con {champ} {vs_txt}, gestiona el rebote de las primeras 3 oleadas para intercambiar con ventaja de nivel.{threat_note or ' Coloca visión en río antes de empujar hacia su torre.'}"
+    if role == "Mid":
+        return f"Con {champ} {vs_txt}, busca prioridad de oleada para apoyar al jungla en río sin regalarte a ganks.{threat_note or ' Castiga sus enfriamientos clave y rota primero a objetivos tempranos.'}"
+    return f"Con {champ} {vs_txt}, prioriza llegar primero a nivel 2 sin regalar vida gratis y sostén tu posicionamiento detrás de tu frontline.{threat_note or f' Aprovecha {summoner_str} para salir limpio de los intercambios clave.'}"
+
+
+def _build_deterministic_live_tip(
+    champ: str,
+    role: str,
+    build_style: str,
+    ordered_slots: list[dict],
+    threats: dict,
+    game_mode: str = "CLASSIC",
+) -> str:
+    """Fallback determinista corto (1-2 frases) para ⚒️ Consejo del Coach en Fase 2 (5 roles)."""
+    next_slot = next((s for s in ordered_slots if s.get("status") == "next"), None)
+    core1 = ordered_slots[0].get("name") if ordered_slots else ""
+    next_name = (next_slot or {}).get("name") or core1
+    fed_list = threats.get("fed_enemies") or []
+    cc_list = threats.get("cc_threats") or []
+    healers = threats.get("healers") or []
+
+    if fed_list:
+        focus = f"Tu mayor amenaza ahora es {fed_list[0]}: respeta su rango y no pelees sin tu equipo cerca."
+    elif cc_list:
+        focus = f"Espera a que {cc_list[0]} gaste su control de masas antes de comprometer tu posición en la pelea."
+    elif healers:
+        focus = f"Coordina el foco sobre {healers[0]} para cortar su sustain en teamfights."
+    else:
+        focus = "Juega alrededor de tus picos de poder y evita peleas aisladas sin ventaja numérica."
+
+    if role == "Support":
+        return f"Con {champ} ({build_style}), prioriza {next_name} mientras aseguras visión en accesos a objetivos y proteges a tu carry principal. {focus}"
+    if role == "Jungla":
+        return f"Con {champ} ({build_style}), acelera {next_name} y llega primero al setup de Dragón o Heraldo con tu equipo. {focus}"
+    if role == "Top":
+        return f"Con {champ} ({build_style}), busca tu pico con {next_name} para presionar línea lateral o flanquear en peleas de objetivo. {focus}"
+    if role == "Mid":
+        return f"Con {champ} ({build_style}), aprovecha tu pico de {next_name} para controlar el centro del mapa y golpear desde ángulo seguro. {focus}"
+    return f"Con {champ} ({build_style}), completa {next_name} para maximizar tu DPS sostenido desde la retaguardia sin exponerte al engage rival. {focus}"
+
+
 def _validate_gemini_tip(
     tip: str | None,
     role: str,
@@ -2307,7 +2380,8 @@ def _validate_gemini_tip(
 ) -> str | None:
     """
     Filtro de seguridad post-respuesta para NOTA GEMINI (Fase 1 y Fase 2).
-    Descarta y oculta silenciosamente cualquier nota que viole reglas de rol, build cerrada o mecánicas reales de LoL.
+    Descarta consejos que violen reglas de rol o recomienden comprar ítems fuera de la build,
+    permitiendo menciones a ítems del equipo rival (ej. 'cuidado con la Cuchilla Oscura de Aatrox').
     """
     raw = str(tip or "").strip()
     if len(raw) < 12:
@@ -2321,13 +2395,22 @@ def _validate_gemini_tip(
 
     if is_sup and any(
         k in low
-        for k in ("farmea", "farmear", "farmeo", "cs/m", "last-hit", "lasthit", "súbdito", "subdito", "oleada", "líneas laterales", "lineas laterales", "línea lateral", "linea lateral")
+        for k in ("farmea", "farmear", "farmeo", "cs/m", "last-hit", "lasthit", "líneas laterales", "lineas laterales", "línea lateral", "linea lateral")
     ):
         return None
 
     spell_l = str(recommended_spell or "").lower()
     if ("purific" in low or "cleanse" in low) and ("purific" not in spell_l):
         return None
+
+    def _recommends_buying_item(text_low: str, item_kw: str) -> bool:
+        pat = (
+            r"(?:compra\w*|arma\w*|ármate|armate|hazte|prioriza\w*|rushea\w*|saca\w*|busca\w*|"
+            r"completa\w*|construy\w*|equipa\w*|lleva\w*|usa\w*|optar por)\s+(?:el\s+|la\s+|los\s+|las\s+|un\s+|una\s+|tu\s+)?"
+            + r"[^.;,]{0,28}"
+            + re.escape(item_kw)
+        )
+        return bool(re.search(pat, text_low))
 
     build_joined = " | ".join(str(x or "").lower() for x in (build_items or []))
     if build_items:
@@ -2345,16 +2428,18 @@ def _validate_gemini_tip(
             (("filo del infinito", "filo infinito"), ("infinito",)),
         ]
         for mention_keys, allowed_keys in _STRICT_GHOST_ITEMS:
-            if any(mk in low for mk in mention_keys):
+            if any(_recommends_buying_item(low, mk) for mk in mention_keys):
                 if not any(ak in build_joined for ak in allowed_keys):
                     return None
 
-    if is_ap_or_tank_or_sup and any(
-        k in low
-        for k in ("lord dominik", "recordatorio mortal", "serylda", "matakrakens", "rey arruinado", "cuchilla oscura", "grebas glotonas", "fajín de mercurio", "fajin de mercurio")
-    ):
-        if not build_items or not any(k in build_joined for k in ("dominik", "recordatorio", "serylda", "kraken", "arruinado", "cuchilla oscura", "glotonas")):
-            return None
+    if is_ap_or_tank_or_sup:
+        _FORBIDDEN_AD_FOR_AP = (
+            "lord dominik", "recordatorio mortal", "serylda", "matakrakens",
+            "rey arruinado", "cuchilla oscura", "grebas glotonas", "fajín de mercurio", "fajin de mercurio",
+        )
+        if any(_recommends_buying_item(low, mk) for mk in _FORBIDDEN_AD_FOR_AP):
+            if not build_items or not any(k in build_joined for k in ("dominik", "recordatorio", "serylda", "kraken", "arruinado", "cuchilla oscura", "glotonas")):
+                return None
 
     return raw
 
@@ -2435,6 +2520,28 @@ _REASON_ITEM_SIGNATURES: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
 def _describe_actual_item_reason(item_name: str, threats: dict) -> str:
     """Genera una razón breve y precisa en español LAS basada en un ítem realmente presente en la build."""
     low = item_name.lower()
+    if "zeke" in low:
+        return f"{item_name} potencia tus engages con ralentización y daño en área alrededor de tu definitiva."
+    if any(k in low for k in ("rukerno", "kaénico", "kaenico", "rookern")):
+        return f"{item_name} te da un escudo mágico regenerable y gran resistencia mágica contra el burst/poke AP rival."
+    if any(k in low for k in ("promesa del caballero", "promesa", "caballero")):
+        return f"{item_name} redirige parte del daño que recibe tu carry principal y te cura con su daño en teamfights."
+    if any(k in low for k in ("solari", "relicario")):
+        return f"{item_name} aporta un escudo en área decisivo para absorber el burst y los engages rivales sobre tu equipo."
+    if "mikael" in low:
+        return f"{item_name} limpia al instante el CC duro sobre tu carry principal y lo cura en plena pelea."
+    if any(k in low for k in ("redención", "redencion")):
+        return f"{item_name} ofrece curación en área de gran alcance para girar teamfights alrededor de objetivos."
+    if any(k in low for k in ("corazón de hielo", "corazon de hielo", "corazón congelado", "corazon congelado")):
+        return f"{item_name} reduce la velocidad de ataque de los auto-atacantes rivales y suma armadura + maná."
+    if "randuin" in low:
+        return f"{item_name} reduce el daño crítico recibido y frena a los carries AD rivales con su activa."
+    if any(k in low for k in ("hombre muerto", "pionero")):
+        return f"{item_name} suma velocidad de movimiento y armadura para rotar primero y forzar engages."
+    if any(k in low for k in ("máscara abisal", "mascara abisal")):
+        return f"{item_name} reduce la resistencia mágica cercana para amplificar el daño AP de tu equipo mientras tanqueas."
+    if any(k in low for k in ("shurelya", "incensario", "agua fluyente", "renovador", "helia", "mandato")):
+        return f"{item_name} amplifica la utilidad, curaciones/escudos o velocidad de tu equipo en peleas."
     if "zhonya" in low:
         return f"{item_name} te da estasis clave para sobrevivir al burst o engage enemigo tras entrar."
     if "banshee" in low:
@@ -2447,9 +2554,9 @@ def _describe_actual_item_reason(item_name: str, threats: dict) -> str:
         return f"{item_name} aporta penetración clave para derretir a la frontline enemiga."
     if any(k in low for k in ("liche", "tormentosa", "rabadon", "llamasombr", "infinito", "lumbr", "liandry")):
         return f"{item_name} multiplica tu pico de daño en mid/late game para cerrar peleas rápido."
-    if any(k in low for k in ("malmortius", "rookern", "fuerza de la naturaleza", "final del ingenio")):
+    if any(k in low for k in ("malmortius", "fuerza de la naturaleza", "final del ingenio")):
         return f"{item_name} refuerza tu resistencia mágica contra las amenazas AP del equipo rival."
-    if any(k in low for k in ("cimitarra", "mikael")):
+    if "cimitarra" in low:
         return f"{item_name} te da limpieza contra el control de masas pesado del rival."
     if any(k in low for k in ("guardián", "guardian", "arcoescudo", "sterak", "muerte", "jak'sho")):
         return f"{item_name} suma supervivencia decisiva para aguantar el foco en teamfights."
@@ -3533,7 +3640,12 @@ def get_live_build_advice(
 
     boots_obj = final_resolved_6[0]
     core_objs = [final_resolved_6[1], final_resolved_6[2]]
-    sit_objs = [final_resolved_6[3], final_resolved_6[4], final_resolved_6[5]]
+    # En Soporte (Grieta del Invocador), la evolución del ítem de Soporte (Solsticio, Oposición Celestial, etc.)
+    # ocupa 1 de los 6 slots normales -> máximo 5 ítems comprables (1 Botas + 2 Núcleo + 2 Situacionales = 6/6 total).
+    if role == "Support" and mode_upper == "CLASSIC":
+        sit_objs = [final_resolved_6[3], final_resolved_6[4]]
+    else:
+        sit_objs = [final_resolved_6[3], final_resolved_6[4], final_resolved_6[5]]
 
     # Misión de Carril 2026 (ADC en Grieta): las Botas van a su slot dedicado -> 6º ítem completo
     # Evitar overcap de crítico (> 100%): si ya hay >= 4 ítems de crítico (25% c/u), prohibir un 5º ítem de crítico
@@ -3601,9 +3713,9 @@ def get_live_build_advice(
         or (role == "Top" and len(threats.get("ad_carries") or []) >= 2)
     )
     if boots_before_core1:
-        ordered_slots = [boots_obj, core_objs[0], core_objs[1], sit_objs[0], sit_objs[1], sit_objs[2]]
+        ordered_slots = [boots_obj, core_objs[0], core_objs[1], *sit_objs]
     else:
-        ordered_slots = [core_objs[0], boots_obj, core_objs[1], sit_objs[0], sit_objs[1], sit_objs[2]]
+        ordered_slots = [core_objs[0], boots_obj, core_objs[1], *sit_objs]
     if quest_item_6:
         ordered_slots.append(quest_item_6)
     ordered_slots = _dedup_unique_passives(ordered_slots)
@@ -3803,7 +3915,18 @@ def get_live_build_advice(
         "full_build_advice": full_build_advice,
         "reasons": reasons or ["Comp equilibrada: sigue el núcleo estándar y compra 1 Pink antes de objetivos."],
         "threats": threats,
-        "gemini_tip": (gemini_note["tip"] if (gemini_note and len(str(gemini_note.get("tip", "")).strip()) >= 12) else None),
+        "gemini_tip": (
+            gemini_note["tip"]
+            if (gemini_note and len(str(gemini_note.get("tip", "")).strip()) >= 12)
+            else _build_deterministic_live_tip(
+                champ=champ,
+                role=role,
+                build_style=build_style,
+                ordered_slots=ordered_slots,
+                threats=threats,
+                game_mode=mode_upper,
+            )
+        ),
         "gemini_enabled": bool(config.GEMINI_API_KEY),
     }
 

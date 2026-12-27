@@ -573,9 +573,14 @@ async function handleScout(request, env) {
 async function handleCoachTip(request, env) {
   if (!env.GEMINI_API_KEY) return jsonResp({ ok: false, error: "Coach IA no habilitado en el servidor." }, 503);
   const ip = getClientIp(request);
-  const dailyLimit = Number(env.COACH_TIP_DAILY_LIMIT || 25);
-  const rl = await checkRateLimit(env, `tip:${ip}`, dailyLimit, 86400);
-  if (!rl.ok) return jsonResp({ ok: false, error: "Cuota diaria de consejos IA alcanzada." }, 429);
+  const dailyLimit = Number(env.COACH_TIP_DAILY_LIMIT || 80);
+  const now = Math.floor(Date.now() / 1000);
+  const rlRow = await env.DB.prepare("SELECT hits, reset_at FROM rate_limits WHERE bucket_key = ?")
+    .bind(`tip:${ip}`)
+    .first();
+  if (rlRow && rlRow.reset_at > now && rlRow.hits >= dailyLimit) {
+    return jsonResp({ ok: false, error: "Cuota diaria de consejos IA alcanzada." }, 429);
+  }
 
   const body = await request.json().catch(() => null);
   const phase = String(body?.phase || "champ_select").trim();
@@ -610,28 +615,49 @@ async function handleCoachTip(request, env) {
       ? `Eres coach profesional de League of Legends (Parche ${patch}) en español Latinoamérica (LAS), tono constructivo y respetuoso (jamás frases tóxicas o agresivas). Responde en máximo 2 frases cortas, sin markdown. Nunca inventes nombres ni efectos falsos de habilidades o pasivas (usa Q, W, E, R o pasiva). ${supRule}${buildRule}${mechRule}Rol REAL: ${role}. Juego ${champ} contra ${enemies || opponent}. Explica cómo aprovechar la build mostrada y tu posicionamiento en las próximas peleas.`
       : `Eres coach profesional de League of Legends (Parche ${patch}) en español Latinoamérica (LAS), tono constructivo y respetuoso (jamás frases tóxicas o agresivas). Responde en máximo 2 frases cortas, sin markdown. Nunca inventes nombres ni efectos falsos de habilidades o pasivas (usa Q, W, E, R o pasiva). ${supRule}${spellRule}${mechRule}Rol REAL en esta partida: ${role}. Juego ${champ} contra ${opponent} (Enemigos: ${enemies || "desconocidos"}). Da el consejo clave de línea nivel 1-3 para este rol.`;
 
-  const model = (env.GEMINI_MODEL || "gemini-2.5-flash").trim();
-  const resp = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 650 },
-      }),
+  const primaryModel = (env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
+  const fallbackModel = (env.GEMINI_FALLBACK_MODEL || "gemini-flash-lite-latest").trim();
+  const modelsToTry = primaryModel === fallbackModel ? [primaryModel] : [primaryModel, fallbackModel];
+
+  let lastStatus = 502;
+  let usedModel = primaryModel;
+  let tip = "";
+
+  for (const m of modelsToTry) {
+    usedModel = m;
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 650 },
+        }),
+      }
+    );
+    lastStatus = resp.status;
+    if (resp.status === 200) {
+      const data = await resp.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      tip = parts
+        .filter((p) => p?.text && !p?.thought)
+        .map((p) => String(p.text).trim())
+        .join(" ")
+        .trim();
+      if (tip.length >= 12) break;
+    } else if (resp.status !== 404 && resp.status !== 429 && resp.status < 500) {
+      break;
     }
-  );
-  if (resp.status !== 200) return jsonResp({ ok: false, error: `Gemini HTTP ${resp.status}` }, 502);
-  const data = await resp.json();
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  const tip = parts
-    .filter((p) => p?.text && !p?.thought)
-    .map((p) => String(p.text).trim())
-    .join(" ")
-    .trim();
-  if (tip.length < 12) return jsonResp({ ok: false, error: "Respuesta vacía de IA." }, 502);
-  return jsonResp({ ok: true, tip, model });
+  }
+
+  if (tip.length < 12) {
+    return jsonResp({ ok: false, error: lastStatus === 200 ? "Respuesta vacía de IA." : `Gemini HTTP ${lastStatus}` }, 502);
+  }
+
+  // Solo consumir cuota diaria cuando Gemini respondió 200 OK con un consejo útil
+  await checkRateLimit(env, `tip:${ip}`, dailyLimit, 86400);
+  return jsonResp({ ok: true, tip, model: usedModel });
 }
 
 const ALLOWED_IMAGE_MIMES = {
