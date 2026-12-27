@@ -1656,6 +1656,28 @@ function renderLiveGame(data) {
     liveQuest.classList.add('hidden');
   }
 
+  const earlyBar = document.getElementById('live-early-pathing');
+  if (earlyBar) {
+    const ep = build.early_pathing;
+    if (ep && (ep.starter || ep.first_back)) {
+      const parts = [];
+      if (ep.starter) {
+        const sIco = ep.starter.icon ? `<img class="ep-ico" src="${ep.starter.icon}" alt="${ep.starter.name}" />` : '';
+        parts.push(`<span class="ep-seg" data-tip-title="Ítem Inicial" data-tip="${String(ep.starter.reason || '').replace(/"/g, '&quot;')}"><span class="ep-lbl">Inicial:</span> ${sIco}<strong>${ep.starter.name}</strong> <span class="muted">(${ep.starter.gold}g)</span></span>`);
+      }
+      if (ep.first_back) {
+        const fIco = ep.first_back.icon ? `<img class="ep-ico" src="${ep.first_back.icon}" alt="${ep.first_back.name}" />` : '';
+        const altPart = ep.first_back.alt ? ` <span class="muted">· alt: ${ep.first_back.alt}</span>` : '';
+        parts.push(`<span class="ep-seg" data-tip-title="Objetivo de 1er Back" data-tip="Componente principal de tu 1º Núcleo (receta oficial Data Dragon)."><span class="ep-lbl">🎯 1er Back:</span> ${fIco}<strong>${ep.first_back.name}</strong> <span class="ep-gold">(${ep.first_back.gold}g)</span>${altPart}</span>`);
+      }
+      earlyBar.innerHTML = parts.join('<span class="ep-sep">|</span>');
+      earlyBar.classList.remove('hidden');
+    } else {
+      earlyBar.classList.add('hidden');
+      earlyBar.innerHTML = '';
+    }
+  }
+
   const liveBootsHint = document.getElementById('live-boots-hint');
   if (liveBootsHint) {
     if (build.boots_hint || build.show_boots_mission_btn) {
@@ -2105,13 +2127,37 @@ function renderBlock(block) {
         <td class="num-col">${visCellHtml}</td>
         <td class="num-col">${g.Duracion_min} min</td>
         <td class="num-col">${tHtml}</td>
-        <td class="arr-col muted" id="md-arr-${matchId}">${isOpen ? '▴' : '▾'}</td>
+        <td class="arr-col muted">
+          <span class="hist-row-actions">
+            <button type="button" class="hist-del-btn" onclick="deleteHistoryMatch(event, '${String(g.match_key || '').replace(/'/g, "\\'")}', '${String(g.Fecha || '').replace(/'/g, "\\'")}', '${String(g.Champ || '').replace(/'/g, "\\'")}')" title="Eliminar esta partida del historial local">🗑️</button>
+            <span id="md-arr-${matchId}">${isOpen ? '▴' : '▾'}</span>
+          </span>
+        </td>
       </tr>
       <tr id="md-row-${matchId}" class="match-detail-row ${isOpen ? '' : 'hidden'}">
         <td colspan="12">${renderMatchDetailHtml(g, matchId)}</td>
       </tr>
     `;
   }).join('');
+}
+
+async function deleteHistoryMatch(ev, matchKey, fecha, champ) {
+  if (ev) ev.stopPropagation();
+  const ok = window.confirm(`¿Eliminar la partida de ${champ} (${fecha}) de tu historial local?\n\nNo volverá a importarse automáticamente.`);
+  if (!ok) return;
+  try {
+    const res = await fetch('/api/delete-match', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ match_key: matchKey, fecha, champ }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) {
+      _lastBlockSig = '';
+      _lastIdleDashSig = '';
+      fetchState();
+    }
+  } catch (e) {}
 }
 
 async function markBootsInMissionSlot() {

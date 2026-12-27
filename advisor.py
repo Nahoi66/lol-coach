@@ -3688,6 +3688,88 @@ def get_live_build_advice(
         and (len(owned_completed_ids) >= 1 or float(game_time_sec or 0.0) >= 600.0)
     )
 
+    # Ítem Inicial + Objetivo de 1er Back (Early Pathing — 100% pasivo/educativo, solo Grieta del Invocador)
+    early_pathing = None
+    if mode_upper == "CLASSIC" and core_objs:
+        _STARTER_IDS = {"1054", "1055", "1056", "3070", "3865", "3866", "3867", "1101", "1102", "1103", "1082", "1083"}
+        has_starter = bool(owned_ids & _STARTER_IDS)
+        core1_obj = core_objs[0]
+        core1_id = str(core1_obj.get("id") or "").strip()
+        core1_bought = core1_obj.get("status") == "bought"
+
+        starter_info = None
+        if not has_starter and not owned_completed_ids and float(game_time_sec or 0.0) < 300.0:
+            _MOBILITY_JG = {
+                "Evelynn", "Nidalee", "Elise", "Hecarim", "Kayn", "Lillia", "Graves",
+                "Kindred", "Ekko", "Talon", "Zed", "Shaco", "Kha'Zix", "Rengar", "Nocturne",
+            }
+            _TEAR_START = {"Ezreal", "Ryze", "Cassiopeia", "Anivia", "Kassadin"}
+            if role == "Support":
+                st_id, st_reason = "3865", "Misión de soporte y oro pasivo"
+            elif role == "Jungla":
+                if archetype == "Tanque" or build_class == "tank" or champ in TANK_CHAMPS:
+                    st_id, st_reason = "1103", "Escudo y aguante en peleas"
+                elif champ in _MOBILITY_JG:
+                    st_id, st_reason = "1102", "Velocidad de movimiento y rotaciones"
+                else:
+                    st_id, st_reason = "1101", "Daño extra y ralentización en ganks"
+            elif champ in _TEAR_START or (champ == "Varus" and build_class == "ad_caster"):
+                st_id, st_reason = "3070", "Empieza a cargar maná desde nivel 1"
+            elif archetype == "Mago AP" or build_class in ("ap_burst", "ap_dps"):
+                st_id, st_reason = "1056", "Poder de habilidad y maná en línea"
+            elif len(threats.get("poke_threats") or []) >= 2 or (
+                role == "Top" and direct_opponent and normalize_champ_name(direct_opponent) in POKE_CHAMPS
+            ):
+                st_id, st_reason = "1054", "Sustain frente a desgaste constante"
+            else:
+                st_id, st_reason = "1055", "Presión de línea y robo de vida"
+
+            st_res = resolve_item(st_id, map_id="11", archetype=archetype)
+            starter_info = {
+                "id": st_res.get("id", st_id),
+                "name": st_res.get("name", ""),
+                "icon": st_res.get("icon"),
+                "gold": get_item_total_gold(st_res.get("id", st_id)),
+                "reason": st_reason,
+            }
+
+        first_back_info = None
+        if not core1_bought and not owned_completed_ids and float(game_time_sec or 0.0) < 840.0 and core1_id:
+            c1_rec = get_item_components(core1_id, map_id="11", owned_ids=my_item_ids)
+            raw_comps = [c for c in (c1_rec.get("components") or []) if isinstance(c, dict) and c.get("id")]
+            pending_comps = [c for c in raw_comps if not c.get("owned")]
+            if raw_comps:
+                # Si el componente principal más caro del 1º Núcleo ya fue comprado, ocultar 1er Back
+                top_all = max(raw_comps, key=lambda x: int(x.get("gold", 0) or 0))
+                if not top_all.get("owned") and int(top_all.get("gold", 0) or 0) >= 600:
+                    alt_label = None
+                    cheaper = [
+                        c for c in pending_comps
+                        if c.get("id") != top_all.get("id") and int(c.get("gold", 0) or 0) > 0
+                    ]
+                    if cheaper:
+                        ch_pick = max(cheaper, key=lambda x: int(x.get("gold", 0) or 0))
+                        ch_g = int(ch_pick.get("gold", 0) or 0)
+                        if (not has_magical_footwear) and (not has_any_boots_now) and ch_g <= 500:
+                            alt_label = f"{ch_pick['name']} + Botas ({ch_g + 300}g)"
+                        else:
+                            alt_label = f"{ch_pick['name']} ({ch_g}g)"
+                    elif (not has_magical_footwear) and (not has_any_boots_now):
+                        alt_label = "Botas (300g) + componente básico"
+                    first_back_info = {
+                        "id": str(top_all["id"]),
+                        "name": str(top_all.get("name") or ""),
+                        "icon": top_all.get("icon"),
+                        "gold": int(top_all.get("gold", 0) or 0),
+                        "alt": alt_label,
+                    }
+
+        if starter_info or first_back_info:
+            early_pathing = {
+                "starter": starter_info,
+                "first_back": first_back_info,
+            }
+
     is_full_build = bool(ordered_slots) and all(s.get("status") == "bought" for s in ordered_slots)
     full_build_advice = (
         _build_full_build_advice(champ, archetype, ordered_slots, threats, map_id=map_id)
@@ -3715,6 +3797,7 @@ def get_live_build_advice(
         "boots_hint": boots_hint,
         "boots_before_core1": boots_before_core1,
         "show_boots_mission_btn": show_boots_mission_btn,
+        "early_pathing": early_pathing,
         "role_quest": get_role_quest_2026(role, game_mode),
         "support_evolution": support_evo,
         "full_build_advice": full_build_advice,

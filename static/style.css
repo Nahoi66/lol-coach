@@ -2809,6 +2809,63 @@ body.compact-mode .mm-metrics {
 @media (max-width: 960px) {
   .habit-grid { grid-template-columns: 1fr; }
 }
+.hist-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+.hist-del-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.72rem;
+  line-height: 1;
+  padding: 2px 4px;
+  opacity: 0.35;
+  transition: opacity 0.14s ease, color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+tr.match-row-click:hover .hist-del-btn,
+.hist-del-btn:focus-visible {
+  opacity: 0.92;
+}
+.hist-del-btn:hover {
+  opacity: 1;
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.12);
+}
+.early-pathing-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 5px 9px;
+  margin: -4px 0 6px 0;
+  border-radius: 7px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  font-size: 0.74rem;
+  color: #e2e8f0;
+}
+.ep-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: help;
+}
+.ep-lbl { color: #7dd3fc; font-weight: 700; }
+.ep-gold { color: #fde047; font-weight: 700; }
+.ep-sep { color: rgba(148, 163, 184, 0.35); }
+.ep-ico {
+  width: 17px;
+  height: 17px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  vertical-align: middle;
+}
 .hm-pill-d { color: #fca5a5; font-size: 0.75rem; font-weight: 700; }
 .hm-pill-k { color: #fde047; font-size: 0.75rem; font-weight: 700; margin-left: 10px; }
 .hm-match-body {

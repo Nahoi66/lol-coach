@@ -803,3 +803,27 @@ def apply_item_set_to_lcu(
         return {"ok": False, "error": f"El cliente de LoL rechazó el Item Set (HTTP {put_resp.status_code})."}
     except Exception as exc:
         return {"ok": False, "error": f"No se pudo comunicar con el cliente de LoL ({exc})."}
+
+
+def is_lcu_spectating_or_replay() -> bool:
+    """Capa 3: Respaldo LCU para detectar Modo Espectador o Repetición activa."""
+    creds = find_lockfile()
+    if not creds:
+        return False
+    port, password = creds
+    headers = _auth_headers(password)
+    try:
+        phase = _lcu_get(port, headers, "/lol-gameflow/v1/gameflow-phase", timeout=0.6)
+        if isinstance(phase, str) and phase.strip().lower() in ("watchinprogress", "spectating", "replay", "endofgame"):
+            return True
+        sess = _lcu_get(port, headers, "/lol-gameflow/v1/session", timeout=0.6)
+        if isinstance(sess, dict):
+            ph2 = str(sess.get("phase") or "").strip().lower()
+            if ph2 in ("watchinprogress", "spectating", "replay"):
+                return True
+            gd = sess.get("gameData") or {}
+            if bool(gd.get("spectators")) and not gd.get("playerChampionSelections"):
+                return True
+    except Exception:
+        pass
+    return False

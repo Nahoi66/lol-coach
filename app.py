@@ -37,6 +37,7 @@ from feedback import save_and_send_feedback
 from history import (
     build_habit_cycle_summary,
     build_live_micro_challenge,
+    delete_history_match,
     compute_adaptive_level,
     ensure_history_file,
     get_block_summary,
@@ -159,6 +160,14 @@ _locked_core_slots: list[dict] | None = None
 _game_pink_bought = False
 _seen_boots_id: str | None = None
 _manual_boots_mission_slot = False
+_last_ui_poll_ts: float = 0.0
+
+
+def should_auto_open_browser(max_idle_sec: float = 65.0) -> bool:
+    """Devuelve True solo si NO hay una pestaña de EloForge activa en los últimos max_idle_sec segundos."""
+    if _last_ui_poll_ts <= 0.0:
+        return True
+    return (time.time() - _last_ui_poll_ts) >= max_idle_sec
 _BOOTS_TIER_RANK: dict[str, int] = {
     "1001": 1,
     "3006": 2, "3008": 2, "3009": 2, "3020": 2, "3047": 2, "3111": 2, "3158": 2,
@@ -868,8 +877,29 @@ def api_clear_last_match():
     return jsonify({"ok": True})
 
 
+@app.route("/api/heartbeat", methods=["GET"])
+def api_heartbeat():
+    """Ping ligero para comprobar si ya hay una pestaña de EloForge abierta y activa."""
+    idle = (time.time() - _last_ui_poll_ts) if _last_ui_poll_ts > 0 else 9999.0
+    return jsonify({"ok": True, "ui_idle_sec": round(idle, 1), "ui_active": idle < 65.0})
+
+
+@app.route("/api/delete-match", methods=["POST"])
+def api_delete_match():
+    """Elimina manualmente una partida del historial local de la cuenta activa y la ignora en auto-sync."""
+    body = request.get_json(silent=True) or {}
+    res = delete_history_match(
+        match_key=str(body.get("match_key") or ""),
+        fecha=str(body.get("fecha") or ""),
+        champ=str(body.get("champ") or ""),
+    )
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
 @app.route("/api/state")
 def api_state():
+    global _last_ui_poll_ts
+    _last_ui_poll_ts = time.time()
     _ensure_last_match_snapshot_loaded()
     with state_lock:
         snapshot = dict(app_state)

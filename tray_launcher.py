@@ -62,10 +62,20 @@ def main():
     logger = _setup_logging()
     local_url = f"http://127.0.0.1:{config.FLASK_PORT}"
 
-    # 1) Control de instancia única: si el puerto 5000 ya responde, abrir navegador y salir
+    # 1) Control de instancia única: si el puerto 5000 ya responde, no duplicar pestaña si ya hay una activa recién
     if _is_port_open("127.0.0.1", config.FLASK_PORT):
-        logger.info("Instancia existente detectada en puerto %s; abriendo navegador.", config.FLASK_PORT)
-        webbrowser.open(local_url)
+        should_open = True
+        try:
+            import urllib.request, json as _json
+            with urllib.request.urlopen(f"{local_url}/api/heartbeat", timeout=0.6) as r:
+                hb = _json.loads(r.read().decode("utf-8"))
+                if hb.get("ui_idle_sec", 999) < 4.0:
+                    should_open = False
+        except Exception:
+            pass
+        logger.info("Instancia existente detectada en puerto %s (open=%s).", config.FLASK_PORT, should_open)
+        if should_open:
+            webbrowser.open(local_url)
         sys.exit(0)
 
     logger.info("Iniciando EloForge (frozen=%s, data_dir=%s)", config.is_frozen(), config.get_user_data_dir())
@@ -97,8 +107,11 @@ def main():
                 if cur_phase == "CHAMP_SELECT" and last_phase != "CHAMP_SELECT":
                     prefs = load_preferences()
                     if prefs.get("auto_open_champ_select", True):
-                        logger.info("Champ Select detectado: abriendo EloForge automáticamente.")
-                        webbrowser.open(local_url)
+                        if app_mod.should_auto_open_browser(65.0):
+                            logger.info("Champ Select detectado (sin pestaña activa): abriendo EloForge automáticamente.")
+                            webbrowser.open(local_url)
+                        else:
+                            logger.info("Champ Select detectado: pestaña EloForge ya activa (<65s), no se abre ventana duplicada.")
                 last_phase = cur_phase
             except Exception:
                 pass

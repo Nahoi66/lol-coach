@@ -1,16 +1,49 @@
 import urllib3
 import requests
+import config
 from config import LIVE_CLIENT_URL
 from champion_data import infer_role_from_champ, normalize_champ_name
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+REPLAY_API_URL = "https://127.0.0.1:2999/replay/game"
+
+
+def _is_replay_api_active() -> bool:
+    """Capa 1: En Replays de LoL, https://127.0.0.1:2999/replay/game responde HTTP 200."""
+    try:
+        r = requests.get(REPLAY_API_URL, verify=False, timeout=0.6)
+        return r.status_code == 200
+    except Exception:
+        return False
+
+
+def _matches_active_account(active_riot_id: str, active_summoner: str) -> bool:
+    """
+    Capa 2: En Modo Espectador / Replay, activePlayer viene vacío o pertenece a otro jugador.
+    Si hay ACCOUNT_NAME configurado, exige coincidencia normalizada (con o sin #TAG).
+    """
+    ar = str(active_riot_id or "").strip().lower()
+    asum = str(active_summoner or "").strip().lower()
+    if not ar and not asum:
+        return False
+    acc = str(getattr(config, "ACCOUNT_NAME", "") or "").strip().lower()
+    if not acc or acc == "tunombre#las":
+        return True
+    acc_base = acc.split("#", 1)[0].strip()
+    ar_base = ar.split("#", 1)[0].strip() if ar else ""
+    asum_base = asum.split("#", 1)[0].strip() if asum else ""
+    return (
+        (ar and (ar == acc or ar_base == acc_base))
+        or (asum and (asum == acc or asum_base == acc_base))
+    )
 
 
 def poll_live_game() -> dict | None:
     """
     Consulta en SOLO LECTURA la API oficial Live Client Data:
     https://127.0.0.1:2999/liveclientdata/allgamedata
-    Retorna None si no hay partida activa.
+    Retorna None si no hay partida activa o si el cliente está en Replay / Modo Espectador.
     """
     try:
         resp = requests.get(LIVE_CLIENT_URL, verify=False, timeout=2.0)
@@ -20,11 +53,29 @@ def poll_live_game() -> dict | None:
     except Exception:
         return None
 
-    active = data.get("activePlayer", {})
+    # Capa 1: Bloquear Replays (API /replay/game responde 200)
+    if _is_replay_api_active():
+        return None
+
+    # Capa 3: Respaldo LCU (fase WatchInProgress / Spectating / Replay)
+    try:
+        from lcu_client import is_lcu_spectating_or_replay
+        if is_lcu_spectating_or_replay():
+            return None
+    except Exception:
+        pass
+
+    active = data.get("activePlayer", {}) or {}
     all_players = data.get("allPlayers", [])
     game_data = data.get("gameData", {})
 
     if not all_players:
+        return None
+
+    # Capa 2: Validar activePlayer real perteneciente a la cuenta activa (jamás espectador/replay)
+    active_riot_id = str(active.get("riotId", "") or "").strip().lower()
+    active_summoner = str(active.get("summonerName", "") or "").strip().lower()
+    if not _matches_active_account(active_riot_id, active_summoner):
         return None
 
     game_time = float(game_data.get("gameTime", 0.0))
@@ -47,14 +98,11 @@ def poll_live_game() -> dict | None:
     else:
         mode_label = "Grieta del Invocador"
 
-    # Identificar al jugador local por riotId / summonerName
-    active_riot_id = str(active.get("riotId", "")).lower()
-    active_summoner = str(active.get("summonerName", "")).lower()
-
+    # Identificar al jugador local por riotId / summonerName (ya validado contra Replay/Espectador)
     my_player = None
     for p in all_players:
-        p_riot = str(p.get("riotId", "")).lower()
-        p_name = str(p.get("summonerName", "")).lower()
+        p_riot = str(p.get("riotId", "") or "").strip().lower()
+        p_name = str(p.get("summonerName", "") or "").strip().lower()
         if (active_riot_id and p_riot == active_riot_id) or (
             active_summoner and p_name == active_summoner
         ):
@@ -62,7 +110,7 @@ def poll_live_game() -> dict | None:
             break
 
     if not my_player:
-        my_player = all_players[0]
+        return None
 
     my_team_id = my_player.get("team", "ORDER")
     allies = []

@@ -364,6 +364,7 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
     ensure_history_file()
     existing = read_history()
     existing_ids = {r.get("Match_ID", "") for r in existing if r.get("Match_ID")}
+    ignored_ids = _load_ignored_match_ids()
     existing_by_sig: dict[tuple, dict] = {}
     for r in existing:
         s_key = (
@@ -382,6 +383,8 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
     updated_ids = False
     for ent in entries:
         mid = str(ent.get("Match_ID", "") or "").strip()
+        if mid and mid in ignored_ids:
+            continue
         champ = normalize_champ_name(ent.get("Champ", ""))
         if not champ or champ == "Sin elegir":
             continue
@@ -1500,6 +1503,116 @@ def build_live_micro_challenge(live_data: dict, pink_bought: bool = False) -> di
         "detail": f"Actual: {kp_pct}% KP. Rota a objetivos 30s antes con tu equipo.",
         "status": "ok" if ok else "warn",
         "badge": "✅ En meta" if ok else "⏳ Rota más",
+    }
+
+
+def _load_ignored_match_ids() -> set[str]:
+    p = config.get_ignored_match_ids_path()
+    if not p.exists():
+        return set()
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            return {str(x).strip() for x in data if str(x).strip()}
+    except Exception:
+        pass
+    return set()
+
+
+def _save_ignored_match_ids(ids: set[str]) -> None:
+    try:
+        p = config.get_ignored_match_ids_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(sorted(ids), ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def delete_history_match(match_key: str = "", fecha: str = "", champ: str = "") -> dict:
+    """
+    Elimina manualmente 1 partida de historial.csv (aislado a la cuenta activa),
+    limpia su entrada en match_details.json y match_notes.json, agrega su Match_ID
+    a ignored_match_ids.json para evitar re-importación automática y recalcula coach_memory.json.
+    """
+    ensure_history_file()
+    mk = str(match_key or "").strip()
+    f_tgt = str(fecha or "").strip()
+    c_tgt = normalize_champ_name(champ) if champ else ""
+    existing = read_history()
+    kept: list[dict] = []
+    removed_row: dict | None = None
+
+    for r in existing:
+        r_mid = str(r.get("Match_ID") or "").strip()
+        r_fecha = str(r.get("Fecha") or "").strip()
+        r_champ = normalize_champ_name(r.get("Champ", ""))
+        r_lkey = f"{r_fecha}|{r_champ}"
+        hit = False
+        if removed_row is None:
+            if mk and (r_mid == mk or r_lkey == mk):
+                hit = True
+            elif f_tgt and c_tgt and r_fecha == f_tgt and r_champ == c_tgt:
+                hit = True
+        if hit:
+            removed_row = r
+        else:
+            kept.append(r)
+
+    if removed_row is None:
+        return {"ok": False, "error": "No se encontró esa partida en el historial local."}
+
+    csv_path = config.get_history_csv_path()
+    with open(csv_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=CSV_HEADERS)
+        writer.writeheader()
+        for r in kept:
+            writer.writerow({k: r.get(k, "") for k in CSV_HEADERS})
+
+    rm_mid = str(removed_row.get("Match_ID") or "").strip()
+    rm_lkey = f"{removed_row.get('Fecha', '')}|{normalize_champ_name(removed_row.get('Champ', ''))}"
+    keys_to_drop = {k for k in (mk, rm_mid, rm_lkey) if k}
+
+    dets = _load_match_details()
+    det_changed = False
+    for dk in keys_to_drop:
+        if dk in dets:
+            dets.pop(dk, None)
+            det_changed = True
+    if det_changed:
+        try:
+            dp = config.get_match_details_path()
+            dp.parent.mkdir(parents=True, exist_ok=True)
+            dp.write_text(json.dumps(dets, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+
+    notes = load_match_notes()
+    note_changed = False
+    for nk in keys_to_drop:
+        if nk in notes:
+            notes.pop(nk, None)
+            note_changed = True
+    if note_changed:
+        try:
+            np = config.get_match_notes_path()
+            np.parent.mkdir(parents=True, exist_ok=True)
+            np.write_text(json.dumps(notes, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+
+    if rm_mid:
+        ign = _load_ignored_match_ids()
+        ign.add(rm_mid)
+        _save_ignored_match_ids(ign)
+
+    rebuild_coach_memory(write_disk=True)
+    return {
+        "ok": True,
+        "deleted": {
+            "Fecha": removed_row.get("Fecha"),
+            "Champ": removed_row.get("Champ"),
+            "Match_ID": rm_mid,
+        },
     }
 
 

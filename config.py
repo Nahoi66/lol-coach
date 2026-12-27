@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 from dotenv import load_dotenv
 
-APP_VERSION = "1.3.1"
+APP_VERSION = "1.3.2"
 
 
 def is_frozen() -> bool:
@@ -177,6 +177,10 @@ def get_match_notes_path(account_name: str | None = None) -> Path:
 
 def get_coach_memory_path(account_name: str | None = None) -> Path:
     return get_account_data_dir(account_name) / "coach_memory.json"
+
+
+def get_ignored_match_ids_path(account_name: str | None = None) -> Path:
+    return get_account_data_dir(account_name) / "ignored_match_ids.json"
 
 
 def get_profile_analysis_path(queue: str = "solo", account_name: str | None = None) -> Path:
