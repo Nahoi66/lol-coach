@@ -54,6 +54,7 @@ from history import (
 )
 from preferences import load_preferences, save_preferences
 from updater import apply_release_update, check_release_update
+import telemetry
 from lcu_client import (
     apply_item_set_to_lcu,
     apply_rune_page_to_lcu,
@@ -65,9 +66,9 @@ from lcu_client import (
     get_current_ranked_state,
     poll_champ_select,
 )
-from visual_icons import resolve_rune_page_ids
+from visual_icons import get_champion_icon, resolve_rune_page_ids
 from live_client import poll_live_game
-from riot_api import fetch_riot_api_profile_analysis, get_cached_scouting, scout_enemies_async
+from riot_api import fetch_riot_api_profile_analysis, get_cached_scouting, scout_allies_async, scout_enemies_async
 from voice import VoiceCoach
 
 app = Flask(
@@ -366,11 +367,11 @@ def _build_demo_state(mode: str, demo_role: str = "bottom") -> dict:
             {"name": "RivalSup#LAS", "champion": "Leona", "position": "UTILITY", "kills": 0, "deaths": 4, "assists": 8, "cs": 22, "ward_score": 34.0, "level": 8, "items": ["Locket of the Iron Solari"], "is_me": False, "scout": {"rank": "Plata I", "tier": "silver", "wr": 45, "games": 47, "tag": "🎯 Punto débil", "tag_type": "good"}},
         ]
         allies = [
-            {"name": "AliadoTop", "champion": "Ornn", "position": "TOP", "kills": 2, "deaths": 2, "assists": 4, "cs": 120, "ward_score": 14.0, "level": 11, "items": ["Sunfire Aegis"], "is_me": False},
-            {"name": "AliadoJg", "champion": "Jarvan IV", "position": "JUNGLE", "kills": 4, "deaths": 3, "assists": 6, "cs": 102, "ward_score": 19.0, "level": 10, "items": ["Eclipse"], "is_me": False},
-            {"name": "AliadoMid", "champion": "Vex", "position": "MIDDLE", "kills": 3, "deaths": 4, "assists": 3, "cs": 135, "ward_score": 13.0, "level": 10, "items": ["Luden's Companion"], "is_me": False},
-            {"name": ACCOUNT_NAME, "champion": "Ashe", "position": "BOTTOM", "kills": 4, "deaths": 2, "assists": 6, "cs": 118, "ward_score": 15.0, "level": 10, "items": ["Kraken Slayer", "Gluttonous Greaves"], "is_me": True},
-            {"name": "AliadoSup", "champion": "Braum", "position": "UTILITY", "kills": 0, "deaths": 3, "assists": 9, "cs": 24, "ward_score": 36.0, "level": 9, "items": ["Locket of the Iron Solari"], "is_me": False},
+            {"name": "AliadoTop#LAS", "champion": "Ornn", "champion_icon": get_champion_icon("Ornn"), "position": "TOP", "kills": 2, "deaths": 2, "assists": 4, "cs": 120, "ward_score": 14.0, "level": 11, "items": ["Sunfire Aegis"], "is_me": False, "is_bot": False, "is_streamer_mode": False, "scout": {"rank": "Platino IV", "tier": "platinum", "wr": 52, "games": 64, "tag": None, "tag_type": None}},
+            {"name": "AliadoJg#LAS", "champion": "Jarvan IV", "champion_icon": get_champion_icon("Jarvan IV"), "position": "JUNGLE", "kills": 4, "deaths": 3, "assists": 6, "cs": 102, "ward_score": 19.0, "level": 10, "items": ["Eclipse"], "is_me": False, "is_bot": False, "is_streamer_mode": False, "scout": {"rank": "Oro I", "tier": "gold", "wr": 54, "games": 48, "tag": None, "tag_type": None, "premade_group": 1, "premade_size": 2, "premade_shared": 7}},
+            {"name": "AliadoMid#LAS", "champion": "Vex", "champion_icon": get_champion_icon("Vex"), "position": "MIDDLE", "kills": 3, "deaths": 4, "assists": 3, "cs": 135, "ward_score": 13.0, "level": 10, "items": ["Luden's Companion"], "is_me": False, "is_bot": False, "is_streamer_mode": False, "scout": {"rank": "Oro II", "tier": "gold", "wr": 51, "games": 72, "tag": None, "tag_type": None, "premade_group": 1, "premade_size": 2, "premade_shared": 7}},
+            {"name": ACCOUNT_NAME, "champion": "Ashe", "champion_icon": get_champion_icon("Ashe"), "position": "BOTTOM", "kills": 4, "deaths": 2, "assists": 6, "cs": 118, "ward_score": 15.0, "level": 10, "items": ["Kraken Slayer", "Gluttonous Greaves"], "is_me": True, "is_bot": False, "is_streamer_mode": False},
+            {"name": "AliadoSup", "champion": "Braum", "champion_icon": get_champion_icon("Braum"), "position": "UTILITY", "kills": 0, "deaths": 3, "assists": 9, "cs": 24, "ward_score": 36.0, "level": 9, "items": ["Locket of the Iron Solari"], "is_me": False, "is_bot": False, "is_streamer_mode": True},
         ]
         live = {
             "in_game": True,
@@ -433,6 +434,7 @@ def _background_poller():
     load_ddragon_champions()
     load_ddragon_items()
     ensure_history_file()
+    telemetry.start_ping_scheduler()
     rebuild_coach_memory()
 
     while True:
@@ -507,6 +509,11 @@ def _background_poller():
             )
             live_checklist = _build_live_checklist(live_data, _game_pink_bought)
 
+            # Retratos de los 4 aliados + Scouting escalonado anti-429 (solo rango + premade, cero etiquetas negativas)
+            for a in (live_data.get("allies") or []):
+                if not a.get("champion_icon"):
+                    a["champion_icon"] = get_champion_icon(a.get("champion", ""))
+
             # Scouting en vivo de los 5 enemigos usando Worker o Riot API oficial (1 sola vez por partida, asíncrono)
             if (config.RIOT_API_KEY or config.WORKER_URL) and live_data.get("enemies"):
                 match_sig = f"{me['champion']}:" + ",".join(sorted(str(e.get("name", "")) for e in live_data["enemies"]))
@@ -516,6 +523,23 @@ def _background_poller():
                     sc = scout_map.get(str(e.get("name", "")).strip())
                     if sc:
                         e["scout"] = sc
+                # Scouting aliado escalonado (espera a que termine el scouting enemigo + 2.5s)
+                if live_data.get("allies"):
+                    ally_sig = f"allies:{match_sig}"
+                    scout_allies_async(
+                        live_data["allies"],
+                        config.ACCOUNT_REGION,
+                        config.RIOT_API_KEY,
+                        ally_sig,
+                        wait_for_sig=match_sig,
+                    )
+                    ally_scout_map = get_cached_scouting(ally_sig)
+                    for a in live_data["allies"]:
+                        if a.get("is_me"):
+                            continue
+                        asc = ally_scout_map.get(str(a.get("name", "")).strip())
+                        if asc:
+                            a["scout"] = asc
 
             # Aviso de voz al iniciar partida + congelar Core (Botas + 1º + 2º Núcleo) una sola vez
             waiting_gemini = bool(build.get("gemini_pending")) and (time.time() - _game_start_ts < 4.0)
@@ -1465,6 +1489,23 @@ def api_feedback():
         except Exception as exc:
             res["discord_error"] = str(exc)
     return jsonify({"ok": True, **res})
+
+
+@app.route("/api/client-error", methods=["POST"])
+def api_client_error():
+    """Recibe errores técnicos del frontend JS y los reenvía sanitizados si Diagnósticos anónimos está activo."""
+    body = request.get_json(silent=True) or {}
+    err_type = str(body.get("error_type") or "JSError")[:56]
+    msg = str(body.get("message") or "")[:240]
+    sent = telemetry.report_error_async("frontend_js", err_type, msg)
+    return jsonify({"ok": True, "sent": sent})
+
+
+@app.errorhandler(500)
+def handle_500_error(exc):
+    orig = getattr(exc, "original_exception", exc)
+    telemetry.report_error_async("flask", type(orig).__name__, str(orig))
+    return jsonify({"ok": False, "error": "Error interno del servidor."}), 500
 
 
 @app.route("/api/mute", methods=["POST"])

@@ -1668,6 +1668,77 @@ tr:last-child td { border-bottom: none; }
   color: #d8b4fe;
   border: 1px solid rgba(168, 85, 247, 0.48);
 }
+
+/* Franja ultra-compacta de scouting aliado (1 línea bajo Radar Enemigo) */
+.allies-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(29, 78, 216, 0.16), rgba(14, 116, 144, 0.10));
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  border-top: 1px solid rgba(56, 189, 248, 0.42);
+  box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.12);
+  min-height: 32px;
+}
+.allies-strip-lbl {
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #38bdf8;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.allies-strip-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.ally-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(11, 18, 34, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  font-size: 0.7rem;
+  white-space: nowrap;
+  cursor: help;
+}
+.ally-strip-ico {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.ally-rank {
+  font-size: 0.69rem;
+  font-weight: 600;
+}
+.ally-pm-pill {
+  font-size: 0.63rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.ally-pm-g1 {
+  background: rgba(20, 184, 166, 0.22);
+  color: #5eead4;
+  border: 1px solid rgba(20, 184, 166, 0.5);
+}
+.ally-pm-g2 {
+  background: rgba(99, 102, 241, 0.24);
+  color: #a5b4fc;
+  border: 1px solid rgba(99, 102, 241, 0.5);
+}
 .btn-boots-mission {
   margin-left: auto;
   margin-right: 4px;

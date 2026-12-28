@@ -1,5 +1,6 @@
 import json
 import sys
+import uuid
 from config import BASE_DIR
 
 PREFERENCES_PATH = BASE_DIR / "coach_preferences.json"
@@ -10,6 +11,7 @@ DEFAULT_PREFERENCES: dict[str, bool | str] = {
     "auto_open_champ_select": True,   # Abrir navegador automáticamente al entrar a Champ Select (nunca en IN_GAME)
     "start_with_windows": False,      # Abrir EloForge al iniciar Windows (HKCU Run, solo cuando corre como .exe)
     "flash_key": "F",                 # Tecla preferida para Destello al aplicar Hechizos ("D" o "F")
+    "anonymous_diagnostics": True,    # Diagnósticos anónimos (versión y errores técnicos, sin Riot ID ni datos de partida)
 }
 
 
@@ -58,16 +60,54 @@ def load_preferences() -> dict[str, bool | str]:
     return prefs
 
 
+def _is_valid_uuid4(val: str | None) -> bool:
+    try:
+        parsed = uuid.UUID(str(val or "").strip(), version=4)
+        return str(parsed) == str(val or "").strip().lower()
+    except Exception:
+        return False
+
+
+def get_or_create_install_id() -> str:
+    """Devuelve un install_id UUID v4 anónimo persistido localmente en coach_preferences.json."""
+    raw: dict = {}
+    if PREFERENCES_PATH.exists():
+        try:
+            loaded = json.loads(PREFERENCES_PATH.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                raw = loaded
+        except Exception:
+            raw = {}
+    existing = str(raw.get("install_id") or "").strip().lower()
+    if _is_valid_uuid4(existing):
+        return existing
+    new_id = str(uuid.uuid4())
+    raw["install_id"] = new_id
+    for k, v in DEFAULT_PREFERENCES.items():
+        raw.setdefault(k, v)
+    try:
+        PREFERENCES_PATH.write_text(
+            json.dumps(raw, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+    return new_id
+
+
 def save_preferences(updates: dict) -> dict[str, bool | str]:
-    """Actualiza y persiste las preferencias locales del jugador."""
+    """Actualiza y persiste las preferencias locales del jugador (conservando install_id anónimo)."""
     prefs = load_preferences()
+    install_id = get_or_create_install_id()
     if isinstance(updates, dict):
         for k in DEFAULT_PREFERENCES:
             if k in updates:
                 prefs[k] = _coerce_pref(k, updates[k])
+    to_write = dict(prefs)
+    to_write["install_id"] = install_id
     try:
         PREFERENCES_PATH.write_text(
-            json.dumps(prefs, ensure_ascii=False, indent=2),
+            json.dumps(to_write, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
     except Exception:

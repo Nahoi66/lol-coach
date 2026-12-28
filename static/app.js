@@ -1900,6 +1900,74 @@ function renderLiveGame(data) {
   }).join('');
     wrap.innerHTML = `<table><thead><tr><th>Rival</th><th>K/D/A</th><th>CS</th><th>Ítems</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
+
+  // Franja ultra-compacta de 1 línea: TU EQUIPO (solo rango + 👥 Dúo/Premade, anti-tilt, respeta Modo Streamer)
+  const allyStrip = document.getElementById('live-allies-strip');
+  if (allyStrip) {
+    const otherAllies = (live.allies || []).filter(a => a && !a.is_me).slice(0, 4);
+    const hasAnyAllyInfo = otherAllies.some(a => a.scout || a.is_streamer_mode || a.is_bot);
+    if (otherAllies.length > 0 && hasAnyAllyInfo) {
+      const shortRank = (r) => {
+        if (!r || r === 'Sin rango') return 'Unrk';
+        return String(r)
+          .replace(/^Platino\b/i, 'Plat.')
+          .replace(/^Esmeralda\b/i, 'Esm.')
+          .replace(/^Diamante\b/i, 'Diam.')
+          .replace(/^Gran Maestro\b/i, 'GM')
+          .replace(/^Maestro\b/i, 'Mast.')
+          .replace(/^Retador\b/i, 'Chall.')
+          .replace(/^Hierro\b/i, 'Hie.')
+          .replace(/^Bronce\b/i, 'Bro.');
+      };
+      // Agrupar aliados en premade para mostrar "Dúo con X" en tooltip
+      const pmPartners = {};
+      otherAllies.forEach(a => {
+        const g = a.scout && a.scout.premade_group;
+        if (g) {
+          if (!pmPartners[g]) pmPartners[g] = [];
+          pmPartners[g].push(a.champion || 'Aliado');
+        }
+      });
+      const chipsHtml = otherAllies.map(a => {
+        const ico = a.champion_icon
+          ? `<img class="ally-strip-ico" src="${a.champion_icon}" alt="${a.champion}" loading="lazy" />`
+          : '';
+        if (a.is_bot) {
+          return `<span class="ally-chip" data-tip-title="${a.champion}" data-tip="Aliado controlado por IA (Bot).">${ico}<span class="ally-rank muted">Bot</span></span>`;
+        }
+        if (a.is_streamer_mode) {
+          return `<span class="ally-chip" data-tip-title="${a.champion} · Modo Streamer" data-tip="Perfil oculto por Modo Streamer (respetamos privacidad, 0 consultas a Riot API).">${ico}<span class="ally-rank muted">🔒</span></span>`;
+        }
+        const sc = a.scout;
+        if (!sc) {
+          return `<span class="ally-chip" data-tip-title="${a.champion}" data-tip="Consultando rango aliado...">${ico}<span class="ally-rank muted">--</span></span>`;
+        }
+        const tierCls = sc.tier || 'unranked';
+        const rankFull = sc.rank || 'Sin rango';
+        const rankShort = shortRank(rankFull);
+        const wrTip = (sc.wr !== null && sc.wr !== undefined && sc.games > 0) ? ` · ${sc.wr}% WR (${sc.games}p)` : '';
+        let pmBadge = '';
+        let pmTip = '';
+        if (sc.premade_group) {
+          const pg = Number(sc.premade_group) === 2 ? 2 : 1;
+          const pSize = Number(sc.premade_size || 2);
+          const pShared = Number(sc.premade_shared || 2);
+          const mates = (pmPartners[sc.premade_group] || []).filter(c => c !== a.champion);
+          const mateTxt = mates.length ? ` con ${mates.join(', ')}` : '';
+          const pLbl = pSize >= 3 ? `Prem.${pSize}` : 'Dúo';
+          pmBadge = `<span class="ally-pm-pill ally-pm-g${pg}">👥 ${pLbl}</span>`;
+          pmTip = ` · ${pSize >= 3 ? 'Premade' : 'Dúo'}${mateTxt} (${pShared}/10 partidas compartidas)`;
+        }
+        const fullTip = `${a.champion} · ${rankFull}${wrTip}${pmTip}`.replace(/"/g, '&quot;');
+        return `<span class="ally-chip" data-tip-title="Tu Equipo · ${a.champion}" data-tip="${fullTip}">${ico}<span class="ally-rank scout-rank ${tierCls}">${rankShort}</span>${pmBadge}</span>`;
+      }).join('');
+      allyStrip.innerHTML = `<span class="allies-strip-lbl">TU EQUIPO</span><div class="allies-strip-chips">${chipsHtml}</div>`;
+      allyStrip.classList.remove('hidden');
+    } else {
+      allyStrip.classList.add('hidden');
+      allyStrip.innerHTML = '';
+    }
+  }
 }
 
 let _lastBlockSig = '';
@@ -3592,6 +3660,8 @@ async function openSettingsModal() {
     const swRow = document.getElementById('row-start-windows');
     const swEl = document.getElementById('pref-start-windows');
     if (swEl) swEl.checked = Boolean(p.start_with_windows);
+    const adEl = document.getElementById('pref-anonymous-diagnostics');
+    if (adEl) adEl.checked = p.anonymous_diagnostics !== false;
     if (swRow) swRow.classList.toggle('hidden', !Boolean(s.is_frozen));
     const cmpEl = document.getElementById('pref-compact-mode');
     if (cmpEl) cmpEl.checked = document.body.classList.contains('compact-mode');
@@ -3690,6 +3760,7 @@ async function saveSettings() {
       anti_tilt: document.getElementById('pref-anti-tilt').checked,
       auto_open_champ_select: document.getElementById('pref-auto-open-cs') ? document.getElementById('pref-auto-open-cs').checked : true,
       start_with_windows: document.getElementById('pref-start-windows') ? document.getElementById('pref-start-windows').checked : false,
+      anonymous_diagnostics: document.getElementById('pref-anonymous-diagnostics') ? document.getElementById('pref-anonymous-diagnostics').checked : true,
       flash_key: document.getElementById('pref-flash-key') ? document.getElementById('pref-flash-key').value : 'F',
     },
   };
@@ -4174,3 +4245,33 @@ setInterval(fetchState, 2000);
 if (new URLSearchParams(window.location.search).get('qr') === '1') {
   setTimeout(() => openMobileQrModal(), 350);
 }
+
+// Reporte silencioso de errores JS no controlados (respeta 'Diagnósticos anónimos' en backend, cooldown 10 min)
+(function initClientErrorReporting() {
+  const seen = new Map();
+  const COOLDOWN_MS = 10 * 60 * 1000;
+  function sendJsErr(errType, msg) {
+    try {
+      const clean = String(msg || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+      if (!clean) return;
+      const key = `${errType}:${clean.slice(0, 80)}`;
+      const now = Date.now();
+      if (seen.has(key) && (now - seen.get(key)) < COOLDOWN_MS) return;
+      seen.set(key, now);
+      fetch('/api/client-error', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ error_type: errType, message: clean }),
+      }).catch(() => {});
+    } catch (_) {}
+  }
+  window.addEventListener('error', (ev) => {
+    const msg = ev && (ev.message || (ev.error && ev.error.message)) ? `${ev.message || ev.error.message} (${ev.lineno || 0}:${ev.colno || 0})` : '';
+    sendJsErr((ev && ev.error && ev.error.name) || 'WindowError', msg);
+  });
+  window.addEventListener('unhandledrejection', (ev) => {
+    const r = ev && ev.reason;
+    const msg = (r && typeof r === 'object') ? (r.message || String(r)) : String(r || '');
+    sendJsErr((r && r.name) || 'UnhandledRejection', msg);
+  });
+})();

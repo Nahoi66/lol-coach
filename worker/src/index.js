@@ -819,6 +819,164 @@ async function handleFeedback(request, env) {
   return jsonResp({ ok: true, discord_sent: true, has_image: Boolean(imgBytes && imgExt) });
 }
 
+function timingSafeEqualStr(a, b) {
+  const sa = String(a || "");
+  const sb = String(b || "");
+  if (!sa || !sb || sa.length !== sb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i++) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function sanitizeTelemetryText(raw, maxLen = 280) {
+  let s = String(raw || "").replace(/[\r\n\t]+/g, " ").trim();
+  s = s.replace(/[A-Za-z]:\\Users\\[^\\/\s"']+/gi, "[USER_PATH]");
+  s = s.replace(/\/Users\/[^/\s"']+/gi, "[USER_PATH]");
+  s = s.replace(/RGAPI-[A-Za-z0-9\-_]+/gi, "[REDACTED_KEY]");
+  s = s.replace(/AIza[A-Za-z0-9\-_]{15,}/g, "[REDACTED_KEY]");
+  s = s.replace(/(?:Bearer|Basic)\s+[A-Za-z0-9\-_.=+/]+/gi, "[REDACTED_TOKEN]");
+  s = s.replace(/\b[A-Za-z0-9 _.-]{2,20}#[A-Za-z0-9]{2,6}\b/g, "[RIOT_ID]");
+  return s.slice(0, maxLen);
+}
+
+async function handlePing(request, env) {
+  const ip = getClientIp(request);
+  const allowed = await checkRateLimit(env, `ping:${ip}`, 20, 3600);
+  if (!allowed) {
+    return jsonResp({ ok: false, error: "Demasiadas solicitudes." }, 429);
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResp({ ok: false, error: "JSON inválido." }, 400);
+  }
+  const installId = String(body?.install_id || "").trim().toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(installId)) {
+    return jsonResp({ ok: false, error: "install_id inválido." }, 400);
+  }
+  const appVersion = String(body?.app_version || "unknown").trim().slice(0, 20);
+  const region = String(body?.region || "LAS").trim().toUpperCase().slice(0, 8);
+  const isFrozen = body?.is_frozen ? 1 : 0;
+  const now = Math.floor(Date.now() / 1000);
+
+  await env.DB.prepare(
+    `INSERT INTO app_pings (install_id, app_version, region, is_frozen, first_seen, last_seen, ping_count)
+     VALUES (?, ?, ?, ?, ?, ?, 1)
+     ON CONFLICT(install_id) DO UPDATE SET
+       app_version = excluded.app_version,
+       region = excluded.region,
+       is_frozen = excluded.is_frozen,
+       last_seen = excluded.last_seen,
+       ping_count = app_pings.ping_count + 1`
+  )
+    .bind(installId, appVersion, region, isFrozen, now, now)
+    .run();
+  return jsonResp({ ok: true });
+}
+
+async function handleErrorReport(request, env) {
+  const ip = getClientIp(request);
+  const allowed = await checkRateLimit(env, `err:${ip}`, 15, 3600);
+  if (!allowed) {
+    return jsonResp({ ok: false, error: "Límite de reportes alcanzado." }, 429);
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResp({ ok: false, error: "JSON inválido." }, 400);
+  }
+  const appVersion = String(body?.app_version || "unknown").trim().slice(0, 20);
+  const component = sanitizeTelemetryText(body?.component || "unknown", 48);
+  const errorType = sanitizeTelemetryText(body?.error_type || "Error", 64);
+  const message = sanitizeTelemetryText(body?.message || "", 260);
+  if (!message) {
+    return jsonResp({ ok: false, error: "Mensaje vacío." }, 400);
+  }
+  const rawFp = String(body?.fingerprint || `${component}:${errorType}:${message.slice(0, 80)}`).trim();
+  const fingerprint = sanitizeTelemetryText(rawFp, 120);
+  const now = Math.floor(Date.now() / 1000);
+
+  await env.DB.prepare(
+    `INSERT INTO error_logs (fingerprint, app_version, component, error_type, message, count, last_seen)
+     VALUES (?, ?, ?, ?, ?, 1, ?)
+     ON CONFLICT(fingerprint) DO UPDATE SET
+       app_version = excluded.app_version,
+       message = excluded.message,
+       count = error_logs.count + 1,
+       last_seen = excluded.last_seen`
+  )
+    .bind(fingerprint, appVersion, component, errorType, message, now)
+    .run();
+  return jsonResp({ ok: true });
+}
+
+async function handleAdminStats(request, env) {
+  const expected = String(env.ADMIN_TOKEN || "").trim();
+  if (!expected) {
+    return jsonResp({ ok: false, error: "ADMIN_TOKEN no configurado." }, 503);
+  }
+  const provided = String(request.headers.get("X-Admin-Token") || "").trim();
+  if (!timingSafeEqualStr(provided, expected)) {
+    return jsonResp({ ok: false, error: "No autorizado." }, 401);
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const d1 = now - 86400;
+  const d7 = now - 7 * 86400;
+  const d30 = now - 30 * 86400;
+
+  const summary = await env.DB.prepare(
+    `SELECT
+       COUNT(*) AS total_installs,
+       SUM(CASE WHEN last_seen >= ? THEN 1 ELSE 0 END) AS dau,
+       SUM(CASE WHEN last_seen >= ? THEN 1 ELSE 0 END) AS wau,
+       SUM(CASE WHEN last_seen >= ? THEN 1 ELSE 0 END) AS mau,
+       COALESCE(SUM(ping_count), 0) AS total_pings
+     FROM app_pings`
+  ).bind(d1, d7, d30).first();
+
+  const versionsRes = await env.DB.prepare(
+    `SELECT app_version,
+            COUNT(*) AS installs,
+            SUM(CASE WHEN last_seen >= ? THEN 1 ELSE 0 END) AS active_7d
+     FROM app_pings
+     GROUP BY app_version
+     ORDER BY active_7d DESC, installs DESC`
+  ).bind(d7).all();
+
+  const regionsRes = await env.DB.prepare(
+    `SELECT region, COUNT(*) AS installs
+     FROM app_pings
+     GROUP BY region
+     ORDER BY installs DESC`
+  ).all();
+
+  const errorsRes = await env.DB.prepare(
+    `SELECT id, fingerprint, app_version, component, error_type, message, count, last_seen
+     FROM error_logs
+     ORDER BY last_seen DESC, count DESC
+     LIMIT 15`
+  ).all();
+
+  return jsonResp({
+    ok: true,
+    generated_at: now,
+    summary: {
+      total_installs: Number(summary?.total_installs || 0),
+      dau: Number(summary?.dau || 0),
+      wau: Number(summary?.wau || 0),
+      mau: Number(summary?.mau || 0),
+      total_pings: Number(summary?.total_pings || 0),
+    },
+    by_version: versionsRes?.results || [],
+    by_region: regionsRes?.results || [],
+    top_errors: errorsRes?.results || [],
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -832,6 +990,10 @@ export default {
         gemini_configured: Boolean(env.GEMINI_API_KEY),
         discord_configured: Boolean(env.DISCORD_WEBHOOK_URL),
       });
+    }
+
+    if (request.method === "GET" && path === "/v1/admin/stats") {
+      return handleAdminStats(request, env);
     }
 
     if (!checkClientHeader(request, env)) {
@@ -849,6 +1011,12 @@ export default {
     }
     if (request.method === "POST" && path === "/v1/feedback") {
       return handleFeedback(request, env);
+    }
+    if (request.method === "POST" && path === "/v1/ping") {
+      return handlePing(request, env);
+    }
+    if (request.method === "POST" && path === "/v1/error-report") {
+      return handleErrorReport(request, env);
     }
 
     return jsonResp({ ok: false, error: "Ruta no encontrada." }, 404);

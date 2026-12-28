@@ -418,6 +418,7 @@
             <p id="live-gemini-text"></p>
           </div>
           <div id="live-enemies-table" class="mini-table-wrap"></div>
+          <div id="live-allies-strip" class="allies-strip hidden"></div>
         </div>
       </div>
     </section>
@@ -713,6 +714,16 @@
               <div class="set-item-sub">Abre EloForge en tu celular en la misma red local</div>
             </div>
             <button class="btn btn-secondary" type="button" style="padding:5px 12px;font-size:0.78rem;" onclick="openMobileQrModal()">Ver QR</button>
+          </div>
+          <div class="set-item-row">
+            <div class="set-item-copy">
+              <div class="set-item-title">Diagnósticos anónimos</div>
+              <div class="set-item-sub">Ayuda a detectar errores y versiones activas (sin Riot ID ni datos de partida)</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="pref-anonymous-diagnostics" checked />
+              <span class="toggle-slider"></span>
+            </label>
           </div>
           <div class="set-version-row">
             <div class="set-version-info">

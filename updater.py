@@ -320,4 +320,9 @@ def apply_release_update(download_url: str | None = None) -> dict:
         )
         return {"ok": True, "message": "Actualización descargada y verificada. Reiniciando EloForge..."}
     except Exception as exc:
+        try:
+            import telemetry
+            telemetry.report_error_async("updater", type(exc).__name__, str(exc))
+        except Exception:
+            pass
         return {"ok": False, "error": f"No se pudo preparar la actualización ({exc})."}

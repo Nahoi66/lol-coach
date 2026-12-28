@@ -2432,3 +2432,162 @@ def scout_enemies_async(enemies: list[dict], region: str, api_key: str, match_si
                 _scout_in_flight.discard(match_sig)
 
     threading.Thread(target=_worker, daemon=True).start()
+
+
+def _sanitize_ally_scout_entry(raw: dict) -> dict:
+    """Regla anti-tilt para aliados: solo rango, premade y WR neutral (para tooltip); JAMÁS Peligro ni Punto débil."""
+    return {
+        "rank": raw.get("rank") or "Sin rango",
+        "tier": raw.get("tier") or "unranked",
+        "wr": raw.get("wr"),
+        "games": int(raw.get("games", 0) or 0),
+        "tag": None,
+        "tag_type": None,
+        **(
+            {
+                "premade_group": raw["premade_group"],
+                "premade_size": raw.get("premade_size", 2),
+                "premade_shared": raw.get("premade_shared", 2),
+            }
+            if raw.get("premade_group")
+            else {}
+        ),
+    }
+
+
+def scout_allies_async(
+    allies: list[dict],
+    region: str,
+    api_key: str,
+    ally_sig: str,
+    wait_for_sig: str | None = None,
+):
+    """
+    Scouting escalonado anti-429 de los 4 aliados (excluye 'me', bots y Modo Streamer):
+    espera a que termine el scouting enemigo + 2.5s de pausa antes de consultar /v1/scout o Riot API.
+    """
+    import config
+    worker_url = getattr(config, "WORKER_URL", "").strip().rstrip("/")
+    key = (api_key or "").strip()
+    if (not worker_url and not key) or not ally_sig or not allies:
+        return
+    with _scout_lock:
+        if ally_sig in _scout_cache or ally_sig in _scout_in_flight:
+            return
+        _scout_in_flight.add(ally_sig)
+
+    reg = (region or "LAS").strip().upper()
+    plat_host = PLATFORM_HOSTS.get(reg, "la2.api.riotgames.com")
+    reg_host = REGIONAL_HOSTS.get(reg, "americas.api.riotgames.com")
+    # Respetar privacidad de Modo Streamer, excluir 'me' e ignorar Bots (0 llamadas Account-V1)
+    targets = [
+        str(a.get("name", "")).strip()
+        for a in allies
+        if not a.get("is_me")
+        and not a.get("is_bot")
+        and not a.get("is_streamer_mode")
+        and "#" in str(a.get("name", ""))
+    ]
+
+    def _worker():
+        result_map: dict[str, dict] = {}
+        try:
+            if not targets:
+                return
+            # Escalonado anti-429: esperar a que termine el scouting de los 5 rivales + 2.5s
+            if wait_for_sig:
+                for _ in range(30):
+                    with _scout_lock:
+                        still_running = wait_for_sig in _scout_in_flight
+                    if not still_running:
+                        break
+                    time.sleep(0.5)
+                time.sleep(2.5)
+
+            if worker_url:
+                resp = requests.post(
+                    f"{worker_url}/v1/scout",
+                    json={"region": reg, "riot_ids": targets[:4]},
+                    headers=_worker_headers(),
+                    timeout=18.0,
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    raw_res = data.get("results")
+                    if isinstance(raw_res, dict):
+                        for rid, info in raw_res.items():
+                            if isinstance(info, dict):
+                                result_map[rid] = _sanitize_ally_scout_entry(info)
+                return
+
+            recent_matches_by_id: dict[str, list[str]] = {}
+            for riot_id in targets[:4]:
+                gname, tag = [p.strip() for p in riot_id.split("#", 1)]
+                if not gname or not tag:
+                    continue
+                acc_url = (
+                    f"https://{reg_host}/riot/account/v1/accounts/by-riot-id/"
+                    f"{quote(gname, safe='')}/{quote(tag, safe='')}"
+                )
+                st, acc = _riot_get(acc_url, key, timeout=6.0)
+                if st in (401, 403):
+                    break
+                if st != 200 or not isinstance(acc, dict) or not acc.get("puuid"):
+                    continue
+                puuid = acc["puuid"]
+                time.sleep(0.20)
+
+                st_lg, entries = _riot_get(
+                    f"https://{plat_host}/lol/league/v4/entries/by-puuid/{puuid}", key, timeout=6.0
+                )
+                if st_lg != 200 or not isinstance(entries, list):
+                    continue
+                solo = next((e for e in entries if e.get("queueType") == "RANKED_SOLO_5x5"), None)
+                if not solo and entries:
+                    solo = entries[0]
+                if solo:
+                    tier_raw = str(solo.get("tier", "")).upper()
+                    tier_es = TIER_ES.get(tier_raw, tier_raw.title())
+                    div = str(solo.get("rank", "")).strip()
+                    w = int(solo.get("wins", 0) or 0)
+                    l = int(solo.get("losses", 0) or 0)
+                    tot = w + l
+                    wr = round((w / tot) * 100.0) if tot > 0 else 0
+                    result_map[riot_id] = _sanitize_ally_scout_entry({
+                        "rank": f"{tier_es} {div}".strip(),
+                        "tier": tier_raw.lower(),
+                        "wr": wr,
+                        "games": tot,
+                    })
+                else:
+                    result_map[riot_id] = _sanitize_ally_scout_entry({
+                        "rank": "Sin rango",
+                        "tier": "unranked",
+                        "wr": None,
+                        "games": 0,
+                    })
+                time.sleep(0.20)
+                st_ids, m_ids = _riot_get(
+                    f"https://{reg_host}/lol/match/v5/matches/by-puuid/{puuid}/ids?count=10",
+                    key,
+                    timeout=5.0,
+                )
+                if st_ids == 200 and isinstance(m_ids, list):
+                    recent_matches_by_id[riot_id] = [str(x) for x in m_ids[:10]]
+                time.sleep(0.20)
+            if len(recent_matches_by_id) >= 2:
+                pm_map = detect_premade_groups(recent_matches_by_id, min_shared=2)
+                for rid, pm_info in pm_map.items():
+                    if rid in result_map:
+                        result_map[rid].update(pm_info)
+        except Exception:
+            pass
+        finally:
+            with _scout_lock:
+                _scout_cache[ally_sig] = result_map
+                if len(_scout_cache) > 16:
+                    for old_k in list(_scout_cache.keys())[:-16]:
+                        _scout_cache.pop(old_k, None)
+                _scout_in_flight.discard(ally_sig)
+
+    threading.Thread(target=_worker, daemon=True).start()

@@ -36,6 +36,7 @@
         <li><strong>Consultas de perfil y scouting:</strong> cuando solicitas analizar tu perfil o consultar rangos públicos, se envía únicamente el <strong>Riot ID (Nombre#TAG)</strong> y la <strong>región</strong> (ej. LAS) a nuestro backend en Cloudflare Workers para consultar la API oficial de Riot Games.</li>
         <li><strong>Modo Streamer:</strong> EloForge respeta la privacidad del Modo Streamer y omite automáticamente jugadores sin Riot ID público visible.</li>
         <li><strong>Feedback voluntario:</strong> solo si decides enviar un comentario desde el botón Feedback, se transmite tu texto, categoría, parche y Riot ID opcional al canal de soporte.</li>
+        <li><strong>Diagnósticos técnicos anónimos (opcional):</strong> si mantienes activo el interruptor <em>Diagnósticos anónimos</em> en <em>Configuración → Aplicación</em>, EloForge puede enviar únicamente un identificador aleatorio local (<code>install_id</code> UUID v4), la versión instalada (<code>app_version</code>), la región general (<code>region</code>) y reportes técnicos de fallos (<code>component</code>, <code>error_type</code> y mensaje sanitizado sin rutas personales, tokens ni Riot ID). Nunca se envían datos de LCU, Live Client Data ni partidas, y puedes desactivarlo en cualquier momento con un clic.</li>
       </ul>
 
       <h2>3. Cero contraseñas y cero venta de datos</h2>
