@@ -2490,9 +2490,9 @@ _REASON_ITEM_SIGNATURES: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
     (("cuchilla oscura",), ("cuchilla oscura",)),
     (("danza de la muerte", "baile de la muerte"), ("muerte",)),
     (("guantelete de sterak", "sterak"), ("sterak",)),
-    (("sierraespada quimopunk", "quimopunk"), ("quimopunk",)),
-    (("malla de espinas",), ("espinas",)),
-    (("rookern kaénico", "rookern"), ("rookern",)),
+    (("sierraespada quimopunk", "sierraespada quimpunk", "quimopunk", "quimpunk"), ("quimopunk", "quimpunk")),
+    (("malla de espinas", "cota de espinas"), ("espinas",)),
+    (("rookern kaénico", "rukerno kaénico", "rukerno kaenico", "rookern", "rukerno"), ("rookern", "rukerno", "kaénico", "kaenico")),
     (("jak'sho",), ("jak'sho",)),
     (("presagio de randuin", "randuin"), ("randuin",)),
     (("corazón de hielo", "corazon de hielo"), ("corazón de hielo", "corazon de hielo")),
@@ -2508,8 +2508,9 @@ _REASON_ITEM_SIGNATURES: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
     (("hexoptics", "c44"), ("hexoptics", "c44")),
     (("arcoescudo inmortal", "arcoescudo"), ("arcoescudo",)),
     (("hidra voraz", "hidra titánica", "hidra titanica", "hidra profana"), ("hidra",)),
-    (("medallón de los solari", "solari"), ("solari",)),
-    (("promesa del caballero",), ("caballero",)),
+    (("medallón de los solari", "relicario de los solari", "solari"), ("solari", "relicario")),
+    (("promesa del caballero", "voto del caballero"), ("caballero", "promesa")),
+    (("convergencia de zeke", "zeke"), ("zeke",)),
     (("antorcha de fuego negro", "fuego negro"), ("fuego negro", "antorcha")),
     (("vara de las edades",), ("edades",)),
     (("creagrietas",), ("creagrietas",)),
@@ -2526,9 +2527,12 @@ _REASON_ITEM_SIGNATURES: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
     (("corazón de acero", "corazon de acero"), ("acero",)),
     (("égida de fuego solar", "egida de fuego solar", "fuego solar"), ("fuego solar",)),
     (("redención", "redencion"), ("redención", "redencion")),
-    (("pebetero ardiente", "pebetero"), ("pebetero",)),
+    (("pebetero ardiente", "incensario ardiente", "pebetero", "incensario"), ("pebetero", "incensario")),
+    (("báculo de agua fluyente", "baculo de agua fluyente", "agua fluyente"), ("agua fluyente",)),
+    (("renovador de piedra lunar", "piedra lunar", "moonstone"), ("piedra lunar", "renovador", "moonstone")),
+    (("núcleo del alba", "nucleo del alba", "dawncore"), ("núcleo del alba", "nucleo del alba", "dawncore")),
     (("mandato imperial",), ("mandato",)),
-    (("shurelya",), ("shurelya",)),
+    (("canción de batalla de shurelya", "cancion de batalla de shurelya", "shurelya"), ("shurelya",)),
     (("ecos de helia", "helia"), ("helia",)),
 ]
 
@@ -2556,7 +2560,7 @@ def _describe_actual_item_reason(item_name: str, threats: dict) -> str:
         return f"{item_name} suma velocidad de movimiento y armadura para rotar primero y forzar engages."
     if any(k in low for k in ("máscara abisal", "mascara abisal")):
         return f"{item_name} reduce la resistencia mágica cercana para amplificar el daño AP de tu equipo mientras tanqueas."
-    if any(k in low for k in ("shurelya", "incensario", "agua fluyente", "renovador", "helia", "mandato")):
+    if any(k in low for k in ("shurelya", "incensario", "pebetero", "agua fluyente", "renovador", "piedra lunar", "núcleo del alba", "nucleo del alba", "helia", "mandato")):
         return f"{item_name} amplifica la utilidad, curaciones/escudos o velocidad de tu equipo en peleas."
     if "zhonya" in low:
         return f"{item_name} te da estasis clave para sobrevivir al burst o engage enemigo tras entrar."
