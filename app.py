@@ -724,6 +724,7 @@ def _background_poller():
                 banned_champs=cs_data.get("banned_champs", []),
                 direct_opponent=cs_data.get("direct_opponent"),
                 allow_gemini=allow_gemini,
+                queue_id=cs_data.get("queue_id"),
             )
             ban_rec = None if is_aram_cs else get_ban_recommendation(
                 cs_data.get("my_role", ""),

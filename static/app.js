@@ -1081,6 +1081,16 @@ function renderChampSelect(data) {
       flex: flex.pick || '',
     };
     document.getElementById('cp-team-needs').textContent = cp.team_summary || 'Composición balanceada';
+    const qfEl = document.getElementById('cp-queue-focus');
+    if (qfEl) {
+      if (cp.queue_focus_label) {
+        qfEl.textContent = cp.queue_focus_label;
+        qfEl.classList.remove('hidden', 'is-solo', 'is-flex');
+        qfEl.classList.add(cp.queue_focus === 'flex' ? 'is-flex' : 'is-solo');
+      } else {
+        qfEl.classList.add('hidden');
+      }
+    }
 
     const meterEl = document.getElementById('cp-comp-meter');
     if (meterEl && Array.isArray(cp.comp_meter)) {

@@ -581,12 +581,15 @@ def get_draft_counterpick(
     banned_champs: list[str] | None = None,
     direct_opponent: str | None = None,
     allow_gemini: bool = True,
+    queue_id: int | None = None,
 ) -> dict:
     """
-    FASE 1 (antes de fijar campeón): analiza myTeam + enemigos y devuelve SIEMPRE 2 opciones:
-      1) ⭐ Opción Segura (En forma): mejor pick de tu Pool Activo (coach_memory.json).
-      2) 🧩 Opción Flex (Necesidad del equipo): pick flexible que tapa el hueco de tu comp o hace hard-counter.
+    FASE 1 (antes de fijar campeón): analiza myTeam + enemigos y devuelve 3 tarjetas principales + 3 extras,
+    calibrando pesos y prioridades según cola: Solo/Dúo (420) vs Flexible (440).
     """
+    is_flex_queue = int(queue_id or 0) == 440
+    queue_focus = "flex" if is_flex_queue else "solo"
+    queue_focus_label = "Flexible · Enfoque de equipo" if is_flex_queue else "SoloQ · Enfoque individual"
     clean_enemies = [normalize_champ_name(e) for e in enemies if e and e != "Sin elegir"]
     clean_allies = [normalize_champ_name(a) for a in (allies or []) if a and a != "Sin elegir"]
     unavailable = {
@@ -848,6 +851,13 @@ def get_draft_counterpick(
         "Kog'Maw", "Jinx", "Aphelios", "Varus", "Ashe", "Twitch", "Miss Fortune", "Jhin", "Sivir", "Smolder",
         "Xerath", "Vel'Koz", "Orianna", "Viktor", "Syndra", "Hwei", "Lux", "Brand",
     }
+    _TEAMFIGHT_WOMBO_PEEL = {
+        "Ornn", "Malphite", "Shen", "Maokai", "Gnar", "Poppy",
+        "Sejuani", "Amumu", "Jarvan IV", "Vi", "Zac", "Wukong",
+        "Orianna", "Syndra", "Galio", "Lissandra", "Azir", "Hwei", "Viktor", "Taliyah",
+        "Ashe", "Varus", "Jinx", "Sivir", "Miss Fortune", "Xayah", "Jhin",
+        "Braum", "Nautilus", "Leona", "Rakan", "Lulu", "Milio", "Nami", "Thresh", "Taric", "Neeko",
+    }
     self_suff_set = _SELF_SUFFICIENT_1V9.get(role, set())
 
     # Excluir picks marcados en Evitar (coach_memory + perfil guardado) del Top 3 de Draft
@@ -877,7 +887,17 @@ def get_draft_counterpick(
                 and normalize_champ_name(c).lower() != opp.lower()
                 and (not valid_role_champs or normalize_champ_name(c).lower() in valid_role_champs)
             ]
-            # Priorizar un counter que además sea autosuficiente si existe
+            # En Flexible (440) priorizar un counter que además aporte teamfight/peel/sinergia coordinada;
+            # en SoloQ (420) priorizar un counter autosuficiente (1v9).
+            if is_flex_queue:
+                for cn in weak_cands:
+                    if cn in _TEAMFIGHT_WOMBO_PEEL:
+                        return {
+                            "pick": cn,
+                            "reason": f"Responde a {opp} y suma control/sinergia en peleas coordinadas de Flexible.",
+                            "is_blind": False,
+                            "tag": "🤝 Respuesta de Equipo (Flexible)",
+                        }
             for cn in weak_cands:
                 if cn in self_suff_set and cn not in _IMMOBILE_PEEL_DEPENDENT:
                     return {
@@ -894,8 +914,25 @@ def get_draft_counterpick(
                     "is_blind": False,
                     "tag": "🎯 Counter de línea / Escalado",
                 }
-        # Si no hay rival directo pero sí enemigos revelados -> pick autosuficiente / carry contra el draft enemigo
+        # Si no hay rival directo pero sí enemigos revelados -> pick adaptado a SoloQ (1v9) vs Flexible (equipo)
         if clean_enemies:
+            if is_flex_queue:
+                flex_counter_map = {
+                    "ADC": [("Ashe", f"Iniciación coordinada (R) y visión (E) para castigar a {', '.join(clean_enemies[:2])} en equipo."), ("Xayah", f"Peel propio con R + E en peleas 5v5 contra {', '.join(clean_enemies[:2] )}.")],
+                    "Support": [("Rakan", f"Engage coordinado en área (W+R) para castigar a {', '.join(clean_enemies[:2])}."), ("Braum", f"Escudo (E) y contra-engage para proteger la pelea 5v5 contra {', '.join(clean_enemies[:2])}.")],
+                    "Mid": [("Orianna", f"Wombo-combo con R y control de zona en peleas 5v5 contra {', '.join(clean_enemies[:2])}."), ("Galio", f"R global para responder jugadas coordinadas de {', '.join(clean_enemies[:2])}.")],
+                    "Top": [("Ornn", f"Frontline dura, engage global con R y mejoras de ítems para peleas 5v5."), ("Shen", f"Presión lateral + R global para empatar rotaciones coordinadas en Flexible.")],
+                    "Jungla": [("Sejuani", f"Frontline + cadenas de CC coordinadas sobre {', '.join(clean_enemies[:2])}."), ("Amumu", f"Iniciación masiva en área (Q+R) para decidir peleas de objetivo en equipo.")],
+                }
+                for cn_raw, creason in flex_counter_map.get(role, []):
+                    cn = normalize_champ_name(cn_raw)
+                    if cn.lower() not in strict_excl:
+                        return {
+                            "pick": cn,
+                            "reason": creason,
+                            "is_blind": False,
+                            "tag": "🤝 Respuesta de Equipo (Flexible)",
+                        }
             if role == "ADC":
                 cands = (
                     [("Vayne", f"Carrileo 1v9 contra tanques ({', '.join(tanks[:2])}) con daño verdadero (W) y autopeel (E/Q)."), ("Kai'Sa", f"Escala contra {', '.join(tanks[:2])} con % vida en pasiva y movilidad propia (E/R).")]
@@ -1028,6 +1065,7 @@ def get_draft_counterpick(
     flex_lower = normalize_champ_name(flex_opt.get("pick", "")).lower()
 
     # Puntaje visual (0-100 + Nota S+/S/A/B + 3 factores: Counter, Sinergia, Dominio)
+    # Calibrado según cola: Solo/Dúo (420) prioriza autosuficiencia/Dominio/línea; Flexible (440) prioriza Sinergia/wombo/peel.
     def _score_draft_pick(pick_name: str, kind: str = "safe") -> dict:
         pn = normalize_champ_name(pick_name)
         in_hot = pn in set(memory.get("hot_pool", []))
@@ -1045,12 +1083,27 @@ def get_draft_counterpick(
             synergy = 95
         elif comp.get("need_frontline") and (pn in TANK_CHAMPS or pn in SUPPORT_TANK_CHAMPS):
             synergy = 95
-        if kind == "counter":
-            total = int(round(counter * 0.50 + mastery * 0.30 + synergy * 0.20))
-        elif kind == "flex":
-            total = int(round(synergy * 0.50 + counter * 0.25 + mastery * 0.25))
+
+        if is_flex_queue:
+            if pn in _TEAMFIGHT_WOMBO_PEEL:
+                synergy = min(98, synergy + 6)
+            if kind == "flex":
+                total = int(round(synergy * 0.58 + counter * 0.24 + mastery * 0.18))
+            elif kind == "counter":
+                total = int(round(counter * 0.44 + synergy * 0.36 + mastery * 0.20))
+            else:
+                total = int(round(synergy * 0.44 + mastery * 0.30 + counter * 0.26))
         else:
-            total = int(round(mastery * 0.36 + counter * 0.32 + synergy * 0.32))
+            if pn in self_suff_set and pn not in _IMMOBILE_PEEL_DEPENDENT:
+                counter = min(97, counter + 4)
+                mastery = min(96, mastery + 4)
+            if kind == "counter":
+                total = int(round(counter * 0.48 + mastery * 0.36 + synergy * 0.16))
+            elif kind == "flex":
+                total = int(round(synergy * 0.40 + counter * 0.30 + mastery * 0.30))
+            else:
+                total = int(round(mastery * 0.44 + counter * 0.34 + synergy * 0.22))
+
         grade = "S+" if total >= 90 else ("S" if total >= 84 else ("A" if total >= 76 else "B"))
         return {
             "score": total,
@@ -1133,8 +1186,12 @@ def get_draft_counterpick(
         {"label": "CC", "ok": len(cc_allies) >= 1 or len(clean_allies) < 2},
     ]
 
+    extra_options.sort(key=lambda x: int(x.get("score", 0) or 0), reverse=True)
+
     return {
         "role": safe["role"],
+        "queue_focus": queue_focus,
+        "queue_focus_label": queue_focus_label,
         "pick": safe["pick"],
         "alt": safe["alt"],
         "reason": safe_reason,
@@ -1603,6 +1660,35 @@ def get_champ_select_advice(
             "Lvl 3: Usa tu clon (W) para bloquear skillshots/ganchos y controlar arbustos de bot.",
         ]
 
+    elif champ == "Ezreal":
+        is_ez_poke_or_squishy = bool(vs_poke_lane or len(poke_enemies) >= 2 or ep_id in ("heavy_poke", "burst_squishy"))
+        ez_key = (
+            "Ataque Intensificado"
+            if is_ez_poke_or_squishy
+            else ("Conquistador" if len(tank_enemies) >= 2 else "Cadencia Letal")
+        )
+        runes = {
+            "primaria": "Precisión",
+            "clave": ez_key,
+            "menores_primarias": [
+                "Presencia de Mente",
+                "Leyenda: Celeridad",
+                "Corte" if len(tank_enemies) >= 2 else "Golpe de Gracia",
+            ],
+            "secundaria": "Inspiración",
+            "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
+            "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
+        }
+        summoner = (
+            {"hechizo": "Destello + Purificación", "razon": "Mucho CC enemigo."}
+            if len(cc_enemies) >= 2
+            else {"hechizo": "Destello + Barrera", "razon": "Supervivencia segura en línea para escalar a Trinidad + Muramana."}
+        )
+        plan = [
+            "Lvl 1–2: Mantén cargas de pasiva con Q desde rango seguro y castiga al rival cuando falle habilidades en la oleada.",
+            "Lvl 3: Guarda tu E (Salto Arcano) para reposicionarte o esquivar engage; no te expongas sin visión en río.",
+        ]
+
     elif champ == "Braum":
         runes = {
             "primaria": "Valor",
@@ -1747,7 +1833,7 @@ def get_champ_select_advice(
     arch_for_cs = get_champion_archetype(champ, role)
     sr_prof = get_skill_and_runes(champ, arch_for_cs)
     skill_order = {"max": sr_prof["max"], "lvl13": sr_prof["lvl13"]}
-    if champ not in ("Ashe", "Varus", "Vex", "Neeko", "Braum"):
+    if champ not in ("Ashe", "Varus", "Vex", "Neeko", "Braum", "Ezreal"):
         old_prim = runes.get("primaria")
         new_prim = sr_prof["tree"]
         runes["primaria"] = new_prim
@@ -1855,6 +1941,9 @@ def get_champ_select_advice(
                 )
                 _request_gemini_async(cache_key, prompt)
 
+    # Regla universal 5 roles: NUNCA recomendar Coraza Ósea (Revestimiento de Huesos) contra poke pesado
+    is_poke_threat = bool(ep_id == "heavy_poke" or vs_poke_lane or len(poke_enemies) >= 2)
+
     # Lectura realista Runas <-> 1er ítem según perfil enemigo (antes de generar íconos y tablero visual)
     if durability == "squishy_carry" and runes.get("primaria") == "Precisión":
         m_list = list(runes.get("menores_primarias") or [])
@@ -1864,15 +1953,30 @@ def get_champ_select_advice(
             elif ep_id == "burst_squishy":
                 m_list[2] = "Golpe de Gracia"
             runes["menores_primarias"] = m_list
-        if ep_id == "burst_squishy":
+        if is_poke_threat:
+            # Contra poke, Inspiración (Galletas + Perspicacia/Calzado) para carries blandos — JAMÁS Coraza Ósea
+            runes["secundaria"] = "Inspiración"
+            runes["menores_secundarias"] = ["Entrega de Galletas", "Perspicacia Cósmica"]
+        elif ep_id == "burst_squishy":
             runes["secundaria"] = "Valor"
             runes["menores_secundarias"] = ["Revestimiento de Huesos", "Sobrecrecimiento"]
-        elif ep_id == "heavy_poke":
-            if runes.get("secundaria") == "Valor":
-                runes["menores_secundarias"] = ["Segundo Aire", "Sobrecrecimiento"]
+
+    # Guard universal (los 5 roles): si el rival/línea es poke, sustituir cualquier rastro de Coraza Ósea
+    if is_poke_threat:
+        mp = list(runes.get("menores_primarias") or [])
+        if "Revestimiento de Huesos" in mp:
+            runes["menores_primarias"] = ["Segundo Aire" if x == "Revestimiento de Huesos" else x for x in mp]
+        ms = list(runes.get("menores_secundarias") or [])
+        if "Revestimiento de Huesos" in ms or (durability == "squishy_carry" and runes.get("secundaria") == "Valor"):
+            if durability == "squishy_carry":
+                if runes.get("primaria") != "Inspiración":
+                    runes["secundaria"] = "Inspiración"
+                    runes["menores_secundarias"] = ["Entrega de Galletas", "Perspicacia Cósmica"]
+                else:
+                    runes["secundaria"] = "Brujería"
+                    runes["menores_secundarias"] = ["Banda de Maná", "Trascendencia"]
             else:
-                runes["secundaria"] = "Inspiración"
-                runes["menores_secundarias"] = ["Calzado Mágico", "Entrega de Galletas"]
+                runes["menores_secundarias"] = ["Segundo Aire" if x == "Revestimiento de Huesos" else x for x in ms]
 
     # Lectura 100% coherente con la matriz REAL de runas pintada en pantalla (jamás contradecir Primaria/Secundaria/1er ítem)
     r_prim = str(runes.get("primaria") or "")
@@ -1929,6 +2033,40 @@ def get_champ_select_advice(
         """Genera una variante alternativa/situacional válida (desde meta_patch.json o inteligente por arquetipo)."""
         from meta_loader import get_meta_section
         alt_presets = get_meta_section("alt_presets", {})
+        if cn == "Ezreal":
+            if base_runes.get("clave") != "Conquistador":
+                alt_r = {
+                    "primaria": "Precisión",
+                    "clave": "Conquistador",
+                    "menores_primarias": ["Presencia de Mente", "Leyenda: Celeridad", "Corte"],
+                    "secundaria": "Inspiración",
+                    "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
+                    "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
+                }
+                return {
+                    "id": "alt",
+                    "label": "⚔️ Alternativa: Conquistador (Peleas largas)",
+                    "subtitle": "Solo contra 2+ frontlines/tanques donde puedas acumular cargas en peleas extendidas",
+                    "runes": alt_r,
+                    "rune_matrix": build_visual_rune_matrix(alt_r),
+                    "alt_items": ["Fuerza de la Trinidad", "Manamune", "Rencor de Serylda"],
+                }
+            alt_r = {
+                "primaria": "Precisión",
+                "clave": "Cadencia Letal",
+                "menores_primarias": ["Presencia de Mente", "Leyenda: Celeridad", "Golpe de Gracia"],
+                "secundaria": "Inspiración",
+                "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
+                "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
+            }
+            return {
+                "id": "alt",
+                "label": "🏹 Alternativa: Cadencia Letal (Ritmo / DPS)",
+                "subtitle": "Mayor velocidad de ataque en trades y peleas medias sin esperar cargas de Conquistador",
+                "runes": alt_r,
+                "rune_matrix": build_visual_rune_matrix(alt_r),
+                "alt_items": ["Fuerza de la Trinidad", "Manamune", "Rencor de Serylda"],
+            }
         if cn == "Varus":
             if base_runes.get("clave") == "Cometa Arcano":
                 alt_r = {
@@ -3449,6 +3587,35 @@ def get_live_build_advice(
             "Zhonya te permite canalizar tu R sin morir antes del stun.",
         ]
 
+    elif champ == "Ezreal":
+        is_ez_poke_or_squishy = bool(vs_poke_lane or len(poke_enemies) >= 2 or ep_id in ("heavy_poke", "burst_squishy"))
+        ez_key = (
+            "Ataque Intensificado"
+            if is_ez_poke_or_squishy
+            else ("Conquistador" if len(tank_enemies) >= 2 else "Cadencia Letal")
+        )
+        runes = {
+            "primaria": "Precisión",
+            "clave": ez_key,
+            "menores_primarias": [
+                "Presencia de Mente",
+                "Leyenda: Celeridad",
+                "Corte" if len(tank_enemies) >= 2 else "Golpe de Gracia",
+            ],
+            "secundaria": "Inspiración",
+            "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
+            "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
+        }
+        summoner = (
+            {"hechizo": "Destello + Purificación", "razon": "Mucho CC enemigo."}
+            if len(cc_enemies) >= 2
+            else {"hechizo": "Destello + Barrera", "razon": "Supervivencia segura en línea para escalar a Trinidad + Muramana."}
+        )
+        plan = [
+            "Lvl 1–2: Mantén cargas de pasiva con Q desde rango seguro y castiga al rival cuando falle habilidades en la oleada.",
+            "Lvl 3: Guarda tu E (Salto Arcano) para reposicionarte o esquivar engage; no te expongas sin visión en río.",
+        ]
+
     elif champ == "Braum":
         build_style = "Estilo: Peel / Frontline"
         boots = "Botas Blindadas" if fed_ad else ("Botas de Mercurio" if heavy_cc or fed_ap else "Botas de Rapidez")
@@ -4126,7 +4293,7 @@ def get_live_build_advice(
     # Ítem Inicial + Objetivo de 1er Back (Early Pathing — 100% pasivo/educativo, solo Grieta del Invocador)
     early_pathing = None
     if mode_upper == "CLASSIC" and core_objs:
-        _STARTER_IDS = {"1054", "1055", "1056", "3070", "3865", "3866", "3867", "1101", "1102", "1103", "1082", "1083"}
+        _STARTER_IDS = {"1054", "1055", "1056", "1086", "1120", "3070", "3865", "3866", "3867", "1101", "1102", "1103", "1082", "1083"}
         has_starter = bool(owned_ids & _STARTER_IDS)
         core1_obj = core_objs[0]
         core1_id = str(core1_obj.get("id") or "").strip()
@@ -4138,7 +4305,22 @@ def get_live_build_advice(
                 "Evelynn", "Nidalee", "Elise", "Hecarim", "Kayn", "Lillia", "Graves",
                 "Kindred", "Ekko", "Talon", "Zed", "Shaco", "Kha'Zix", "Rengar", "Nocturne",
             }
-            _TEAR_START = {"Ezreal", "Ryze", "Cassiopeia", "Anivia", "Kassadin"}
+            _TEAR_START = {"Ryze", "Cassiopeia", "Anivia", "Kassadin"}
+            _ALLIN_BOT_THREATS = {
+                "Draven", "Samira", "Lucian", "Tristana", "Nilah", "Kalista",
+                "Leona", "Nautilus", "Pyke", "Blitzcrank", "Alistar", "Rell", "Thresh",
+            }
+            enemy_names_live = [normalize_champ_name(e.get("champion", "")) for e in (enemies_data or [])]
+            live_divers = [en for en in enemy_names_live if en in AD_ASSASSIN_DIVE_CHAMPS]
+            has_allin_kill_lane = (
+                len(live_divers) >= 2
+                or (direct_opponent and normalize_champ_name(direct_opponent) in _ALLIN_BOT_THREATS)
+                or any(en in _ALLIN_BOT_THREATS for en in enemy_names_live)
+            )
+            is_poke_lane_live = (
+                len(threats.get("poke_threats") or []) >= 2
+                or (direct_opponent and normalize_champ_name(direct_opponent) in POKE_CHAMPS)
+            )
             if role == "Support":
                 st_id, st_reason = "3865", "Misión de soporte y oro pasivo"
             elif role == "Jungla":
@@ -4152,9 +4334,17 @@ def get_live_build_advice(
                 st_id, st_reason = "3070", "Empieza a cargar maná desde nivel 1"
             elif archetype == "Mago AP" or build_class in ("ap_burst", "ap_dps"):
                 st_id, st_reason = "1056", "Poder de habilidad y maná en línea"
-            elif len(threats.get("poke_threats") or []) >= 2 or (
-                role == "Top" and direct_opponent and normalize_champ_name(direct_opponent) in POKE_CHAMPS
-            ):
+            elif (archetype == "Tanque" or build_class == "tank" or champ in TANK_CHAMPS) and role == "Top":
+                if is_poke_lane_live:
+                    st_id, st_reason = "1054", "Sustain frente a desgaste constante a distancia"
+                else:
+                    st_id, st_reason = "1120", "+150 Vida y +8 Armadura/RM para aguantar línea y escalar como frontline"
+            elif archetype == "Tirador AD" or role == "ADC":
+                if has_allin_kill_lane:
+                    st_id, st_reason = "1055", "+80 Vida extra y DA para aguantar all-in / kill lane temprana"
+                else:
+                    st_id, st_reason = "1086", "+7 DA, +15% Vel. Ataque y omnivampirismo para ritmo y sustain en línea"
+            elif is_poke_lane_live:
                 st_id, st_reason = "1054", "Sustain frente a desgaste constante"
             else:
                 st_id, st_reason = "1055", "Presión de línea y robo de vida"
@@ -4178,19 +4368,26 @@ def get_live_build_advice(
                 top_all = max(raw_comps, key=lambda x: int(x.get("gold", 0) or 0))
                 if not top_all.get("owned") and int(top_all.get("gold", 0) or 0) >= 600:
                     alt_label = None
-                    cheaper = [
-                        c for c in pending_comps
-                        if c.get("id") != top_all.get("id") and int(c.get("gold", 0) or 0) > 0
-                    ]
-                    if cheaper:
-                        ch_pick = max(cheaper, key=lambda x: int(x.get("gold", 0) or 0))
-                        ch_g = int(ch_pick.get("gold", 0) or 0)
-                        if (not has_magical_footwear) and (not has_any_boots_now) and ch_g <= 500:
-                            alt_label = f"{ch_pick['name']} + Botas ({ch_g + 300}g)"
-                        else:
-                            alt_label = f"{ch_pick['name']} ({ch_g}g)"
-                    elif (not has_magical_footwear) and (not has_any_boots_now):
-                        alt_label = "Botas (300g) + componente básico"
+                    if champ == "Ezreal" and "3070" not in owned_ids and "3004" not in owned_ids:
+                        # Ezreal compra Lágrima (400g) en 1er Back (nunca al minuto 0) junto a componente de Trinidad
+                        sheen = next((c for c in pending_comps if str(c.get("id")) == "3057"), None)
+                        if sheen:
+                            top_all = sheen
+                        alt_label = "Lágrima de la Diosa (400g) + Espada Larga (350g)"
+                    else:
+                        cheaper = [
+                            c for c in pending_comps
+                            if c.get("id") != top_all.get("id") and int(c.get("gold", 0) or 0) > 0
+                        ]
+                        if cheaper:
+                            ch_pick = max(cheaper, key=lambda x: int(x.get("gold", 0) or 0))
+                            ch_g = int(ch_pick.get("gold", 0) or 0)
+                            if (not has_magical_footwear) and (not has_any_boots_now) and ch_g <= 500:
+                                alt_label = f"{ch_pick['name']} + Botas ({ch_g + 300}g)"
+                            else:
+                                alt_label = f"{ch_pick['name']} ({ch_g}g)"
+                        elif (not has_magical_footwear) and (not has_any_boots_now):
+                            alt_label = "Botas (300g) + componente básico"
                     first_back_info = {
                         "id": str(top_all["id"]),
                         "name": str(top_all.get("name") or ""),

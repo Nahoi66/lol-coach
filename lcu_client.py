@@ -188,8 +188,9 @@ def poll_champ_select() -> dict | None:
         get_champion_name(cid) for cid in banned_ids if get_champion_name(cid) != "Sin elegir"
     ]
 
-    # Detectar si el lobby/cola actual es ARAM (banca de rerolls habilitada o cola ARAM)
-    is_aram = bool(session.get("benchEnabled", False))
+    # Detectar si el lobby/cola actual es ARAM (banca de rerolls habilitada o cola ARAM) y queue_id real (420/440)
+    queue_id = get_current_queue_id()
+    is_aram = bool(session.get("benchEnabled", False)) or (queue_id in (450, 2400, 920))
     if not is_aram:
         try:
             qlabel = get_current_queue_label()
@@ -201,6 +202,7 @@ def poll_champ_select() -> dict | None:
     return {
         "in_champ_select": True,
         "is_aram": is_aram,
+        "queue_id": queue_id,
         "game_mode": "ARAM" if is_aram else "CLASSIC",
         "is_ban_phase": is_ban_phase,
         "my_ban_completed": my_ban_completed,
@@ -237,6 +239,22 @@ def fetch_last_eog_result() -> str:
     if stats.get("LOSE") == 1 or local_player.get("win") is False:
         return "D"
     return ""
+
+
+def get_current_queue_id() -> int | None:
+    """Lee en solo lectura /lol-gameflow/v1/session y devuelve el queueId numérico (420 Solo/Dúo, 440 Flexible, etc.)."""
+    creds = _find_lockfile_credentials()
+    if not creds:
+        return None
+    port, password = creds
+    token = base64.b64encode(f"riot:{password}".encode("utf-8")).decode("utf-8")
+    headers = {"Authorization": f"Basic {token}"}
+    sess = _lcu_get(port, headers, "/lol-gameflow/v1/session", timeout=1.5)
+    if not isinstance(sess, dict):
+        return None
+    q = (sess.get("gameData") or {}).get("queue") or {}
+    qid = int(q.get("id", 0) or 0)
+    return qid if qid > 0 else None
 
 
 def get_current_queue_label() -> str | None:
