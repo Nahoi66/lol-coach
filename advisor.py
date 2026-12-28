@@ -1313,6 +1313,8 @@ def _clean_gemini_text(raw: str) -> str:
         (r"\bY\s+oumuu\b", "Youmuu"),
         (r"\bM\s+orello\b", "Morello"),
         (r"\bL\s+iche\b", "Liche"),
+        (r"\boleajes\b", "oleadas"),
+        (r"\boleaje\b", "oleada"),
     )
     for pat, rep in fixes:
         txt = re.sub(pat, rep, txt, flags=re.IGNORECASE)
@@ -2341,6 +2343,8 @@ def _build_deterministic_live_tip(
     ordered_slots: list[dict],
     threats: dict,
     game_mode: str = "CLASSIC",
+    is_full_build: bool = False,
+    elixir_name: str | None = None,
 ) -> str:
     """Fallback determinista corto (1-2 frases) para ⚒️ Consejo del Coach en Fase 2 (5 roles)."""
     next_slot = next((s for s in ordered_slots if s.get("status") == "next"), None)
@@ -2358,6 +2362,18 @@ def _build_deterministic_live_tip(
         focus = f"Coordina el foco sobre {healers[0]} para cortar su sustain en teamfights."
     else:
         focus = "Juega alrededor de tus picos de poder y evita peleas aisladas sin ventaja numérica."
+
+    if is_full_build:
+        elx_txt = f"Compra {elixir_name} (500g)" if elixir_name else "Compra tu Elixir (500g)"
+        if role == "Support":
+            return f"Build completa con {champ}: {elx_txt} antes de la pelea decisiva, prioriza visión en accesos y guarda tu CC para proteger a tu carry. {focus}"
+        if role == "Jungla":
+            return f"Build completa con {champ}: {elx_txt}, controla el flanco del objetivo decisivo y asegura el Smite sin aislarte. {focus}"
+        if role == "Top":
+            return f"Build completa con {champ}: {elx_txt}, prepara ángulo de flanqueo o frontline sobre el carry enemigo en la pelea final. {focus}"
+        if role == "Mid":
+            return f"Build completa con {champ}: {elx_txt}, busca ángulo seguro de poke/burst sobre objetivos prioritarios sin quedar expuesto. {focus}"
+        return f"Build completa con {champ}: {elx_txt} antes de la pelea decisiva, mantén posicionamiento al máximo alcance y golpea al objetivo más cercano seguro. {focus}"
 
     if role == "Support":
         return f"Con {champ} ({build_style}), prioriza {next_name} mientras aseguras visión en accesos a objetivos y proteges a tu carry principal. {focus}"
@@ -2558,6 +2574,32 @@ def _describe_actual_item_reason(item_name: str, threats: dict) -> str:
         return f"{item_name} refuerza tu resistencia mágica contra las amenazas AP del equipo rival."
     if "cimitarra" in low:
         return f"{item_name} te da limpieza contra el control de masas pesado del rival."
+    if any(k in low for k in ("cañón de fuego rápido", "canon de fuego rapido", "fuego rápido", "fuego rapido", "rapid firecannon")):
+        return f"{item_name} añade alcance extra seguro para poke, headshots y golpear sin exponerte al engage rival."
+    if "yun tal" in low:
+        return f"{item_name} acelera tu escalado de crítico y velocidad de ataque para dominar peleas sostenidas."
+    if "rey arruinado" in low:
+        return f"{item_name} derrite objetivos con alta vida y te da robo de vida + ralentización para kitear."
+    if "sanguinaria" in low:
+        return f"{item_name} suma alto robo de vida y escudo defensivo para sostenerte en peleas prolongadas."
+    if "coleccionista" in low:
+        return f"{item_name} potencia tu pico temprano con letalidad, crítico y ejecución sobre objetivos blandos."
+    if any(k in low for k in ("matakrakens", "kraken")):
+        return f"{item_name} añade daño sostenido cada tres ataques para castigar objetivos en peleas largas."
+    if "runaan" in low:
+        return f"{item_name} multiplica tu daño en área y presión de oleadas en teamfights agrupadas."
+    if any(k in low for k in ("bailarín", "bailarin")):
+        return f"{item_name} maximiza tu velocidad de ataque y movilidad para kitear sin perder posición."
+    if any(k in low for k in ("hexóptica", "hexoptica", "filo de la tormenta")):
+        return f"{item_name} potencia tu primer disparo y movilidad para controlar trades cortos y teamfights."
+    if "navori" in low:
+        return f"{item_name} reduce tus enfriamientos con cada ataque básico para encadenar habilidades sin pausa."
+    if "guinsoo" in low:
+        return f"{item_name} amplifica tus efectos al impacto para escalar tu DPS sostenido contra frontline."
+    if any(k in low for k in ("trinidad", "cielo desgarrado", "eclipse", "shojin", "hidra", "rompeavances")):
+        return f"{item_name} refuerza tu duelo, aguante y presión sostenida en escaramuzas y peleas de equipo."
+    if any(k in low for k in ("luden", "antorcha", "malignidad", "vara de las edades", "impulso cósmico", "impulso cosmico", "rylai")):
+        return f"{item_name} potencia tu control de pelea, enfriamientos y daño mágico constante en teamfights."
     if any(k in low for k in ("guardián", "guardian", "arcoescudo", "sterak", "muerte", "jak'sho")):
         return f"{item_name} suma supervivencia decisiva para aguantar el foco en teamfights."
     return f"{item_name} complementa tu núcleo actual y mantiene presión constante contra la composición rival."
@@ -2662,18 +2704,297 @@ def get_support_evolution_advice(
     }
 
 
+_ALL_CRIT_25_IDS = {
+    "3031", "3094", "3046", "3032", "6675", "3095", "2523", "6676",
+    "3036", "3033", "6673", "3085", "3508",
+}
+_SWAP_BOOTS_IDS = {
+    "1001", "3006", "3008", "3009", "3020", "3047", "3111", "3158",
+    "3168", "3170", "3171", "3172", "3173", "3174", "3175",
+}
+_PURE_AS_NO_AD_IDS = {"3046", "3094", "3085", "6675"}
+_SWAP_UNIQUE_GROUPS = (
+    {"3033", "6609", "3165", "3075"},  # Heridas Graves
+    {"3036", "3033", "6694"},          # % Penetración Armadura
+    {"3135", "3137"},                  # % Penetración Mágica
+    {"3053", "3156", "6673"},          # Salvavidas / Lifeline
+)
+_ARMOR_TANK_SWAP_IDS = {"3143", "3110", "3075", "3742", "3068", "3109", "3002"}
+_MR_TANK_SWAP_IDS = {"2504", "4401", "3065", "8020", "2502"}
+_DEFENSIVE_SWAP_IDS = {
+    "3026", "3157", "3102", "3139", "3053", "3156", "6673", "6333",
+    "6665", "3143", "2504", "3110", "3065", "4401", "3075", "3190", "3109",
+}
+
+
+def _truthful_swap_label(item_id: str) -> str:
+    """Devuelve una etiqueta 100% veraz según las estadísticas reales del ítem."""
+    iid = str(item_id or "").strip()
+    if iid == "3033":
+        return "Penetración / Anti-curación"
+    if iid in {"3036", "6694", "3135", "3137", "3071", "3302"}:
+        return "Penetración"
+    if iid in {"6609", "3165", "3075"}:
+        return "Anti-curación"
+    if iid == "3072":
+        return "Sustain / Escudo"
+    if iid == "3153":
+        return "Anti-Tanques / Sustain"
+    if iid == "3139":
+        return "Anti-CC / Defensa"
+    if iid in {"2504", "4401", "3065", "3111"}:
+        return "Anti-AP / Defensa"
+    if iid in {"3143", "3110", "3047"}:
+        return "Anti-AD / Defensa"
+    if iid in {"3026", "3157", "3102", "3053", "3156", "6673", "6333", "6665", "3190", "3109"}:
+        return "Más aguante / Defensa"
+    return "Para más daño"
+
+
 def _build_full_build_advice(
     champ: str,
     archetype: str,
     ordered_slots: list[dict],
     threats: dict,
     map_id: str = "11",
-) -> dict:
-    """Modo Build Completa: Elixir recomendado + 2–3 swaps opcionales de Late Game con costo neto estimado."""
-    if archetype in ("Mago AP",) or (archetype == "Soporte" and champ in _ZAZZAK_SUPPORTS):
+    role: str = "ADC",
+    build_class: str = "",
+    durability: str = "",
+    is_full_build: bool = True,
+) -> dict | None:
+    """
+    Modo Build Completa (6/6) + Cambios inteligentes de ítems ya comprados en Late Game (5+ ítems).
+    Reglas Challenger estrictas:
+    - Etiquetas 100% veraces según stats reales del ítem.
+    - <= 100% de crítico (jamás sugerir un 5º ítem de crítico).
+    - Cero pasivas únicas duplicadas (Heridas Graves, % Pen, Salvavidas).
+    - Cero crítico en híbridos/AP/tanques/soportes y cero Botas defensivas en carries blandos.
+    - Jamás proponer reemplazar un ítem AD+Crítico por uno de 0 AD bajo 'Para más daño'.
+    - En Early/Mid (< 5 ítems), jamás recomendar vender ítems completos (única excepción opcional:
+      Botas T2 en frontline/tanques si el daño rival supera 75% de un solo tipo).
+    """
+    b_class = build_class or get_champion_build_class(champ, archetype)
+    dur = durability or get_durability_class(champ, archetype)
+    bought_slots = [s for s in (ordered_slots or []) if s.get("status") == "bought" and s.get("id")]
+    if not bought_slots:
+        return None
+
+    bought_ids = {str(s["id"]).strip() for s in bought_slots}
+    boots_slot = next(
+        (s for s in bought_slots if str(s["id"]).strip() in _SWAP_BOOTS_IDS and not s.get("in_mission_slot")),
+        None,
+    )
+    non_boots_bought = [s for s in bought_slots if str(s["id"]).strip() not in _SWAP_BOOTS_IDS]
+    # Nunca tocar los 2 ítems del núcleo principal (índices 0 y 1 no-botas)
+    situational_pool = list(reversed(non_boots_bought[2:]))
+    last_sit = situational_pool[0] if situational_pool else None
+
+    dp = threats.get("damage_profile") or {}
+    ap_pct = int(dp.get("ap_pct", 50) or 50)
+    ad_pct = int(dp.get("ad_pct", 50) or 50)
+    heavy_armor = list(threats.get("heavy_armor_enemies") or [])
+    heavy_mr = list(threats.get("heavy_mr_enemies") or [])
+    healers = list(threats.get("healers") or [])
+    fed_enemies = list(threats.get("fed_enemies") or [])
+    fed_ap = list(threats.get("fed_ap") or [])
+    fed_ad = list(threats.get("fed_ad") or [])
+    cc_threats = list(threats.get("cc_threats") or [])
+
+    used_target_ids: set[str] = set()
+    used_old_ids: set[str] = set()
+
+    def _try_swap(
+        old_slot: dict | None,
+        target_id: str,
+        reason: str,
+        allow_reuse_old: bool = False,
+    ) -> dict | None:
+        if not old_slot or not old_slot.get("id"):
+            return None
+        old_id = str(old_slot["id"]).strip()
+        tid = str(target_id).strip()
+        if not tid or tid == old_id or tid in bought_ids or tid in used_target_ids:
+            return None
+        if not allow_reuse_old and old_id in used_old_ids:
+            return None
+        # Regla: cero botas defensivas en carries blandos
+        if dur == "squishy_carry" and tid in {"3111", "3047"}:
+            return None
+        # Regla: jamás bajar daño reemplazando un ítem AD/núcleo por un ítem de 0 AD (ej. Yun Tal -> Bailarín)
+        if tid in _PURE_AS_NO_AD_IDS and old_id not in _SWAP_BOOTS_IDS:
+            return None
+        # Regla: crítico solo en crit_marksman y jamás > 100% (máx 4 ítems de 25% crit)
+        if tid in _ALL_CRIT_25_IDS:
+            if b_class != "crit_marksman":
+                return None
+            crit_without_old = sum(
+                1 for s in bought_slots
+                if s is not old_slot and str(s.get("id") or "").strip() in _ALL_CRIT_25_IDS
+            )
+            if crit_without_old + 1 > 4:
+                return None
+        # Regla: cero pasivas únicas duplicadas (Heridas Graves, % Pen, Salvavidas)
+        rem_ids = {str(s.get("id") or "").strip() for s in bought_slots if s is not old_slot}
+        for grp in _SWAP_UNIQUE_GROUPS:
+            if tid in grp and (rem_ids & grp):
+                return None
+
+        # Resolver EXACTAMENTE target_id en Data Dragon del mapa actual (rechazar si fue reemplazado por fallback)
+        new_obj = resolve_item(tid, map_id=map_id, archetype=archetype)
+        if not new_obj.get("valid") or new_obj.get("replaced") or str(new_obj.get("id") or "").strip() != tid:
+            return None
+
+        old_g = get_item_total_gold(old_id, map_id=map_id) or 2800
+        new_g = get_item_total_gold(tid, map_id=map_id) or 3000
+        sell_val = int(round(old_g * 0.70))
+        net_cost = max(0, new_g - sell_val)
+        used_target_ids.add(tid)
+        used_old_ids.add(old_id)
+        return {
+            "label": _truthful_swap_label(tid),
+            "old_id": old_id,
+            "old_name": old_slot.get("name", ""),
+            "old_icon": old_slot.get("icon", ""),
+            "new_id": tid,
+            "new_name": new_obj.get("name", ""),
+            "new_icon": new_obj.get("icon", ""),
+            "net_gold": net_cost,
+            "reason": reason,
+        }
+
+    # Early / Mid (< 5 ítems comprados y no full build): jamás recomendar vender ítems completos.
+    # Única excepción opcional: cambio de Botas T2 en frontline/tanques si el daño enemigo > 75% a un solo tipo.
+    if not is_full_build and len(bought_slots) < 5:
+        if dur == "bruiser_tank_frontline" and boots_slot:
+            b_id = str(boots_slot["id"]).strip()
+            boot_swap = None
+            if b_id == "3047" and ap_pct >= 76:
+                boot_swap = _try_swap(
+                    boots_slot,
+                    "3111",
+                    f"El daño rival es {ap_pct}% mágico — cambiar a Botas de Mercurio te da RM y Tenacidad.",
+                )
+            elif b_id == "3111" and ad_pct >= 76:
+                boot_swap = _try_swap(
+                    boots_slot,
+                    "3047",
+                    f"El daño rival es {ad_pct}% físico — Punteras de Acero Revestidas reducen mucho más daño.",
+                )
+            if boot_swap:
+                return {"elixir": None, "is_late_swap_only": True, "swaps": [boot_swap]}
+        return None
+
+    swaps: list[dict] = []
+
+    def _add_swap(cand: dict | None) -> bool:
+        if cand and len(swaps) < 3:
+            swaps.append(cand)
+            return True
+        return False
+
+    # === 1) SWAPS INTELIGENTES REACTIVOS (Late Game: >= 5 ítems o Full Build, los 5 roles) ===
+    is_ap_dmg = b_class in ("ap_burst", "ap_dps") or archetype == "Mago AP"
+    is_ad_dmg = b_class in ("crit_marksman", "on_hit_hybrid", "ad_caster", "bruiser") or archetype in ("Tirador AD", "Luchador AD", "Asesino AD")
+    has_ad_pen = bool(bought_ids & {"3036", "3033", "6694", "3071", "3302"})
+    has_ap_pen = bool(bought_ids & {"3135", "3137"})
+    has_gw = bool(bought_ids & {"3033", "6609", "3165", "3075"})
+    has_def = bool(bought_ids & _DEFENSIVE_SWAP_IDS)
+
+    # 1a. Tanque/Frontline con resistencias contra el tipo de daño equivocado (> 75% del otro tipo)
+    if dur == "bruiser_tank_frontline":
+        if ap_pct >= 75:
+            wrong_armor = next((s for s in situational_pool if str(s["id"]).strip() in _ARMOR_TANK_SWAP_IDS), None)
+            if wrong_armor:
+                _add_swap(_try_swap(
+                    wrong_armor,
+                    "2504",
+                    f"El equipo rival inflige {ap_pct}% daño mágico — cambia armadura sobrante por Rukerno Kaénico.",
+                ))
+            elif boots_slot and str(boots_slot["id"]).strip() == "3047":
+                _add_swap(_try_swap(
+                    boots_slot,
+                    "3111",
+                    f"El equipo rival inflige {ap_pct}% daño mágico — Botas de Mercurio rinden mucho más aquí.",
+                ))
+        elif ad_pct >= 75:
+            wrong_mr = next((s for s in situational_pool if str(s["id"]).strip() in _MR_TANK_SWAP_IDS), None)
+            if wrong_mr:
+                _add_swap(_try_swap(
+                    wrong_mr,
+                    "3143",
+                    f"El equipo rival inflige {ad_pct}% daño físico — cambia RM sobrante por Presagio de Randuin.",
+                ))
+            elif boots_slot and str(boots_slot["id"]).strip() == "3111":
+                _add_swap(_try_swap(
+                    boots_slot,
+                    "3047",
+                    f"El equipo rival inflige {ad_pct}% daño físico — Punteras de Acero Revestidas te dan más aguante.",
+                ))
+
+    # 1b. Falta % Penetración ante 2+ rivales con alta Armadura / RM
+    if is_ad_dmg and len(heavy_armor) >= 2 and not has_ad_pen and last_sit:
+        en_str = " y ".join(heavy_armor[:2])
+        pen_cands = (
+            (["3033", "3036", "3071"] if healers else ["3036", "3033", "3071"])
+            if b_class == "crit_marksman"
+            else (["3302", "3071"] if b_class == "on_hit_hybrid" else ["6694", "3071"])
+        )
+        for pid in pen_cands:
+            if _add_swap(_try_swap(last_sit, pid, f"{en_str} acumulan Armadura — te falta % Penetración para derretir su frontline.", allow_reuse_old=True)):
+                break
+    elif is_ap_dmg and len(heavy_mr) >= 2 and not has_ap_pen and last_sit:
+        en_str = " y ".join(heavy_mr[:2])
+        for pid in ("3135", "3137"):
+            if _add_swap(_try_swap(last_sit, pid, f"{en_str} acumulan Resistencia Mágica — necesitas % Penetración Mágica.", allow_reuse_old=True)):
+                break
+
+    # 1c. Falta Anti-curación ante 2+ curadores fuertes
+    if len(healers) >= 2 and not has_gw and last_sit:
+        h_str = " y ".join(healers[:2])
+        gw_cands = (
+            ["3033", "6609"] if b_class == "crit_marksman"
+            else (["3165"] if is_ap_dmg else (["3075"] if dur == "bruiser_tank_frontline" and not is_ad_dmg else ["6609", "3075"]))
+        )
+        for gid in gw_cands:
+            if _add_swap(_try_swap(last_sit, gid, f"{h_str} tienen curación alta — necesitas Heridas Graves en peleas decisivas.", allow_reuse_old=True)):
+                break
+
+    # 1d. Falta ítem defensivo ante carry enemigo feedeado
+    if fed_enemies and not has_def and last_sit:
+        top_fed = fed_enemies[0]
+        if is_ap_dmg:
+            def_cands = ["3102", "3157"] if (fed_ap and not fed_ad) else ["3157", "3102"]
+        elif b_class == "crit_marksman" or archetype == "Tirador AD":
+            def_cands = []
+            if cc_threats:
+                def_cands.append("3139")
+            if map_id == "11":
+                def_cands.append("3026")
+            if fed_ap:
+                def_cands.append("3156")
+            def_cands.extend(["3072", "6673"])
+        elif dur == "bruiser_tank_frontline":
+            def_cands = ["2504", "6665"] if (fed_ap and not fed_ad) else (["3143", "6665"] if archetype == "Tanque" else ["3053", "3026", "6333"])
+        else:
+            def_cands = ["3190", "3109", "3157"]
+        for did in def_cands:
+            def_rsn = (
+                f"Limpia el control de masas de {cc_threats[0]} y te da supervivencia frente a {top_fed}."
+                if (did == "3139" and cc_threats)
+                else f"Frente a {top_fed}, ganas supervivencia decisiva para la pelea final."
+            )
+            if _add_swap(_try_swap(last_sit, did, def_rsn, allow_reuse_old=True)):
+                break
+
+    # Si aún no está en Full Build (5 ítems), solo mostrar si hubo cambios reactivos reales
+    if not is_full_build:
+        return {"elixir": None, "is_late_swap_only": True, "swaps": swaps[:2]} if swaps else None
+
+    # === 2) MODO FULL BUILD (6/6 o 5/5+Evo Soporte): ELIXIR + SWAPS OPCIONALES DE LATE GAME ===
+    if is_ap_dmg or (archetype == "Soporte" and champ in _ZAZZAK_SUPPORTS):
         elx_id, elx_name = "2139", "Elixir de Brujería"
         elx_reason = "+50 PH y daño verdadero a campeones y torres para cerrar peleas decisivas."
-    elif archetype in ("Tanque",) or (archetype == "Soporte" and champ in SUPPORT_TANK_CHAMPS):
+    elif archetype == "Tanque" or (archetype == "Soporte" and champ in SUPPORT_TANK_CHAMPS):
         elx_id, elx_name = "2138", "Elixir de Hierro"
         elx_reason = "+300 Vida, +25% Tenacidad y estela de velocidad para tu equipo al iniciar."
     else:
@@ -2689,63 +3010,61 @@ def _build_full_build_advice(
         "reason": elx_reason,
     }
 
-    owned_ids = {str(s.get("id") or "") for s in ordered_slots if s.get("id")}
-    boots_slot = ordered_slots[0] if ordered_slots else None
-    last_sit = ordered_slots[-1] if len(ordered_slots) >= 4 else None
+    # Completar hasta 2-3 swaps opcionales válidos (respetando TODAS las reglas Challenger)
+    if len(swaps) < 3:
+        if archetype == "Tirador AD":
+            # Swap de botas (SOLO si realmente tienes botas compradas y no están en slot de misión)
+            if boots_slot:
+                b_cand = "3046" if b_class == "crit_marksman" else "3072"
+                _add_swap(_try_swap(
+                    boots_slot,
+                    b_cand,
+                    "Con oro de sobra, cambia Botas por más DPS y movilidad en la última pelea.",
+                ))
+            # Swap defensivo / sustain sobre el último situacional
+            if last_sit:
+                for did, rsn in (
+                    ("3026", "Seguro de vida (resurrección) en la última pelea por Barón o Anciano."),
+                    ("3139", "Limpia el control de masas enemigo y suma RM en la pelea decisiva.") if cc_threats else ("", ""),
+                    ("3072", "Añade gran robo de vida y escudo defensivo para aguantar peleas largas."),
+                    ("3156", "Escudo anti-magia (Salvavidas) contra el burst AP rival.") if fed_ap else ("", ""),
+                ):
+                    if did and len(swaps) < 3:
+                        _add_swap(_try_swap(last_sit, did, rsn, allow_reuse_old=True))
+        elif is_ap_dmg:
+            if boots_slot:
+                _add_swap(_try_swap(boots_slot, "4645", "Maximiza tu burst final sacrificando botas si tienes buen posicionamiento."))
+            if last_sit:
+                for did, rsn in (
+                    ("3157", "Estasis clave para sobrevivir al engage enemigo en la pelea decisiva."),
+                    ("3102", "Escudo de hechizos + RM para evitar que un CC te atrape."),
+                    ("3135", "Atraviesa la resistencia mágica acumulada en late game."),
+                ):
+                    if len(swaps) < 3:
+                        _add_swap(_try_swap(last_sit, did, rsn, allow_reuse_old=True))
+        elif archetype in ("Luchador AD", "Asesino AD"):
+            if boots_slot:
+                _add_swap(_try_swap(boots_slot, "3142", "Mantiene movilidad fuera de combate y añade DA/Letalidad final."))
+            if last_sit:
+                for did, rsn in (
+                    ("3026", "Te permite entrar primero y sobrevivir el foco en la pelea final."),
+                    ("3053", "Escudo Salvavidas y Tenacidad para resistir el burst en teamfights."),
+                    ("6333", "Retrasa el daño físico recibido para sobrevivir en peleas largas."),
+                ):
+                    if len(swaps) < 3:
+                        _add_swap(_try_swap(last_sit, did, rsn, allow_reuse_old=True))
+        else:
+            if boots_slot:
+                _add_swap(_try_swap(boots_slot, "6665", "Escala tus resistencias al máximo en peleas largas de late game."))
+            if last_sit:
+                for did, rsn in (
+                    ("2504", "Escudo anti-magia regenerable frente a la amenaza AP rival.") if fed_ap or ap_pct >= 55 else ("3143", "Reduce daño crítico y frena carries AD en la pelea final."),
+                    ("3075", "Aplica Heridas Graves constantes al recibir foco.") if healers else ("6665", "Resistencia híbrida para aguantar ambos tipos de daño."),
+                ):
+                    if len(swaps) < 3:
+                        _add_swap(_try_swap(last_sit, did, rsn, allow_reuse_old=True))
 
-    def _make_swap(label: str, old_slot: dict | None, new_raw: str, reason: str) -> dict | None:
-        if not old_slot or not old_slot.get("id"):
-            return None
-        new_obj = resolve_item(new_raw, map_id=map_id, archetype=archetype, exclude_ids=owned_ids)
-        if not new_obj.get("id") or str(new_obj["id"]) in owned_ids:
-            return None
-        old_g = get_item_total_gold(str(old_slot["id"]), map_id=map_id) or 2800
-        new_g = get_item_total_gold(str(new_obj["id"]), map_id=map_id) or 3000
-        sell_val = int(round(old_g * 0.70))
-        net_cost = max(0, new_g - sell_val)
-        return {
-            "label": label,
-            "old_name": old_slot.get("name", ""),
-            "old_icon": old_slot.get("icon", ""),
-            "new_name": new_obj.get("name", ""),
-            "new_icon": new_obj.get("icon", ""),
-            "net_gold": net_cost,
-            "reason": reason,
-        }
-
-    swaps: list[dict] = []
-    if archetype == "Tirador AD":
-        s1 = _make_swap("Para más daño", boots_slot, "Phantom Dancer", "Reemplaza Botas por Velocidad de Movimiento + Crítico si tienes oro de sobra.")
-        s2 = _make_swap(
-            "Para más aguante",
-            last_sit,
-            "Guardian Angel" if map_id == "11" else "Immortal Shieldbow",
-            "Seguro de vida en la última pelea por Barón o Dragón Anciano.",
-        )
-        s3 = _make_swap(
-            "Penetración / Anti-curación",
-            last_sit,
-            "Mortal Reminder" if threats.get("healers") else "Lord Dominik's Regards",
-            "Maximiza daño contra frontline con armadura o curación en late.",
-        )
-    elif archetype == "Mago AP":
-        s1 = _make_swap("Para más daño", boots_slot, "Shadowflame", "Maximiza tu burst final sacrificando botas si ya tienes buen posicionamiento.")
-        s2 = _make_swap("Para más aguante", last_sit, "Zhonya's Hourglass" if "3157" not in owned_ids else "Banshee's Veil", "Sobrevive al engage enemigo en la pelea decisiva.")
-        s3 = _make_swap("Penetración / Anti-curación", last_sit, "Void Staff" if "3135" not in owned_ids else "Morellonomicon", "Atraviesa la resistencia mágica acumulada en late game.")
-    elif archetype in ("Luchador AD", "Asesino AD"):
-        s1 = _make_swap("Para más daño", boots_slot, "Youmuu's Ghostblade", "Mantiene movilidad fuera de combate y añade DA/Letalidad final.")
-        s2 = _make_swap("Para más aguante", last_sit, "Guardian Angel" if map_id == "11" else "Sterak's Gage", "Te permite entrar primero y sobrevivir el foco.")
-        s3 = _make_swap("Penetración / Anti-curación", last_sit, "Serylda's Grudge" if "6694" not in owned_ids else "Chempunk Chainsword", "Corta armadura o curaciones clave en la pelea final.")
-    else:
-        s1 = _make_swap("Para más aguante", boots_slot, "Jak'Sho, The Protean", "Escala tus resistencias al máximo en peleas largas de late game.")
-        s2 = _make_swap("Anti-AP / Anti-AD", last_sit, "Kaenic Rookern" if threats.get("fed_ap") else "Randuin's Omen", "Ajuste defensivo final contra la amenaza #1 del rival.")
-        s3 = _make_swap("Anti-curación", last_sit, "Thornmail", "Aplica Heridas Graves constantes al recibir foco.")
-
-    for cand in (s1, s2, s3):
-        if cand and len(swaps) < 3:
-            swaps.append(cand)
-
-    return {"elixir": elixir, "swaps": swaps}
+    return {"elixir": elixir, "is_late_swap_only": False, "swaps": swaps[:3]}
 
 
 def _analyze_live_threats(enemies_data: list[dict]) -> dict:
@@ -3883,10 +4202,16 @@ def get_live_build_advice(
             }
 
     is_full_build = bool(ordered_slots) and all(s.get("status") == "bought" for s in ordered_slots)
-    full_build_advice = (
-        _build_full_build_advice(champ, archetype, ordered_slots, threats, map_id=map_id)
-        if is_full_build
-        else None
+    full_build_advice = _build_full_build_advice(
+        champ,
+        archetype,
+        ordered_slots,
+        threats,
+        map_id=map_id,
+        role=role,
+        build_class=build_class,
+        durability=durability,
+        is_full_build=is_full_build,
     )
     support_evo = (
         get_support_evolution_advice(champ, archetype, enemies_data, map_id=map_id)
@@ -3925,6 +4250,8 @@ def get_live_build_advice(
                 ordered_slots=ordered_slots,
                 threats=threats,
                 game_mode=mode_upper,
+                is_full_build=is_full_build,
+                elixir_name=((full_build_advice or {}).get("elixir") or {}).get("name"),
             )
         ),
         "gemini_enabled": bool(config.GEMINI_API_KEY),

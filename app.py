@@ -612,18 +612,29 @@ def _background_poller():
                     if q_lbl in ("Solo/Dúo", "Flexible") and isinstance(_game_start_lp, dict):
                         start_abs = int(_game_start_lp.get("abs_lp", 0))
                         end_state = None
-                        for attempt in range(3):
+                        for attempt in range(6):
                             cand = get_current_ranked_state(q_lbl)
                             if cand is not None:
                                 end_state = cand
                                 if int(cand.get("abs_lp", 0)) != start_abs:
                                     break
-                            if attempt < 2:
-                                time.sleep(2.5)
+                            if attempt < 5:
+                                time.sleep(3.0)
                         if end_state is not None:
                             diff_lp = int(end_state.get("abs_lp", 0)) - start_abs
                             if -60 <= diff_lp <= 60 and diff_lp != 0:
                                 lp_delta_str = f"+{diff_lp}" if diff_lp > 0 else str(diff_lp)
+                        try:
+                            import logging as _log
+                            _log.getLogger("eloforge").info(
+                                "[LP] cola=%s start_abs=%s end_abs=%s delta=%s",
+                                q_lbl,
+                                start_abs,
+                                (end_state or {}).get("abs_lp"),
+                                lp_delta_str or "0/none",
+                            )
+                        except Exception:
+                            pass
                     saved = save_game_snapshot(_active_game_snapshot, queue_label=q_lbl, lp_delta=lp_delta_str)
                     with state_lock:
                         app_state["last_saved_game"] = saved

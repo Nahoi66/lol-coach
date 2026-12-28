@@ -159,6 +159,12 @@ def _save_match_detail(match_key: str, live_snapshot: dict, source: str = "live_
                 if (tr_id and tr_id != "0")
                 else ""
             )
+            rb_id = str(p.get("role_bound_item_id", "") or "").strip()
+            role_bound_icon = (
+                f"https://ddragon.leagueoflegends.com/cdn/{ver}/img/item/{rb_id}.png"
+                if (rb_id and rb_id != "0" and rb_id not in [str(x).strip() for x in raw_iids])
+                else ""
+            )
             k = int(p.get("kills", 0) or 0)
             d = int(p.get("deaths", 0) or 0)
             a = int(p.get("assists", 0) or 0)
@@ -215,6 +221,7 @@ def _save_match_detail(match_key: str, live_snapshot: dict, source: str = "live_
                     "item_icons": icons,
                     "item_slots": item_slots,
                     "trinket_icon": trinket_icon,
+                    "role_bound_icon": role_bound_icon,
                     "score": sc_100,
                     "forge_grade": f_grade,
                     "badge": "",
@@ -436,10 +443,10 @@ def import_matches_to_history(entries: list[dict], queue_label: str = "Solo/Dúo
                     not cand_r.get("Match_ID")
                     and cand_r.get("Cola") == cola
                     and cand_r.get("Champ") == champ
-                    and int(cand_r.get("K", 0)) == k
-                    and int(cand_r.get("D", 0)) == d
-                    and int(cand_r.get("A", 0)) == a
-                    and abs(float(cand_r.get("Duracion_min", 0.0)) - dur) <= 2.2
+                    and abs(int(cand_r.get("K", 0)) - k) <= 1
+                    and abs(int(cand_r.get("D", 0)) - d) <= 1
+                    and abs(int(cand_r.get("A", 0)) - a) <= 1
+                    and abs(float(cand_r.get("Duracion_min", 0.0)) - dur) <= 2.5
                 ):
                     matched_row = cand_r
                     break
@@ -1346,35 +1353,67 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
 
 
 def _dedup_history_rows(rows: list[dict]) -> list[dict]:
-    """Elimina filas fantasma sin Match_ID cuando ya existe su par enriquecido con Match_ID."""
-    enriched = [r for r in rows if str(r.get("Match_ID") or "").strip()]
+    """
+    Elimina filas fantasma sin Match_ID cuando ya existe su par enriquecido con Match_ID,
+    heredando SIEMPRE el LP_delta capturado en vivo si la fila enriquecida venía sin LP_delta.
+    """
+    enriched = [dict(r) for r in rows if str(r.get("Match_ID") or "").strip()]
+    enriched_by_id: dict[str, dict] = {}
+    ordered_enriched: list[dict] = []
+    for r in enriched:
+        mid = str(r.get("Match_ID") or "").strip()
+        if mid in enriched_by_id:
+            if not enriched_by_id[mid].get("LP_delta") and r.get("LP_delta"):
+                enriched_by_id[mid]["LP_delta"] = r["LP_delta"]
+            continue
+        enriched_by_id[mid] = r
+        ordered_enriched.append(r)
+
+    def _same_match(live_r: dict, enr_r: dict) -> bool:
+        if str(enr_r.get("Cola") or "") != str(live_r.get("Cola") or ""):
+            return False
+        if str(enr_r.get("Champ") or "") != str(live_r.get("Champ") or ""):
+            return False
+        if abs(int(enr_r.get("K", 0) or 0) - int(live_r.get("K", 0) or 0)) > 1:
+            return False
+        if abs(int(enr_r.get("D", 0) or 0) - int(live_r.get("D", 0) or 0)) > 1:
+            return False
+        if abs(int(enr_r.get("A", 0) or 0) - int(live_r.get("A", 0) or 0)) > 1:
+            return False
+        if abs(float(enr_r.get("Duracion_min", 0.0) or 0.0) - float(live_r.get("Duracion_min", 0.0) or 0.0)) > 2.5:
+            return False
+        # Tolerar cruce de medianoche (ej. 23:55 vs 00:01 -> hasta 120 min de diferencia)
+        try:
+            d1 = datetime.strptime(str(live_r.get("Fecha") or "")[:16], "%Y-%m-%d %H:%M")
+            d2 = datetime.strptime(str(enr_r.get("Fecha") or "")[:16], "%Y-%m-%d %H:%M")
+            return abs((d1 - d2).total_seconds()) <= 7200.0
+        except Exception:
+            return str(enr_r.get("Fecha") or "")[:10] == str(live_r.get("Fecha") or "")[:10]
+
+    # Primero heredar LP_delta desde cualquier fila live_client hacia su par enriquecido
+    ghost_indices: set[int] = set()
+    for idx, r in enumerate(rows):
+        if str(r.get("Match_ID") or "").strip():
+            continue
+        for e in ordered_enriched:
+            if _same_match(r, e):
+                if not str(e.get("LP_delta") or "").strip() and str(r.get("LP_delta") or "").strip():
+                    e["LP_delta"] = str(r.get("LP_delta")).strip()
+                ghost_indices.add(idx)
+                break
+
     out: list[dict] = []
     seen_ids: set[str] = set()
-    for r in rows:
+    for idx, r in enumerate(rows):
+        if idx in ghost_indices:
+            continue
         mid = str(r.get("Match_ID") or "").strip()
         if mid:
             if mid in seen_ids:
                 continue
             seen_ids.add(mid)
-            out.append(r)
-            continue
-        # Si no tiene Match_ID, descartar si coincide con una fila enriquecida del mismo día/cola/champ/KDA
-        r_date = str(r.get("Fecha") or "")[:10]
-        r_cola = str(r.get("Cola") or "")
-        r_champ = str(r.get("Champ") or "")
-        rk, rd, ra = int(r.get("K", 0) or 0), int(r.get("D", 0) or 0), int(r.get("A", 0) or 0)
-        rdur = float(r.get("Duracion_min", 0.0) or 0.0)
-        is_ghost = any(
-            str(e.get("Fecha") or "")[:10] == r_date
-            and str(e.get("Cola") or "") == r_cola
-            and str(e.get("Champ") or "") == r_champ
-            and int(e.get("K", 0) or 0) == rk
-            and int(e.get("D", 0) or 0) == rd
-            and int(e.get("A", 0) or 0) == ra
-            and abs(float(e.get("Duracion_min", 0.0) or 0.0) - rdur) <= 2.5
-            for e in enriched
-        )
-        if not is_ghost:
+            out.append(enriched_by_id[mid])
+        else:
             out.append(r)
     return out
 

@@ -1632,14 +1632,43 @@ tr:last-child td { border-bottom: none; }
 }
 .fb-swap-row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  flex-direction: column;
+  gap: 3px;
   font-size: 0.78rem;
   background: rgba(15, 23, 42, 0.55);
   padding: 6px 8px;
   border-radius: 7px;
+}
+.fb-swap-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.fb-swap-reason {
+  font-size: 0.71rem;
+  color: #94a3b8;
+  line-height: 1.3;
+}
+.btn-boots-mission {
+  margin-left: auto;
+  margin-right: 4px;
+  padding: 2px 9px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 177, 91, 0.75);
+  background: linear-gradient(135deg, rgba(226, 177, 91, 0.24), rgba(56, 189, 248, 0.16));
+  color: #fde68a;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.btn-boots-mission:hover {
+  background: linear-gradient(135deg, rgba(226, 177, 91, 0.38), rgba(56, 189, 248, 0.26));
+  box-shadow: 0 0 10px rgba(226, 177, 91, 0.32);
+  transform: translateY(-1px);
 }
 .fb-swap-tag {
   font-size: 0.68rem;

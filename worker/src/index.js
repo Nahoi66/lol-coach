@@ -209,6 +209,7 @@ async function getCachedMatch(env, regHost, matchId, ttlSec) {
         item4: p.item4 || 0,
         item5: p.item5 || 0,
         item6: p.item6 || 0,
+        roleBoundItem: p.roleBoundItem || 0,
         challenges: {
           laneMinionsFirst10Minutes: p.challenges?.laneMinionsFirst10Minutes ?? null,
           jungleCsBefore10Minutes: p.challenges?.jungleCsBefore10Minutes ?? null,

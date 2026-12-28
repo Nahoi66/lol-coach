@@ -1686,6 +1686,9 @@ def fetch_riot_api_profile_analysis(
                 p_cs = int(p_item.get("totalMinionsKilled", 0) or 0) + int(p_item.get("neutralMinionsKilled", 0) or 0)
                 p_iids = [str(int(p_item.get(f"item{idx}", 0) or 0)) for idx in range(6)]
                 p_trinket = str(int(p_item.get("item6", 0) or 0))
+                p_role_bound = str(int(p_item.get("roleBoundItem", 0) or 0))
+                if p_role_bound and p_role_bound != "0" and p_role_bound not in p_iids and "0" in p_iids:
+                    p_iids[p_iids.index("0")] = p_role_bound
                 p_keystone = int(
                     p_item.get("keystoneId")
                     or (((p_item.get("perks") or {}).get("styles") or [{}])[0].get("selections") or [{}])[0].get("perk", 0)
@@ -1719,6 +1722,7 @@ def fetch_riot_api_profile_analysis(
                     "ward_score": round(float(p_item.get("visionScore", 0.0) or 0.0), 1),
                     "item_ids": p_iids,
                     "trinket_id": p_trinket,
+                    "role_bound_item_id": p_role_bound,
                     "win": bool(p_item.get("win", False)),
                     "is_me": p_item.get("puuid") == puuid,
                 }
@@ -2337,13 +2341,14 @@ def scout_enemies_async(enemies: list[dict], region: str, api_key: str, match_si
                     f"{worker_url}/v1/scout",
                     json={"region": reg, "riot_ids": targets[:5]},
                     headers=_worker_headers(),
-                    timeout=10.0,
+                    timeout=18.0,
                 )
                 if resp.status_code == 200:
                     data = resp.json()
                     if isinstance(data.get("results"), dict):
                         result_map = data["results"]
                 return
+            recent_matches_by_id: dict[str, list[str]] = {}
             for riot_id in targets[:5]:
                 gname, tag = [p.strip() for p in riot_id.split("#", 1)]
                 if not gname or not tag:
@@ -2403,6 +2408,19 @@ def scout_enemies_async(enemies: list[dict], region: str, api_key: str, match_si
                         "tag_type": None,
                     }
                 time.sleep(0.12)
+                st_ids, m_ids = _riot_get(
+                    f"https://{reg_host}/lol/match/v5/matches/by-puuid/{puuid}/ids?count=10",
+                    key,
+                    timeout=5.0,
+                )
+                if st_ids == 200 and isinstance(m_ids, list):
+                    recent_matches_by_id[riot_id] = [str(x) for x in m_ids[:10]]
+                time.sleep(0.12)
+            if len(recent_matches_by_id) >= 2:
+                pm_map = detect_premade_groups(recent_matches_by_id, min_shared=2)
+                for rid, pm_info in pm_map.items():
+                    if rid in result_map:
+                        result_map[rid].update(pm_info)
         except Exception:
             pass
         finally:

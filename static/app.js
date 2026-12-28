@@ -1401,7 +1401,7 @@ function renderChampSelect(data) {
   }
 }
 
-function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0) {
+function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0, extraActionHtml = '') {
   const el = document.getElementById(elId);
   if (!el) return;
   const row = el.closest('.build-row');
@@ -1493,7 +1493,7 @@ function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0) {
   }
   const compactStatusLabel = st === 'pending' ? '⏳' : stLabel;
   const statusTip = st === 'pending' ? ' data-tip="Ítem pendiente en tu orden de compra"' : '';
-  el.innerHTML = `<div class="build-item-main">${iconHtml}<span class="build-item-title">${itemObj.name}${tagHtml}</span>${inlineNextCompHtml}<span class="item-status ${stClass}"${statusTip}>${compactStatusLabel}</span></div>${recipeHtml}`;
+  el.innerHTML = `<div class="build-item-main">${iconHtml}<span class="build-item-title">${itemObj.name}${tagHtml}</span>${inlineNextCompHtml}${extraActionHtml}<span class="item-status ${stClass}"${statusTip}>${compactStatusLabel}</span></div>${recipeHtml}`;
 }
 
 function renderLiveChecklist(checklist) {
@@ -1630,12 +1630,18 @@ function renderLiveGame(data) {
   if (hudMis) {
     const mcObj = data.micro_challenge;
     if (mcObj && mcObj.title) {
-      let shortGoal = String(mcObj.title)
-        .replace(/^🎯\s*/u, '')
+      const rawTitle = String(mcObj.title);
+      let shortGoal = rawTitle
+        .replace(/^(?:🎯|❄️)\s*/u, '')
         .replace(/^Misi[oó]n(?:\s+de\s+la\s+partida|\s+ARAM)?\s*:\s*/i, '')
         .replace(/^(?:Terminar\s+con|Mantener|Farmear|Alcanzar|Lograr|Llegar\s+a)\s+/i, '')
         .trim();
-      hudMis.textContent = `🎯 ${shortGoal}`;
+      const aramKpMatch = rawTitle.match(/(≥\s*\d+%\s*KP)/i);
+      if ((isAramLive || /ARAM/i.test(rawTitle)) && aramKpMatch) {
+        hudMis.textContent = `❄️ ${aramKpMatch[1].replace(/\s+/g, ' ')}`;
+      } else {
+        hudMis.textContent = `🎯 ${shortGoal}`;
+      }
       hudMis.setAttribute('data-tip', mcObj.detail ? `${mcObj.title} — ${mcObj.detail}` : mcObj.title);
       hudMis.classList.remove('hidden');
     } else {
@@ -1680,12 +1686,8 @@ function renderLiveGame(data) {
 
   const liveBootsHint = document.getElementById('live-boots-hint');
   if (liveBootsHint) {
-    if (build.boots_hint || build.show_boots_mission_btn) {
-      const hintSpan = build.boots_hint ? `<span>${build.boots_hint}</span>` : '';
-      const missionBtn = build.show_boots_mission_btn
-        ? `<button type="button" class="btn-chip" style="margin-left:8px;padding:1px 8px;font-size:0.72rem;" onclick="markBootsInMissionSlot()" title="Si ya completaste Misión Bot y Riot movió tus botas al slot 8">✓ Ya en slot de misión</button>`
-        : '';
-      liveBootsHint.innerHTML = `${hintSpan}${missionBtn}`;
+    if (build.boots_hint) {
+      liveBootsHint.innerHTML = `<span>${build.boots_hint}</span>`;
       liveBootsHint.classList.remove('hidden');
     } else {
       liveBootsHint.classList.add('hidden');
@@ -1706,22 +1708,35 @@ function renderLiveGame(data) {
 
   const fbBox = document.getElementById('live-full-build-box');
   if (fbBox) {
-    if (build.full_build_advice && build.full_build_advice.elixir) {
-      const elx = build.full_build_advice.elixir;
-      const elxIco = elx.icon ? `<img class="sup-evo-ico" src="${elx.icon}" alt="${elx.name}" />` : '';
-      const swapsHtml = (build.full_build_advice.swaps || []).map(sw => {
+    const fba = build.full_build_advice;
+    const hasElixir = Boolean(fba && fba.elixir);
+    const hasSwaps = Boolean(fba && Array.isArray(fba.swaps) && fba.swaps.length > 0);
+    if (hasElixir || hasSwaps) {
+      const elxHtml = hasElixir
+        ? (() => {
+          const elx = fba.elixir;
+          const elxIco = elx.icon ? `<img class="sup-evo-ico" src="${elx.icon}" alt="${elx.name}" />` : '';
+          return `<div class="fb-elixir-row">${elxIco}<div><strong>${elx.name} (${elx.gold}g)</strong><div class="muted" style="font-size:0.75rem;">${elx.reason}</div></div></div>`;
+        })()
+        : '';
+      const swapsHtml = (fba.swaps || []).map(sw => {
         const oIco = sw.old_icon ? `<img class="sub-comp-ico" src="${sw.old_icon}" alt="${sw.old_name}" />` : '';
         const nIco = sw.new_icon ? `<img class="sub-comp-ico" src="${sw.new_icon}" alt="${sw.new_name}" />` : '';
+        const rsnHtml = sw.reason ? `<div class="fb-swap-reason">${sw.reason}</div>` : '';
         return `<div class="fb-swap-row">
-          <span class="fb-swap-tag">${sw.label}</span>
-          <span class="fb-swap-items">${oIco}${sw.old_name} → ${nIco}<strong>${sw.new_name}</strong></span>
-          <span class="fb-swap-cost">~${sw.net_gold}g netos</span>
+          <div class="fb-swap-top">
+            <span class="fb-swap-tag">${sw.label}</span>
+            <span class="fb-swap-items">${oIco}${sw.old_name} → ${nIco}<strong>${sw.new_name}</strong></span>
+            <span class="fb-swap-cost">~${sw.net_gold}g netos</span>
+          </div>
+          ${rsnHtml}
         </div>`;
       }).join('');
+      const hdrText = hasElixir ? '🧪 Modo Build Completa · Late Game' : '🔄 Ajuste inteligente · Late Game';
       fbBox.classList.remove('hidden');
       fbBox.innerHTML = `
-        <div class="fb-hdr">🧪 Modo Build Completa · Late Game</div>
-        <div class="fb-elixir-row">${elxIco}<div><strong>${elx.name} (${elx.gold}g)</strong><div class="muted" style="font-size:0.75rem;">${elx.reason}</div></div></div>
+        <div class="fb-hdr">${hdrText}</div>
+        ${elxHtml}
         ${swapsHtml ? `<div class="fb-swaps-list">${swapsHtml}</div>` : ''}
       `;
     } else {
@@ -1755,7 +1770,10 @@ function renderLiveGame(data) {
   }
 
   const myGold = Number(me.gold) || 0;
-  renderItemSlot('build-boots', build.boots_item, build.boots, myGold);
+  const bootsMissionBtnHtml = build.show_boots_mission_btn
+    ? `<button type="button" class="btn-boots-mission" onclick="markBootsInMissionSlot()" data-tip-title="Misión Bot 2026" data-tip="Si ya completaste Misión Bot y Riot movió tus botas al slot dedicado (slot 8), márcalo aquí para avanzar al siguiente ítem.">✓ Ya en slot de misión</button>`
+    : '';
+  renderItemSlot('build-boots', build.boots_item, build.boots, myGold, bootsMissionBtnHtml);
   renderItemSlot('build-core-1', (build.core_items || [])[0], build.core[0], myGold);
   renderItemSlot('build-core-2', (build.core_items || [])[1], build.core[1], myGold);
   renderItemSlot('build-sit-1', (build.situational_items || [])[0], build.situational[0], myGold);
