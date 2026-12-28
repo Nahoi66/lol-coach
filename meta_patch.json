@@ -2,7 +2,7 @@
   "schema_version": 1,
   "patch": "26.24",
   "ddragon_version": "16.24.1",
-  "updated_at": "2026-12-27T03:15:00Z",
+  "updated_at": "2026-12-28T08:15:00Z",
   "expert_profiles": {
     "Xayah": {
       "style": "Estilo: Crítico / Plumas (Navori)",
@@ -717,7 +717,7 @@
       ],
       "reasons": [
         "Armadura pura escala directo el daño de tu W y E además de hacerte inmortal contra AD.",
-        "Corazón de Hielo + Malla de Espinas neutralizan a los tiradores rivales tras tu R."
+        "Corazón de Hielo + Cota de Espinas frenan los autoataques y curaciones rivales tras tu R."
       ]
     },
     "Dr. Mundo": {
@@ -1093,7 +1093,7 @@
       ],
       "reasons": [
         "Solari + Zeke te dan aguante inmediato tras iniciar con Q + R al medio de la pelea.",
-        "Malla de Espinas castiga a los tiradores que te golpean mientras aplicas tu pasiva."
+        "Cota de Espinas corta la curación y castiga los autoataques de quienes te golpean mientras aplicas tu pasiva."
       ]
     },
     "Leona": {
@@ -2153,7 +2153,7 @@
         "3031"
       ],
       "reasons": [
-        "Malla de Espinas es tu ítem núcleo obligatorio: se multiplica con tu W y taunt (E).",
+        "Cota de Espinas es tu ítem núcleo obligatorio: se multiplica con tu W y taunt (E).",
         "Placa + Jak'Sho te dan velocidad para entrar con Q + R sobre el ADC rival."
       ]
     },
@@ -2190,7 +2190,7 @@
       ],
       "reasons": [
         "Solari + Zeke te mantienen viva tras entrar con W + R sobre todo el equipo rival.",
-        "Malla de Espinas + tu pasiva roban resistencias mientras aplicas CC."
+        "Cota de Espinas + tu pasiva roban resistencias mientras aplicas CC."
       ]
     },
     "Renata Glasc": {
@@ -3147,7 +3147,7 @@
         "W"
       ],
       "tree": "Brujería",
-      "key": "Irrupción de Fase"
+      "key": "Arrebato del Cabalgatormentas"
     },
     "Lux": {
       "max": "E > Q > W",

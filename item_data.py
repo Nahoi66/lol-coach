@@ -102,6 +102,7 @@ COMMON_ALIASES_TO_EN = {
     "relicario de los solari": "locket of the iron solari",
     "promesa del caballero": "knight's vow",
     "malla de espinas": "thornmail",
+    "cota de espinas": "thornmail",
     "rookern kaenico": "kaenic rookern",
     "convergencia de zeke": "zeke's convergence",
     "presagio de randuin": "randuin's omen",
@@ -674,3 +675,20 @@ def translate_english_item_names_in_text(text: str, map_id: str = "11") -> str:
         if en_name.lower() in result.lower():
             result = re.sub(re.escape(en_name), es_name, result, flags=re.IGNORECASE)
     return result
+
+
+_TRINKET_IDS_KNOWN = {"3340", "3363", "3364", "3330", "3513"}
+
+
+def is_trinket_item(item_id: str, map_id: str = "11") -> bool:
+    """Devuelve True si el ítem es una baratija (3340/3363/3364 o tag 'Trinket' en Data Dragon)."""
+    iid = str(item_id or "").strip()
+    if not iid:
+        return False
+    if iid in _TRINKET_IDS_KNOWN:
+        return True
+    if not _loaded:
+        load_ddragon_items()
+    m = map_id if map_id in ("11", "12") else "11"
+    info = _map_item_meta[m].get(iid) or _map_item_meta["11"].get(iid)
+    return bool(info and "Trinket" in (info.get("tags") or []))

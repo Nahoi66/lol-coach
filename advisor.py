@@ -28,6 +28,7 @@ from item_data import (
     get_owned_completed_item_ids,
     get_owned_tier2_boot_id,
     get_valid_items_for_archetype,
+    is_trinket_item,
     map_id_for_mode,
     resolve_item,
     translate_english_item_names_in_text,
@@ -1540,10 +1541,10 @@ def get_champ_select_advice(
                 "Leyenda: Linaje" if heavy_poke else "Leyenda: Celeridad",
                 "Corte" if len(tank_enemies) >= 2 else "Golpe de Gracia",
             ],
-            "secundaria": "Inspiración" if not dive_enemies else "Valor",
+            "secundaria": "Inspiración" if len(dive_enemies) < 2 else "Valor",
             "menores_secundarias": (
                 ["Entrega de Galletas", "Velocidad de Aproximación"]
-                if not dive_enemies
+                if len(dive_enemies) < 2
                 else ["Revestimiento de Huesos", "Sobrecrecimiento"]
             ),
             "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
@@ -1774,11 +1775,13 @@ def get_champ_select_advice(
                 "Lvl 3: Busca ángulos de flanco y combos cortos para sacar ventaja temprana.",
             ]
         elif archetype == "Tanque":
+            _SHIELD_TANK_CHAMPS = {"Nautilus", "Shen", "Tahm Kench", "Poppy", "Jarvan IV", "Skarner", "Sion", "Vi", "Camille", "Riven", "K'Sante"}
+            val_r1 = "Golpe de Escudo" if champ in _SHIELD_TANK_CHAMPS else ("Demoler" if role == "Top" else "Fuente de Vida")
             runes = {
                 "primaria": "Valor",
                 "clave": "Aliento del Agónico" if role == "Top" else "Réplica",
                 "menores_primarias": [
-                    "Demoler" if role == "Top" else "Fuente de Vida",
+                    val_r1,
                     "Segundo Aire" if vs_poke_lane else "Revestimiento de Huesos",
                     "Sobrecrecimiento",
                 ],
@@ -1978,41 +1981,70 @@ def get_champ_select_advice(
             else:
                 runes["menores_secundarias"] = ["Segundo Aire" if x == "Revestimiento de Huesos" else x for x in ms]
 
-    # Lectura 100% coherente con la matriz REAL de runas pintada en pantalla (jamás contradecir Primaria/Secundaria/1er ítem)
+    # Lectura 100% coherente con la matriz REAL de runas pintada en pantalla (mecánicas y sinergias 26.24)
     r_prim = str(runes.get("primaria") or "")
     r_clave = str(runes.get("clave") or "Runas")
     r_sec = str(runes.get("secundaria") or "")
     r_min_p = list(runes.get("menores_primarias") or [])
     r_min_s = list(runes.get("menores_secundarias") or [])
+    all_minors_l = " | ".join(str(x).lower() for x in (r_min_p + r_min_s))
 
-    if champ == "Varus":
-        if r_clave == "Cometa Arcano":
-            synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} ({r_prim} + {r_sec}) con 1er ítem Espada Fantasma de Youmuu para poke y burst a distancia."
+    clave_l = r_clave.lower()
+    if "cadencia letal" in clave_l:
+        if build_class == "on_hit_hybrid" or champ in ("Ashe", "Kai'Sa", "Kog'Maw", "Vayne", "Varus", "Jinx"):
+            key_mech = f"{r_clave} acumula Vel. de Ataque y a 6 cargas dispara daño adaptable que escala con la Vel. de Ataque de tus ítems (Matakrakens/Guinsoo/Huracán/Bailarín)"
         else:
-            synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} ({r_prim} + {r_sec}) con 1er ítem Espada del Rey Arruinado para derretir tanques On-Hit."
-    elif build_class == "on_hit_hybrid":
-        first_item_hint = "Espada del Rey Arruinado" if ep_id == "tank_frontline" else "Matakrakens"
-        synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} ({r_prim} + {r_sec}) + {first_item_hint} (escala On-Hit/Híbrido, sin crítico)."
-    elif build_class == "crit_marksman":
-        if ep_id == "burst_squishy" and r_prim == "Precisión" and r_sec == "Valor":
-            first_item_hint = (
-                "El Coleccionista"
-                if champ in ("Jhin", "Draven", "Samira", "Miss Fortune", "Graves")
-                else ("Hexóptica C44" if champ in ("Caitlyn", "Tristana", "Lucian") else "Filo de la Tormenta")
-            )
-            sec_detail = r_min_s[0] if r_min_s else "Coraza Ósea"
-            synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} + {r_sec} ({sec_detail}) con 1er ítem {first_item_hint} para castigar blandos y aguantar el burst."
-        elif ep_id == "tank_frontline" and r_prim == "Precisión":
-            synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} + Corte con Matakrakens / % Penetración para derretir frontline."
-        elif ep_id == "heavy_poke":
-            synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} ({r_sec}) + Grebas Glotonas para sostener el desgaste en línea."
-        else:
-            synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} ({r_prim} + {r_sec}) en sinergia con tu núcleo y Grebas Glotonas."
-    elif durability == "bruiser_tank_frontline":
-        boot_hint = "Botas de Mercurio" if len(cc_enemies) >= 2 else "Punteras de Acero Revestidas"
-        synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} ({r_prim} + {r_sec}) + {boot_hint} para aguantar peleas frontales."
+            key_mech = f"{r_clave} acumula Vel. de Ataque y a 6 cargas dispara daño adaptable escalando con la Vel. de Ataque de tus ítems"
+    elif "ataque intensificado" in clave_l or "estrategia ofensiva" in clave_l:
+        key_mech = f"{r_clave} dispara burst adaptable al 3er básico + +8% de daño amplificado para dominar trades cortos"
+    elif "conquistador" in clave_l:
+        key_mech = f"{r_clave} acumula Fuerza Adaptable y curación sostenida para peleas largas contra frontline"
+    elif "lluvia de espadas" in clave_l or "lluvia de cuchillas" in clave_l:
+        key_mech = f"{r_clave} da ráfaga de 3 básicos con Vel. de Ataque + daño verdadero adicional en trades explosivos"
+    elif "réplica" in clave_l or "replica" in clave_l:
+        key_mech = f"{r_clave} otorga resistencias bonus (+45 + 75% resistencias bonus) tras inmovilizar para aguantar el engage"
+    elif "cabalgatormentas" in clave_l:
+        key_mech = f"{r_clave} otorga Vel. de Movimiento y resistencia a slows tras infligir 25% de la Vida Máxima en 3 s"
+    elif "muerte ígnea" in clave_l or "muerte ignea" in clave_l:
+        key_mech = f"{r_clave} aplica quemadura prolongada con cada habilidad para desgastar en peleas sostenidas"
+    elif "cometa" in clave_l:
+        key_mech = f"{r_clave} añade daño en área a tu poke de habilidades" + (" junto a Youmuu" if champ == "Varus" else "")
+    elif "aery" in clave_l:
+        key_mech = f"{r_clave} suma poke constante y potencia tus escudos/curaciones en línea"
+    elif "electrocutar" in clave_l:
+        key_mech = f"{r_clave} dispara daño adaptable explosivo con 3 golpes/habilidades para castigar objetivos blandos"
+    elif "cosecha" in clave_l:
+        key_mech = f"{r_clave} escala daño adaptable ejecutando objetivos bajos de vida en teamfights"
+    elif "agónico" in clave_l or "agonico" in clave_l or "perpetuo" in clave_l:
+        key_mech = f"{r_clave} otorga daño mágico, curación y vida máxima permanente en trades cortos"
+    elif "guardián" in clave_l or "guardian" in clave_l:
+        key_mech = f"{r_clave} activa escudo y velocidad para salvar a tu aliado frente al burst/engage"
+    elif "glacial" in clave_l:
+        key_mech = f"{r_clave} proyecta rayos de ralentización y reduce el daño enemigo tras inmovilizar"
+    elif "pies veloces" in clave_l or "sobre la marcha" in clave_l:
+        key_mech = f"{r_clave} aporta curación y estallido de velocidad para sostener líneas de desgaste"
+    elif "primer golpe" in clave_l:
+        key_mech = f"{r_clave} otorga +7% de daño adicional y oro extra al golpear primero"
     else:
-        synergy_note = f"Lectura ({enemy_profile['label']}): {r_clave} ({r_prim} + {r_sec}) alineadas con tu rol de {role}."
+        key_mech = f"{r_clave} ({r_prim} + {r_sec}) alineadas con tu rol de {role}"
+
+    minor_synergies: list[str] = []
+    if "golpe de escudo" in all_minors_l:
+        minor_synergies.append("Golpe de Escudo potencia tus trades tras cada escudo (W/Solari/Sterak)")
+    if "velocidad de aproximación" in all_minors_l or "velocidad de aproximacion" in all_minors_l:
+        minor_synergies.append("Velocidad de Aproximación acelera tu persecución sobre rivales ralentizados")
+    if "arcanista" in all_minors_l:
+        minor_synergies.append("Arcanista Axiomático amplifica tu R y reduce su enfriamiento")
+    if "centinela profundo" in all_minors_l:
+        minor_synergies.append("Centinela profundo extiende tu visión en jungla enemiga")
+    if "perspicacia" in all_minors_l and len(minor_synergies) < 2:
+        minor_synergies.append("Perspicacia Cósmica reduce el CD de hechizos e ítems activos")
+    elif "calzado mágico" in all_minors_l or "calzado magico" in all_minors_l:
+        if len(minor_synergies) < 1:
+            minor_synergies.append("Calzado Mágico ahorra 300g y da +10 Vel. de Movimiento")
+
+    syn_tail = f" · {minor_synergies[0]}." if minor_synergies else "."
+    synergy_note = f"Lectura ({enemy_profile['label']}): {key_mech}{syn_tail}"
 
     rune_icons = {
         "primaria": get_rune_icon(runes.get("primaria")),
@@ -2558,10 +2590,17 @@ def _validate_gemini_tip(
         return None
 
     def _recommends_buying_item(text_low: str, item_kw: str) -> bool:
+        # Permitir menciones explícitas a ítems del rival (ej. "cuidado con la Cuchilla Oscura de Aatrox")
+        if re.search(
+            r"(?:cuidado con|respeta|contra)\s+(?:el\s+|la\s+|los\s+|las\s+)?" + re.escape(item_kw) + r"\s+(?:de\s+\w+|del\s+rival|enemig)",
+            text_low,
+        ):
+            return False
         pat = (
             r"(?:compra\w*|arma\w*|ármate|armate|hazte|prioriza\w*|rushea\w*|saca\w*|busca\w*|"
-            r"completa\w*|construy\w*|equipa\w*|lleva\w*|usa\w*|optar por)\s+(?:el\s+|la\s+|los\s+|las\s+|un\s+|una\s+|tu\s+)?"
-            + r"[^.;,]{0,28}"
+            r"completa\w*|construy\w*|equipa\w*|lleva\w*|usa\w*|optar por|asegura\w*|combina\w*|junto\s+con)\s+"
+            r"(?:el\s+|la\s+|los\s+|las\s+|un\s+|una\s+|tu\s+)?"
+            + r"[^.;,]{0,64}"
             + re.escape(item_kw)
         )
         return bool(re.search(pat, text_low))
@@ -2580,6 +2619,19 @@ def _validate_gemini_tip(
             (("bendición de mikael", "bendicion de mikael", "mikael"), ("mikael",)),
             (("grebas glotonas",), ("glotonas",)),
             (("filo del infinito", "filo infinito"), ("infinito",)),
+            # Ítems de tanque / frontline / luchador
+            (("jak'sho", "jaksho"), ("jak'sho", "jaksho")),
+            (("corazón de acero", "corazon de acero"), ("corazón de acero", "corazon de acero")),
+            (("fuerza de la naturaleza",), ("fuerza de la naturaleza",)),
+            (("guantelete de hielo", "guantelete de escarcha"), ("guantelete",)),
+            (("presagio de randuin", "randuin"), ("randuin",)),
+            (("placa del hombre muerto", "hombre muerto"), ("hombre muerto",)),
+            (("máscara abisal", "mascara abisal"), ("abisal",)),
+            (("rukerno kaénico", "rukerno kaenico", "rookern", "rukerno"), ("rukerno", "rookern", "kaénico", "kaenico")),
+            (("cielo desgarrado",), ("desgarrado",)),
+            (("rostro espiritual",), ("rostro espiritual",)),
+            (("armadura de warmog", "warmog"), ("warmog",)),
+            (("desesperanza eterna", "desesperación infinita", "desesperacion infinita"), ("desesper",)),
         ]
         for mention_keys, allowed_keys in _STRICT_GHOST_ITEMS:
             if any(_recommends_buying_item(low, mk) for mk in mention_keys):
@@ -2704,7 +2756,14 @@ def _describe_actual_item_reason(item_name: str, threats: dict) -> str:
         return f"{item_name} te da estasis clave para sobrevivir al burst o engage enemigo tras entrar."
     if "banshee" in low:
         return f"{item_name} aporta resistencia mágica y escudo de hechizos para evitar que un CC corte tu entrada."
-    if any(k in low for k in ("morello", "recordatorio", "quimopunk", "espinas")):
+    if any(k in low for k in ("cota de espinas", "malla de espinas", "espinas")):
+        healers = threats.get("healers") or []
+        all_en = threats.get("all_enemy_names") or []
+        ad_en = [en for en in all_en if (threats.get("damage_types") or {}).get(en) == "AD"]
+        targets = list(dict.fromkeys(healers + ad_en))[:3]
+        target_txt = f" de {', '.join(targets)}" if targets else " rivales"
+        return f"Cota de Espinas corta la curación y castiga los autoataques{target_txt}."
+    if any(k in low for k in ("morello", "recordatorio", "quimopunk", "quimpunk")):
         healers = ", ".join(threats.get("healers", [])[:3])
         extra = f" frente a {healers}" if healers else ""
         return f"{item_name} aplica Heridas Graves{extra} para cortar la curación rival."
@@ -2761,16 +2820,21 @@ def _ensure_reasons_match_build(
     actual_joined = " | ".join(actual_names).lower()
 
     filtered: list[str] = []
+    has_enemy_marksman = any(en in ADC_CHAMPS for en in (threats.get("all_enemy_names") or []))
     for txt in reasons or []:
-        t_low = txt.lower()
+        t_clean = re.sub(r"\bMalla de Espinas\b", "Cota de Espinas", str(txt or ""), flags=re.IGNORECASE)
+        t_low = t_clean.lower()
+        if "espinas" in t_low and "tirador" in t_low and not has_enemy_marksman:
+            t_clean = _describe_actual_item_reason("Cota de Espinas", threats)
+            t_low = t_clean.lower()
         has_ghost_item = False
         for mention_keys, build_keys in _REASON_ITEM_SIGNATURES:
             if any(mk in t_low for mk in mention_keys):
                 if not any(bk in actual_joined for bk in build_keys):
                     has_ghost_item = True
                     break
-        if not has_ghost_item and txt not in filtered:
-            filtered.append(txt)
+        if not has_ghost_item and t_clean not in filtered:
+            filtered.append(t_clean)
 
     # Completar hasta 2 razones coherentes usando los ítems situacionales reales (slots 3, 4, 5)
     sit_candidates = [x.get("name", "") for x in resolved_items[3:] if x and x.get("name")]
@@ -3310,6 +3374,7 @@ def _analyze_live_threats(enemies_data: list[dict]) -> dict:
         "fed_ap": [x[1] for x in fed_ap_scored],
         "fed_ad": [x[1] for x in fed_ad_scored],
         "damage_types": damage_types,
+        "all_enemy_names": list(damage_types.keys()),
         "ap_enemy_count": ap_enemy_count,
         "damage_profile": {"ap_pct": ap_pct, "ad_pct": ad_pct},
     }
@@ -3622,7 +3687,7 @@ def get_live_build_advice(
         core_1 = "Relicario de los Solari de Hierro"
         core_2 = "Promesa del Caballero"
         if need_antiheal:
-            item_3 = "Malla de Espinas (Anti-curación)"
+            item_3 = "Cota de Espinas (Anti-curación)"
         elif fed_ap:
             item_3 = "Rookern Kaénico"
         else:
@@ -3631,7 +3696,7 @@ def get_live_build_advice(
         item_5 = "Piedra de Visión Vigilante"
         kit_reasons = [
             "Solari + Promesa del Caballero potencian tu W + E para salvar a tu ADC del burst.",
-            "Malla de Espinas / Randuin castigan a quienes te golpean mientras aplicas tu pasiva.",
+            "Cota de Espinas / Randuin castigan a quienes te golpean mientras aplicas tu pasiva.",
         ]
 
     elif get_expert_profile(champ):
@@ -3736,7 +3801,7 @@ def get_live_build_advice(
         elif archetype == "Tanque":
             boots = "Botas de Mercurio" if (heavy_cc or fed_ap) else "Punteras de Acero Revestidas"
             core_1 = "Égida de Fuego Solar" if role != "Support" else "Relicario de los Solari de Hierro"
-            core_2 = "Malla de Espinas (Anti-curación)" if need_antiheal else ("Rookern Kaénico" if fed_ap else "Corazón de Hielo")
+            core_2 = "Cota de Espinas (Anti-curación)" if need_antiheal else ("Rukerno Kaénico" if fed_ap else "Corazón de Hielo")
             item_3 = "Jak'Sho, el Proteico"
             item_4 = "Fuerza de la Naturaleza" if fed_ap else "Presagio de Randuin"
             item_5 = "Armadura de Warmog"
@@ -3927,13 +3992,14 @@ def get_live_build_advice(
         cname = normalize_champ_name(e.get("champion", ""))
         resolved_es = []
         item_icons = []
-        enemy_ignored_ids = {"2003", "2010", "2031", "2052", "2055", "2138", "2139", "2140", "3340", "3363", "3364"}
+        enemy_ignored_ids = {"2003", "2010", "2031", "2052", "2055", "2138", "2139", "2140", "3340", "3363", "3364", "3330", "3513"}
         raw_ids = [
             str(i).strip()
             for i in (e.get("item_ids") or [])
             if str(i).strip().isdigit()
             and int(str(i).strip()) > 0
             and str(i).strip() not in enemy_ignored_ids
+            and not is_trinket_item(str(i).strip(), map_id=map_id)
         ]
         if raw_ids:
             for iid in raw_ids:
@@ -3946,10 +4012,13 @@ def get_live_build_advice(
         else:
             for raw_it in e.get("items", []):
                 r_it = resolve_item(raw_it, map_id=map_id, archetype=archetype)
+                rid = str(r_it.get("id") or "").strip()
+                if rid and (rid in enemy_ignored_ids or is_trinket_item(rid, map_id=map_id)):
+                    continue
                 if r_it.get("valid") and not r_it.get("replaced"):
                     resolved_es.append(r_it["name"])
                     if r_it.get("icon"):
-                        item_icons.append({"id": r_it["id"], "name": r_it["name"], "icon": r_it["icon"]})
+                        item_icons.append({"id": rid, "name": r_it["name"], "icon": r_it["icon"]})
                 else:
                     resolved_es.append(str(raw_it))
         e["items_es_mx"] = resolved_es

@@ -1832,8 +1832,9 @@ function renderLiveGame(data) {
   if (enemySig !== window._lastEnemyTableSig) {
     window._lastEnemyTableSig = enemySig;
     const rows = sortedEnemies.map(e => {
+    const TRINKET_IDS = new Set(['3340', '3363', '3364', '3330', '3513']);
     const iconItems = (Array.isArray(e.item_icons) ? e.item_icons : []).filter(
-      it => it && it.icon && Number(it.id) > 0 && !String(it.icon).endsWith('/0.png')
+      it => it && it.icon && Number(it.id) > 0 && !TRINKET_IDS.has(String(it.id)) && !String(it.icon).endsWith('/0.png')
     );
     const itemsSrc = ((e.items_es_mx && e.items_es_mx.length) ? e.items_es_mx : (e.items || [])).filter(
       it => it && String(it).trim() !== '0'
