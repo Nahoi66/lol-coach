@@ -11,6 +11,10 @@ DEFAULT_PREFERENCES: dict[str, bool | str] = {
     "micro_challenge": True,          # Micro-Reto de 1 sola misión en Fase 2
     "anti_tilt": True,                # Detector Anti-Tilt (muertes rápidas / racha derrotas)
     "auto_open_champ_select": True,   # Abrir navegador automáticamente al entrar a Champ Select (nunca en IN_GAME)
+    "auto_apply_on_lock": False,      # Opt-in: aplicar Runas/Hechizos/Item Set 1 vez automáticamente al fijar campeón
+    "auto_apply_runes": True,         # Incluir Runas en Aplicar todo / Auto al fijar
+    "auto_apply_spells": True,        # Incluir Hechizos en Aplicar todo / Auto al fijar
+    "auto_apply_itemset": True,       # Incluir Item Set en Aplicar todo / Auto al fijar
     "start_with_windows": False,      # Abrir EloForge al iniciar Windows (HKCU Run, solo cuando corre como .exe)
     "flash_key": "F",                 # Tecla preferida para Destello al aplicar Hechizos ("D" o "F")
     "anonymous_diagnostics": True,    # Diagnósticos anónimos (versión y errores técnicos, sin Riot ID ni datos de partida)

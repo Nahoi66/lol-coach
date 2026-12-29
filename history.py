@@ -1987,3 +1987,202 @@ def build_habit_cycle_summary(
         "matchups": matchups,
         "session_health": session_health,
     }
+
+
+def get_player_role_champion_stats(role: str, valid_role_champs: set[str] | None = None) -> dict[str, dict]:
+    """
+    Reúne estadísticas reales del jugador estrictamente aisladas al rol actual (TOP, JUNGLA, MID, ADC, SOPORTE)
+    usando únicamente datos ya cacheados en disco (historial.csv, match_details.json, profile_analysis*.json y
+    MAIN_POOL), sin ninguna llamada extra a Riot API.
+    """
+    role_norm = _norm_habit_role(role)
+    valid_low = {str(c).strip().lower() for c in (valid_role_champs or set()) if c}
+    stats: dict[str, dict] = {}
+
+    def _ensure(cname: str) -> dict:
+        key = normalize_champ_name(cname)
+        if key not in stats:
+            stats[key] = {
+                "champ": key,
+                "games": 0,
+                "wins": 0,
+                "deaths_sum": 0.0,
+                "cs_min_sum": 0.0,
+                "vis_sum": 0.0,
+                "vis_cnt": 0,
+                "gd15_sum": 0.0,
+                "gd15_cnt": 0,
+                "is_manual_main": False,
+                "tier": "neutral",
+            }
+        return stats[key]
+
+    # 1) Historial local (Solo/Dúo, Flexible y Normal — excluyendo ARAM y remakes < 10 min)
+    try:
+        rows = read_all_rows()
+    except Exception:
+        rows = []
+    try:
+        all_details = _load_match_details()
+    except Exception:
+        all_details = {}
+
+    seen_mids: set[str] = set()
+    for r in rows:
+        cola = str(r.get("Cola") or "").strip().upper()
+        if cola == "ARAM":
+            continue
+        try:
+            dur = float(r.get("Duracion_min") or 0.0)
+        except Exception:
+            dur = 0.0
+        if dur < 10.0:
+            continue
+        if _norm_habit_role(r.get("Rol")) != role_norm:
+            continue
+        cname = normalize_champ_name(r.get("Champ") or "")
+        if not cname or cname == "Sin elegir":
+            continue
+        mid = str(r.get("Match_ID") or "").strip()
+        if mid:
+            if mid in seen_mids:
+                continue
+            seen_mids.add(mid)
+
+        entry = _ensure(cname)
+        entry["games"] += 1
+        res_v = str(r.get("Resultado") or "").strip().upper()
+        if res_v == "V":
+            entry["wins"] += 1
+        try:
+            entry["deaths_sum"] += float(r.get("D") or 0.0)
+        except Exception:
+            pass
+        try:
+            entry["cs_min_sum"] += float(r.get("CS_min") or 0.0)
+        except Exception:
+            pass
+        vis_raw = r.get("Vision", "")
+        if vis_raw not in ("", None):
+            try:
+                v_num = float(vis_raw)
+                if v_num > 0:
+                    entry["vis_sum"] += v_num
+                    entry["vis_cnt"] += 1
+            except Exception:
+                pass
+        # Leer GD@15 o visión adicional desde match_details.json si existe
+        det = all_details.get(mid) if mid else None
+        if isinstance(det, dict):
+            tl = det.get("timeline_summary") or det.get("timeline") or {}
+            if isinstance(tl, dict) and tl.get("gd15") is not None:
+                try:
+                    entry["gd15_sum"] += float(tl["gd15"])
+                    entry["gd15_cnt"] += 1
+                except Exception:
+                    pass
+            if entry["vis_cnt"] == 0:
+                me_p = next((p for p in (det.get("allies") or []) if isinstance(p, dict) and p.get("is_me")), None)
+                if me_p and me_p.get("ward_score") is not None:
+                    try:
+                        v_num = float(me_p["ward_score"])
+                        if v_num > 0:
+                            entry["vis_sum"] += v_num
+                            entry["vis_cnt"] += 1
+                    except Exception:
+                        pass
+
+    # 2) Enriquecer con profile_analysis.json y profile_analysis_flex.json (estrictamente mismo rol)
+    for q_key in ("solo", "flex"):
+        try:
+            p_path = config.get_profile_analysis_path(q_key)
+            if not p_path.exists():
+                continue
+            prof = json.loads(p_path.read_text(encoding="utf-8"))
+            if not isinstance(prof, dict):
+                continue
+            for crow in (prof.get("champions") or []):
+                if not isinstance(crow, dict):
+                    continue
+                c_role = crow.get("role") or prof.get("main_role")
+                if _norm_habit_role(c_role) != role_norm:
+                    continue
+                cname = normalize_champ_name(crow.get("champ") or "")
+                if not cname:
+                    continue
+                cg = int(crow.get("games") or 0)
+                if cg <= 0:
+                    continue
+                entry = _ensure(cname)
+                if entry["games"] < cg:
+                    entry["games"] = cg
+                    entry["wins"] = int(crow.get("wins") or round((float(crow.get("wr_pct") or 50.0) / 100.0) * cg))
+                    if crow.get("avg_cs_min") is not None:
+                        entry["cs_min_sum"] = float(crow.get("avg_cs_min") or 0.0) * cg
+                    if crow.get("avg_vision") is not None and float(crow.get("avg_vision") or 0.0) > 0:
+                        entry["vis_sum"] = float(crow["avg_vision"]) * cg
+                        entry["vis_cnt"] = cg
+                if crow.get("gd15") is not None and entry["gd15_cnt"] == 0:
+                    try:
+                        entry["gd15_sum"] = float(crow["gd15"])
+                        entry["gd15_cnt"] = 1
+                    except Exception:
+                        pass
+                if crow.get("tier") in ("hot", "cold"):
+                    entry["tier"] = crow["tier"]
+        except Exception:
+            continue
+
+    # 3) Mains manuales configurados en MAIN_POOL (solo si pertenecen al rol actual)
+    for m_raw in (config.get_base_pool() or []):
+        m_name = normalize_champ_name(m_raw)
+        if not m_name:
+            continue
+        if valid_low and m_name.lower() not in valid_low:
+            continue
+        entry = _ensure(m_name)
+        entry["is_manual_main"] = True
+
+    # 4) Formatear resumen limpio para tarjetas de Draft
+    out: dict[str, dict] = {}
+    for cname, e in stats.items():
+        if valid_low and cname.lower() not in valid_low and e["games"] < 2:
+            continue
+        g = int(e["games"])
+        w = int(e["wins"])
+        wr = round((w / g) * 100.0, 1) if g > 0 else None
+        avg_cs = round(e["cs_min_sum"] / g, 1) if g > 0 else None
+        avg_vis = int(round(e["vis_sum"] / e["vis_cnt"])) if e["vis_cnt"] > 0 else None
+        avg_gd15 = int(round(e["gd15_sum"] / e["gd15_cnt"])) if e["gd15_cnt"] > 0 else None
+
+        stat_line = ""
+        if g >= 2 and wr is not None:
+            wr_int = int(round(wr))
+            if role_norm == "Support":
+                vis_part = f" · {avg_vis} vis/p" if avg_vis is not None else ""
+                stat_line = f"{wr_int}% WR ({g}p){vis_part}"
+            elif avg_gd15 is not None:
+                sign = "+" if avg_gd15 >= 0 else ""
+                stat_line = f"{wr_int}% WR ({g}p) · {sign}{avg_gd15}g @15"
+            elif avg_cs is not None and avg_cs > 0:
+                stat_line = f"{wr_int}% WR ({g}p) · {avg_cs} CS/m"
+            else:
+                stat_line = f"{wr_int}% WR ({g}p)"
+        elif e["is_manual_main"]:
+            stat_line = "En tu pool manual"
+        elif g == 1 and wr is not None:
+            stat_line = "1 partida reciente"
+
+        out[cname] = {
+            "champ": cname,
+            "games": g,
+            "wins": w,
+            "wr_pct": wr,
+            "avg_cs_min": avg_cs,
+            "avg_vis": avg_vis,
+            "avg_gd15": avg_gd15,
+            "is_manual_main": bool(e["is_manual_main"]),
+            "tier": e["tier"],
+            "stat_line": stat_line,
+        }
+    return out

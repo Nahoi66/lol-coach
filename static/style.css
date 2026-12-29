@@ -5184,6 +5184,176 @@ body::before {
 }
 
 /* ============================================================================
+   v1.8.0 — Draft estilo iTero, Barra de Daño Aliado, Auto al fijar y Toast
+   ============================================================================ */
+.cp-tab-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border);
+}
+.cp-tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+  white-space: nowrap;
+}
+.cp-tab-btn:hover { color: var(--text); }
+.cp-tab-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+}
+[data-theme="obsidian"] .cp-tab-switch {
+  background: #0C0F16;
+  border-color: rgba(255, 255, 255, 0.10);
+}
+[data-theme="obsidian"] .cp-tab-btn.active {
+  background: #D4AF63;
+  color: #07080C;
+}
+
+.ally-dmg-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid var(--border);
+  font-size: 0.7rem;
+  cursor: help;
+}
+.adm-lbl { color: var(--muted); font-weight: 600; }
+.adm-track {
+  display: inline-flex;
+  width: 58px;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+}
+.adm-seg { height: 100%; display: block; }
+.adm-phys { background: #f59e0b; }
+.adm-magic { background: #818cf8; }
+.adm-true { background: #e2e8f0; }
+.adm-nums { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--muted); }
+.adm-n-phys { color: #fbbf24; }
+.adm-n-magic { color: #a5b4fc; }
+.adm-n-true { color: #f8fafc; }
+
+.cp-ideals-note {
+  font-size: 0.7rem;
+  line-height: 1.1;
+  color: var(--muted);
+  margin: 0 0 1px 0;
+  font-style: italic;
+}
+.cp-mains-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin: 4px 0;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px dashed var(--border);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.cp-stat-line {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #6ee7b7;
+  font-variant-numeric: tabular-nums;
+  margin: -1px 0 2px 0;
+  line-height: 1.15;
+}
+[data-theme="obsidian"] .cp-stat-line { color: #D4AF63; }
+.cp-cold-pill {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  cursor: help;
+}
+.cp-extra-stat {
+  font-size: 0.71rem;
+  color: #6ee7b7;
+  font-variant-numeric: tabular-nums;
+}
+[data-theme="obsidian"] .cp-extra-stat { color: #D4AF63; }
+
+.cs-auto-lock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.55);
+  font-size: 0.72rem;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cs-auto-lock-pill input { margin: 0; accent-color: #D4AF63; cursor: pointer; }
+.cs-auto-lock-pill:has(input:checked) {
+  color: var(--text);
+  border-color: rgba(212, 175, 99, 0.5);
+}
+
+.set-sub-checks {
+  display: flex;
+  gap: 12px;
+  margin-top: 5px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.set-sub-checks label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.set-sub-checks input { accent-color: #D4AF63; cursor: pointer; }
+
+.ef-toast {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 9998;
+  max-width: min(380px, calc(100vw - 36px));
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #0c1425;
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+  color: #d1fae5;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.ef-toast.is-error {
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #fecaca;
+}
+[data-theme="obsidian"] .ef-toast {
+  background: #11141C;
+  border-color: rgba(212, 175, 99, 0.65);
+  color: #F5F3EE;
+}
+
+/* ============================================================================
    PULIDO FINAL DE PROPORCIONES Y CONTRASTE (v1.6.0 — Clásico & Obsidiana & Oro)
    ============================================================================ */
 /* 1. ⚔️ Champ Select: retratos de recomendaciones 38px + aire en barras Counter/Sinergia/Dominio */

@@ -377,6 +377,83 @@ async function applyRunesToLoL() {
   }
 }
 
+let _efToastTimer = null;
+function showEfToast(msg, isError = false) {
+  const el = document.getElementById('ef-toast');
+  if (!el || !msg) return;
+  el.textContent = msg;
+  el.classList.toggle('is-error', Boolean(isError));
+  el.classList.remove('hidden');
+  if (_efToastTimer) clearTimeout(_efToastTimer);
+  _efToastTimer = setTimeout(() => {
+    el.classList.add('hidden');
+  }, 4200);
+}
+
+async function applyAllToLoL() {
+  const btn = document.getElementById('btn-apply-all');
+  const st = document.getElementById('apply-runes-status');
+  if (btn) btn.disabled = true;
+  if (st) {
+    st.classList.remove('hidden');
+    st.textContent = 'Aplicando Runas, Hechizos e Item Set en LoL...';
+  }
+  try {
+    const res = await fetch('/api/apply-all', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ variant: selectedRuneVariant }),
+    });
+    const data = await res.json();
+    if (res.ok && data.ok) {
+      const msg = data.message || '✅ Aplicado en LoL';
+      if (st) st.textContent = msg;
+      showEfToast(msg, false);
+    } else {
+      const err = (data.errors && data.errors[0]) || data.error || data.message || 'No se pudo aplicar en LoL.';
+      if (st) st.textContent = `❌ ${err}`;
+      showEfToast(`⚠️ ${err}`, true);
+    }
+  } catch (e) {
+    if (st) st.textContent = '❌ Error de conexión local.';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function toggleCsAutoApplyOnLock(checked) {
+  try {
+    const res = await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ preferences: { auto_apply_on_lock: Boolean(checked) } }),
+    });
+    if (res.ok) {
+      showEfToast(
+        checked
+          ? '⚡ Auto al fijar activado (aplicará 1 vez al fijar campeón)'
+          : 'Auto al fijar desactivado',
+        false
+      );
+    }
+  } catch (e) {}
+}
+
+let _draftTab = 'mains';
+let _lastSeenAutoToastId = null;
+
+function selectDraftTab(tab) {
+  _draftTab = tab === 'ideals' ? 'ideals' : 'mains';
+  _cpExtraOpen = false;
+  const bM = document.getElementById('cp-tab-mains');
+  const bI = document.getElementById('cp-tab-ideals');
+  if (bM) bM.classList.toggle('active', _draftTab === 'mains');
+  if (bI) bI.classList.toggle('active', _draftTab === 'ideals');
+  if (window._lastCsDataPayload) {
+    renderChampSelect(window._lastCsDataPayload);
+  }
+}
+
 async function applySpellsToLoL() {
   const btn = document.getElementById('btn-apply-spells');
   const st = document.getElementById('apply-spells-status');
@@ -1104,6 +1181,7 @@ function clearDraftPreview() {
 }
 
 function renderChampSelect(data) {
+  window._lastCsDataPayload = data;
   const cs = data.champ_select || {};
   const cp = data.draft_counterpick;
   const ban = data.ban_recommendation;
@@ -1226,9 +1304,51 @@ function renderChampSelect(data) {
         .join('');
     }
 
+    // Sincronizar switch Auto al fijar + toast de auto-aplicación en Champ Select
+    const autoChk = document.getElementById('cs-auto-lock-chk');
+    if (autoChk && data.preferences) {
+      autoChk.checked = Boolean(data.preferences.auto_apply_on_lock);
+    }
+    if (data.auto_apply_toast && data.auto_apply_toast.id && data.auto_apply_toast.id !== _lastSeenAutoToastId) {
+      _lastSeenAutoToastId = data.auto_apply_toast.id;
+      showEfToast(data.auto_apply_toast.msg, false);
+    }
+
+    // Barra visual compacta de reparto de daño aliado (% Físico · % Mágico · % Verdadero)
+    const allyDmgEl = document.getElementById('cp-ally-dmg-bar');
+    const adm = cp.ally_damage_mix;
+    if (allyDmgEl && adm && adm.count > 0) {
+      const tipBody = `Reparto estimado de tus ${adm.count} aliado(s): ${adm.phys_pct}% Físico · ${adm.magic_pct}% Mágico · ${adm.true_pct}% Verdadero.${adm.warning ? ' ' + adm.warning + '.' : ''}`;
+      allyDmgEl.classList.remove('hidden');
+      allyDmgEl.setAttribute('data-tip-title', 'Daño de tu equipo');
+      allyDmgEl.setAttribute('data-tip', tipBody);
+      allyDmgEl.innerHTML = `
+        <span class="adm-lbl">Daño:</span>
+        <span class="adm-track">
+          <span class="adm-seg adm-phys" style="width:${adm.phys_pct}%"></span>
+          <span class="adm-seg adm-magic" style="width:${adm.magic_pct}%"></span>
+          <span class="adm-seg adm-true" style="width:${adm.true_pct}%"></span>
+        </span>
+        <span class="adm-nums"><span class="adm-n-phys">${adm.phys_pct}% Fís</span> · <span class="adm-n-magic">${adm.magic_pct}% Mág</span>${adm.true_pct >= 10 ? ` · <span class="adm-n-true">${adm.true_pct}% Verd</span>` : ''}</span>
+      `;
+    } else if (allyDmgEl) {
+      allyDmgEl.classList.add('hidden');
+    }
+
+    // Sincronizar estado activo de pestañas ⭐ Tus Mains | ✨ Ideales del Rol
+    const tabMainsBtn = document.getElementById('cp-tab-mains');
+    const tabIdealsBtn = document.getElementById('cp-tab-ideals');
+    if (tabMainsBtn) tabMainsBtn.classList.toggle('active', _draftTab === 'mains');
+    if (tabIdealsBtn) tabIdealsBtn.classList.toggle('active', _draftTab === 'ideals');
+
+    const idealsNoteEl = document.getElementById('cp-ideals-note');
+    const mainsEmptyEl = document.getElementById('cp-mains-empty');
+    const optsGridEl = document.getElementById('cp-options-grid');
+    const moreBarEl = document.getElementById('cp-more-bar');
+
     const renderScore = (scoreId, barsId, opt) => {
       const sEl = document.getElementById(scoreId);
-      if (sEl && opt.score) {
+      if (sEl && opt && opt.score) {
         const g = opt.grade || 'A';
         sEl.textContent = `${g} · ${opt.score}`;
         sEl.className = 'draft-grade ' + (g.startsWith('S') ? 'grade-s' : (g === 'A' ? 'grade-a' : 'grade-b'));
@@ -1236,7 +1356,7 @@ function renderChampSelect(data) {
         sEl.setAttribute('data-tip', 'Combina Counter, Sinergia y Dominio ponderados según la cola actual (SoloQ o Flexible).');
       }
       const bEl = document.getElementById(barsId);
-      if (bEl && Array.isArray(opt.factors)) {
+      if (bEl && opt && Array.isArray(opt.factors)) {
         const factorDesc = {
           counter: 'Ventaja de enfrentamiento frente a los campeones enemigos revelados en este draft.',
           sinergia: 'Qué tan bien encaja el pick con tus aliados (balance AD/AP, frontline, CC y combo).',
@@ -1254,63 +1374,118 @@ function renderChampSelect(data) {
         }).join('');
       }
     };
-    renderScore('cp-safe-score', 'cp-safe-bars', safe);
-    renderScore('cp-counter-score', 'cp-counter-bars', counter);
-    renderScore('cp-flex-score', 'cp-flex-bars', flex);
 
-    const safeLbl = document.getElementById('cp-safe-label');
-    if (safeLbl) safeLbl.textContent = safe.tag || '⚖️ Punto Medio / Segura';
-    const cntLbl = document.getElementById('cp-counter-label');
-    if (cntLbl) cntLbl.textContent = counter.tag || (counter.is_blind ? '👑 Carrileo Independiente (Blind)' : '👑 Carrileo Independiente (1v9 / Counter)');
-    const flexLbl = document.getElementById('cp-flex-label');
-    if (flexLbl) flexLbl.textContent = flex.tag || '🤝 Sinergia de Equipo';
-
-    const safeImg = safe.icon ? `<img class="champ-icon-sm" src="${safe.icon}" alt="${safe.pick}" /> ` : '';
-    const cntImg = counter.icon ? `<img class="champ-icon-sm" src="${counter.icon}" alt="${counter.pick}" /> ` : '';
-    const flexImg = flex.icon ? `<img class="champ-icon-sm" src="${flex.icon}" alt="${flex.pick}" /> ` : '';
-    document.getElementById('cp-safe-pick').innerHTML = `${safeImg}${safe.pick}`;
-    document.getElementById('cp-role').textContent = `(${cp.role})`;
-    document.getElementById('cp-safe-reason').textContent = safe.reason;
-    document.getElementById('cp-counter-pick').innerHTML = `${cntImg}${counter.pick}`;
-    document.getElementById('cp-counter-reason').textContent = counter.reason;
-    document.getElementById('cp-flex-pick').innerHTML = `${flexImg}${flex.pick}`;
-    document.getElementById('cp-flex-reason').textContent = flex.reason;
-
-    const prevName = isPreviewing ? String(_draftPreview.champ || '').toLowerCase() : '';
-    const markPrev = (id, name) => {
-      const el = document.getElementById(id);
-      if (el) el.classList.toggle('is-previewing', Boolean(prevName && String(name || '').toLowerCase() === prevName));
-    };
-    markPrev('cp-card-safe', safe.pick);
-    markPrev('cp-card-counter', counter.pick);
-    markPrev('cp-card-flex', flex.pick);
-
-    // +3 opciones extra colapsables
-    const extraList = document.getElementById('cp-extra-list');
-    const moreBtn = document.getElementById('btn-cp-more');
-    const extras = Array.isArray(cp.extra_options) ? cp.extra_options : [];
-    if (moreBtn) {
-      moreBtn.classList.toggle('hidden', extras.length === 0);
-      moreBtn.textContent = _cpExtraOpen ? '▴ Ocultar opciones extra' : `▾ Ver más opciones (+${extras.length})`;
+    const userMains = Array.isArray(cp.user_mains_ranking) ? cp.user_mains_ranking : [];
+    const showMainsTab = _draftTab === 'mains';
+    if (idealsNoteEl) {
+      idealsNoteEl.textContent = `✨ ${cp.ideals_note || 'Recomendados por el draft — úsalos solo si sabes jugarlos.'}`;
+      idealsNoteEl.classList.toggle('hidden', showMainsTab);
     }
-    if (extraList) {
-      extraList.classList.toggle('hidden', !_cpExtraOpen || extras.length === 0);
-      extraList.innerHTML = extras.map(ex => {
-        const g = ex.grade || 'A';
-        const gCls = g.startsWith('S') ? 'grade-s' : (g === 'A' ? 'grade-a' : 'grade-b');
-        const img = ex.icon ? `<img class="champ-icon-xs" style="margin-right:0;" src="${ex.icon}" alt="${ex.pick}" />` : '';
-        const isSel = prevName && String(ex.pick || '').toLowerCase() === prevName ? ' is-previewing' : '';
-        const safeArg = String(ex.pick || '').replace(/'/g, "\\'");
-        return `<div class="cp-extra-row${isSel}" onclick="previewDraftChamp('${safeArg}')">
-          <div class="cp-extra-left">
-            ${img}
-            <strong>${ex.pick}</strong>
-            <span class="draft-grade ${gCls}" style="font-size:0.68rem;padding:1px 6px;" data-tip-title="Nota global de Draft (${g})" data-tip="Calificación de esta alternativa combinando Counter, Sinergia y Dominio.">${g}</span>
-            <span class="cp-extra-tag">${ex.tag || 'Alternativa'}</span>
-          </div>
-          <div class="cp-extra-reason">${ex.reason || ''}</div>
-        </div>`;
-      }).join('');
+
+    const cardSafe = document.getElementById('cp-card-safe');
+    const cardCounter = document.getElementById('cp-card-counter');
+    const cardFlex = document.getElementById('cp-card-flex');
+
+    if (showMainsTab && userMains.length === 0) {
+      if (mainsEmptyEl) {
+        mainsEmptyEl.classList.remove('hidden');
+        mainsEmptyEl.innerHTML = `
+          <span>${cp.user_mains_empty_msg || 'Aún no tenemos suficiente historial tuyo en este rol. Revisa ✨ Ideales del Rol o agrega tus mains en ⚙️ Configuración.'}</span>
+          <button type="button" class="btn-chip" onclick="selectDraftTab('ideals')">Ver ✨ Ideales del Rol</button>
+        `;
+      }
+      if (optsGridEl) optsGridEl.classList.add('hidden');
+      if (moreBarEl) moreBarEl.classList.add('hidden');
+      const extraListClr = document.getElementById('cp-extra-list');
+      if (extraListClr) extraListClr.classList.add('hidden');
+    } else {
+      if (mainsEmptyEl) mainsEmptyEl.classList.add('hidden');
+      if (optsGridEl) optsGridEl.classList.remove('hidden');
+      if (moreBarEl) moreBarEl.classList.remove('hidden');
+
+      const slot0 = showMainsTab ? userMains[0] : safe;
+      const slot1 = showMainsTab ? (userMains[1] || null) : counter;
+      const slot2 = showMainsTab ? (userMains[2] || null) : flex;
+      const extrasSrc = showMainsTab ? userMains.slice(3) : (Array.isArray(cp.extra_options) ? cp.extra_options : []);
+
+      _lastCpPicks = {
+        safe: (slot0 && slot0.pick) || '',
+        counter: (slot1 && slot1.pick) || '',
+        flex: (slot2 && slot2.pick) || '',
+      };
+
+      const renderSlotCard = (cardEl, slotObj, lblId, scoreId, barsId, pickId, statId, reasonId, defaultTag, showRoleOnPick = false) => {
+        if (!cardEl) return;
+        if (!slotObj || !slotObj.pick) {
+          cardEl.classList.add('hidden');
+          return;
+        }
+        cardEl.classList.remove('hidden');
+        renderScore(scoreId, barsId, slotObj);
+        const lblEl = document.getElementById(lblId);
+        if (lblEl) lblEl.textContent = slotObj.tag || defaultTag;
+        const img = slotObj.icon ? `<img class="champ-icon-sm" src="${slotObj.icon}" alt="${slotObj.pick}" /> ` : '';
+        const pickEl = document.getElementById(pickId);
+        if (pickEl) pickEl.innerHTML = `${img}${slotObj.pick}`;
+        if (showRoleOnPick) {
+          const rEl = document.getElementById('cp-role');
+          if (rEl) rEl.textContent = `(${cp.role})`;
+        }
+        const statEl = document.getElementById(statId);
+        if (statEl) {
+          const stTxt = showMainsTab ? String(slotObj.stat_line || '').trim() : '';
+          const coldHtml = (showMainsTab && slotObj.is_cold)
+            ? ' <span class="cp-cold-pill" data-tip-title="Pick frío" data-tip="Bajo rendimiento reciente en este rol; conviene priorizar tus opciones mejor posicionadas.">⚠️ Pick frío</span>'
+            : '';
+          statEl.innerHTML = `${stTxt}${coldHtml}`;
+          statEl.classList.toggle('hidden', !stTxt && !coldHtml);
+        }
+        const rsnEl = document.getElementById(reasonId);
+        if (rsnEl) rsnEl.textContent = slotObj.reason || '';
+      };
+
+      renderSlotCard(cardSafe, slot0, 'cp-safe-label', 'cp-safe-score', 'cp-safe-bars', 'cp-safe-pick', 'cp-safe-stat', 'cp-safe-reason', '⚖️ Punto Medio / Segura', true);
+      renderSlotCard(cardCounter, slot1, 'cp-counter-label', 'cp-counter-score', 'cp-counter-bars', 'cp-counter-pick', 'cp-counter-stat', 'cp-counter-reason', '👑 Carrileo Independiente (1v9 / Counter)', false);
+      renderSlotCard(cardFlex, slot2, 'cp-flex-label', 'cp-flex-score', 'cp-flex-bars', 'cp-flex-pick', 'cp-flex-stat', 'cp-flex-reason', '🤝 Sinergia de Equipo', false);
+
+      const prevName = isPreviewing ? String(_draftPreview.champ || '').toLowerCase() : '';
+      const markPrev = (id, name) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('is-previewing', Boolean(prevName && String(name || '').toLowerCase() === prevName));
+      };
+      markPrev('cp-card-safe', _lastCpPicks.safe);
+      markPrev('cp-card-counter', _lastCpPicks.counter);
+      markPrev('cp-card-flex', _lastCpPicks.flex);
+
+      // Opciones extra colapsables (#4+ en Tus Mains o +3 en Ideales)
+      const extraList = document.getElementById('cp-extra-list');
+      const moreBtn = document.getElementById('btn-cp-more');
+      const extras = extrasSrc;
+      if (moreBtn) {
+        moreBtn.classList.toggle('hidden', extras.length === 0);
+        moreBtn.textContent = _cpExtraOpen ? '▴ Ocultar opciones extra' : `▾ Ver más opciones (+${extras.length})`;
+      }
+      if (extraList) {
+        extraList.classList.toggle('hidden', !_cpExtraOpen || extras.length === 0);
+        extraList.innerHTML = extras.map(ex => {
+          const g = ex.grade || 'A';
+          const gCls = g.startsWith('S') ? 'grade-s' : (g === 'A' ? 'grade-a' : 'grade-b');
+          const img = ex.icon ? `<img class="champ-icon-xs" style="margin-right:0;" src="${ex.icon}" alt="${ex.pick}" />` : '';
+          const isSel = prevName && String(ex.pick || '').toLowerCase() === prevName ? ' is-previewing' : '';
+          const safeArg = String(ex.pick || '').replace(/'/g, "\\'");
+          const stExtra = showMainsTab && ex.stat_line ? `<span class="cp-extra-stat">${ex.stat_line}</span>` : '';
+          return `<div class="cp-extra-row${isSel}" onclick="previewDraftChamp('${safeArg}')">
+            <div class="cp-extra-left">
+              ${img}
+              <strong>${ex.pick}</strong>
+              <span class="draft-grade ${gCls}" style="font-size:0.68rem;padding:1px 6px;" data-tip-title="Nota global de Draft (${g})" data-tip="Calificación de esta alternativa combinando Counter, Sinergia y Dominio.">${g}</span>
+              <span class="cp-extra-tag">${ex.tag || 'Alternativa'}</span>
+              ${stExtra}
+            </div>
+            <div class="cp-extra-reason">${ex.reason || ''}</div>
+          </div>`;
+        }).join('');
+      }
     }
   } else if (cpCard) {
     cpCard.classList.add('hidden');
@@ -1359,6 +1534,11 @@ function renderChampSelect(data) {
 
   // Habilitar/ocultar botones LCU de Champ Select: solo activos cuando hay campeón elegido o previsualizado
   const lcuBtnTips = {
+    'btn-apply-all': {
+      t: 'Aplicar todo en LoL',
+      on: 'Aplica en 1 clic Runas, Hechizos (respetando tu tecla de Destello) e Item Set sin borrar tus otros sets.',
+      off: 'Deshabilitado en Sin elegir: pre-selecciona un campeón en LoL o haz clic en una recomendación para habilitarlo.',
+    },
     'btn-apply-spells': {
       t: 'Aplicar Hechizos en LoL',
       on: 'Aplica los hechizos recomendados en tu cliente de LoL respetando tu tecla de Destello.',
@@ -1375,7 +1555,7 @@ function renderChampSelect(data) {
       off: 'Deshabilitado en Sin elegir: pre-selecciona un campeón en LoL o haz clic en una recomendación para habilitarlo.',
     },
   };
-  ['btn-apply-spells', 'btn-apply-runes', 'btn-cs-apply-itemset'].forEach(bid => {
+  ['btn-apply-all', 'btn-apply-spells', 'btn-apply-runes', 'btn-cs-apply-itemset'].forEach(bid => {
     const bEl = document.getElementById(bid);
     if (bEl) {
       bEl.disabled = !adv;
@@ -4195,6 +4375,14 @@ async function openSettingsModal() {
     document.getElementById('pref-anti-tilt').checked = p.anti_tilt !== false;
     const aoEl = document.getElementById('pref-auto-open-cs');
     if (aoEl) aoEl.checked = p.auto_open_champ_select !== false;
+    const aaLock = document.getElementById('pref-auto-apply-on-lock');
+    if (aaLock) aaLock.checked = Boolean(p.auto_apply_on_lock);
+    const aaRunes = document.getElementById('pref-auto-apply-runes');
+    if (aaRunes) aaRunes.checked = p.auto_apply_runes !== false;
+    const aaSpells = document.getElementById('pref-auto-apply-spells');
+    if (aaSpells) aaSpells.checked = p.auto_apply_spells !== false;
+    const aaItems = document.getElementById('pref-auto-apply-itemset');
+    if (aaItems) aaItems.checked = p.auto_apply_itemset !== false;
     const swRow = document.getElementById('row-start-windows');
     const swEl = document.getElementById('pref-start-windows');
     if (swEl) swEl.checked = Boolean(p.start_with_windows);
@@ -4299,6 +4487,10 @@ async function saveSettings() {
       micro_challenge: document.getElementById('pref-micro-challenge').checked,
       anti_tilt: document.getElementById('pref-anti-tilt').checked,
       auto_open_champ_select: document.getElementById('pref-auto-open-cs') ? document.getElementById('pref-auto-open-cs').checked : true,
+      auto_apply_on_lock: document.getElementById('pref-auto-apply-on-lock') ? document.getElementById('pref-auto-apply-on-lock').checked : false,
+      auto_apply_runes: document.getElementById('pref-auto-apply-runes') ? document.getElementById('pref-auto-apply-runes').checked : true,
+      auto_apply_spells: document.getElementById('pref-auto-apply-spells') ? document.getElementById('pref-auto-apply-spells').checked : true,
+      auto_apply_itemset: document.getElementById('pref-auto-apply-itemset') ? document.getElementById('pref-auto-apply-itemset').checked : true,
       start_with_windows: document.getElementById('pref-start-windows') ? document.getElementById('pref-start-windows').checked : false,
       anonymous_diagnostics: document.getElementById('pref-anonymous-diagnostics') ? document.getElementById('pref-anonymous-diagnostics').checked : true,
       flash_key: document.getElementById('pref-flash-key') ? document.getElementById('pref-flash-key').value : 'F',

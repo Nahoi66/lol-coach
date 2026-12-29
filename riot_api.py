@@ -418,7 +418,7 @@ def build_stage_improvement_plan(
             "title": "Wardear más en Mid Game",
             "metric": f"{role_vision} vis/p{pink_hint} · Meta {nxt_lbl}: {int(vis_target)}+",
             "actions": [
-                "Coloca visión y 1 Pink 45 s antes de Dragón o Heraldo/Atakhan.",
+                "Coloca visión y 1 Pink 45 s antes de Dragón o Heraldo/Barón.",
                 "Limpia visión enemiga en río junto a tu jungla o soporte antes de rotar.",
             ],
         })

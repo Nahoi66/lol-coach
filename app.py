@@ -106,7 +106,10 @@ app_state = {
     "last_in_game": None,
     "last_saved_game": None,
     "premade_5": False,
+    "auto_apply_toast": None,
 }
+_auto_applied_lock_key: str | None = None
+_cs_lobby_seq: int = 0
 _snapshot_loaded_for_slug: str | None = None
 _last_snapshot_disk_save_ts: float = 0.0
 
@@ -444,6 +447,7 @@ def _background_poller():
     global _locked_core_slots, _game_pink_bought, _game_start_announced, _game_start_ts, _game_start_lp
     global _seen_boots_id, _manual_boots_mission_slot
     global _last_cs_role, _last_cs_direct_opponent, _last_cs_enemies_sig, _last_cs_change_ts
+    global _auto_applied_lock_key, _cs_lobby_seq
     sync_ddragon()
     load_ddragon_champions()
     load_ddragon_items()
@@ -819,6 +823,9 @@ def _background_poller():
                 was_new_cs = app_state.get("phase") != "CHAMP_SELECT"
                 if was_new_cs:
                     clear_live_tip_cache()
+                    _cs_lobby_seq += 1
+                    _auto_applied_lock_key = None
+                    app_state["auto_apply_toast"] = None
                 app_state["phase"] = "CHAMP_SELECT"
                 app_state["champ_select"] = cs_data
                 app_state["champ_select_advice"] = advice
@@ -839,6 +846,31 @@ def _background_poller():
                 app_state["live_game"] = None
                 app_state["live_build"] = None
                 app_state["last_updated"] = datetime.now().strftime("%H:%M:%S")
+
+            # Opt-in: Auto al fijar campeón (1 sola vez por lobby/campeón; jamás pisa ediciones manuales después)
+            if cs_data and advice and cs_data.get("my_champ_locked") and cs_data.get("my_champ"):
+                prefs_cs = load_preferences()
+                if prefs_cs.get("auto_apply_on_lock", False):
+                    lock_key = f"{_cs_lobby_seq}:{cs_data.get('my_champ')}"
+                    if _auto_applied_lock_key != lock_key:
+                        _auto_applied_lock_key = lock_key
+                        auto_res = _apply_all_to_lcu(
+                            adv=advice,
+                            cs_raw=cs_data,
+                            variant_id="standard",
+                            include_runes=bool(prefs_cs.get("auto_apply_runes", True)),
+                            include_spells=bool(prefs_cs.get("auto_apply_spells", True)),
+                            include_itemset=bool(prefs_cs.get("auto_apply_itemset", True)),
+                            is_demo=False,
+                        )
+                        if auto_res.get("applied"):
+                            toast_msg = f"✅ Aplicado al fijar: {' · '.join(auto_res['applied'])}"
+                            with state_lock:
+                                app_state["auto_apply_toast"] = {
+                                    "id": lock_key,
+                                    "ts": time.time(),
+                                    "msg": toast_msg,
+                                }
             if was_new_cs or (cs_data and advice):
                 _persist_last_match_snapshot_to_disk()
             time.sleep(LCU_POLL_SECONDS)
@@ -846,6 +878,7 @@ def _background_poller():
 
         # 3) Sin partida ni champ select -> IDLE (conservar snapshots last_champ_select y last_in_game post-partida)
         voice_coach.reset_champ_select_milestones()
+        _auto_applied_lock_key = None
         _ensure_last_match_snapshot_loaded()
         with state_lock:
             app_state["phase"] = "IDLE"
@@ -1215,6 +1248,31 @@ def api_state():
     else:
         hist_mission = None
     snapshot["training_mission"] = hist_mission
+    # En Demo Fase 2 (Ashe ADC), mostrar siempre una Misión de ADC coherente (nunca la misión de Soporte de Flexible)
+    if snapshot.get("demo_mode") == "in_game":
+        snapshot["training_mission"] = {
+            "status": "active",
+            "queue": "Solo/Dúo",
+            "active": {
+                "id": "demo_adc_deaths",
+                "queue": "Solo/Dúo",
+                "role": "ADC",
+                "role_es": "ADC",
+                "metric_key": "deaths",
+                "title": "≤ 5.5 muertes/p",
+                "subtitle": "Mantén tus muertes bajo control en fase de líneas y peleas",
+                "target_value": 5.5,
+                "baseline_value": 6.4,
+                "baseline_games": 15,
+                "target_games": 5,
+                "current_games": 2,
+                "progress_pct": 40,
+                "direction": "lower",
+                "rank_at_start": "Oro IV",
+                "counted_matches": [],
+            },
+            "role_changed": False,
+        }
     if isinstance(snapshot.get("block"), dict) and isinstance(hist_mission, dict):
         act_m = hist_mission.get("active")
         closed_m = hist_mission.get("last_closed") if hist_mission.get("status") == "completed_cycle" else None
@@ -1841,6 +1899,131 @@ def api_apply_item_set():
         sit_ids.append(build["quest_item_6"]["id"])
 
     res = apply_item_set_to_lcu(champ, boots_id, core_ids, sit_ids)
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+def _apply_all_to_lcu(
+    adv: dict | None,
+    cs_raw: dict | None,
+    variant_id: str = "standard",
+    include_runes: bool = True,
+    include_spells: bool = True,
+    include_itemset: bool = True,
+    is_demo: bool = False,
+) -> dict:
+    """
+    Aplica en 1 paso (100% Riot-safe) Runas, Hechizos (respetando tecla de Destello D/F)
+    e Item Set ('[EloForge] Build actual' preservando sets previos).
+    """
+    if not adv:
+        return {"ok": False, "applied": [], "errors": ["Primero pre-selecciona un campeón en Selección de Campeones."]}
+
+    applied: list[str] = []
+    errors: list[str] = []
+    prefs = load_preferences()
+
+    # 1) Runas
+    if include_runes and adv.get("runes"):
+        chosen_runes = adv["runes"]
+        suffix = ""
+        if variant_id == "alt":
+            alt_v = next((v for v in (adv.get("rune_variants") or []) if v.get("id") == "alt"), None)
+            if alt_v and alt_v.get("runes"):
+                chosen_runes = alt_v["runes"]
+                suffix = " (Alt)"
+        resolved = resolve_rune_page_ids(chosen_runes)
+        if resolved:
+            champ = adv.get("champ") or "LoL"
+            r_res = apply_rune_page_to_lcu(
+                page_name=f"EloForge: {champ}{suffix}",
+                primary_style_id=resolved["primaryStyleId"],
+                sub_style_id=resolved["subStyleId"],
+                selected_perk_ids=resolved["selectedPerkIds"],
+            )
+            if r_res.get("ok"):
+                applied.append("Runas")
+            else:
+                errors.append(f"Runas: {r_res.get('error', 'error')}")
+        else:
+            errors.append("Runas: no se pudieron resolver los IDs.")
+
+    # 2) Hechizos (solo en sala real de LoL, no en Demo)
+    if include_spells:
+        hechizo = ((adv or {}).get("summoner") or {}).get("hechizo")
+        if is_demo:
+            errors.append("Hechizos: entra a una sala real de LoL para aplicarlos.")
+        elif hechizo:
+            s_res = apply_summoner_spells_to_lcu(hechizo, flash_key=str(prefs.get("flash_key", "F")))
+            if s_res.get("ok"):
+                applied.append("Hechizos")
+            else:
+                errors.append(f"Hechizos: {s_res.get('error', 'error')}")
+
+    # 3) Item Set
+    if include_itemset:
+        cs_champ = adv.get("champ") or (cs_raw or {}).get("my_champ")
+        if cs_champ and cs_champ != "Sin elegir":
+            boots_id, core_ids, sit_ids, label_champ = None, [], [], cs_champ
+            if variant_id == "alt" and adv.get("rune_variants"):
+                alt_v = next((v for v in adv["rune_variants"] if v.get("id") == "alt"), None)
+                alt_raw = (alt_v or {}).get("alt_items") or []
+                if alt_raw:
+                    from item_data import resolve_item
+                    res_alt = [resolve_item(x, map_id="11") for x in alt_raw]
+                    boots_id = res_alt[0].get("id") if res_alt else None
+                    core_ids = [x.get("id") for x in res_alt[1:3] if x.get("id")]
+                    sit_ids = [x.get("id") for x in res_alt[3:] if x.get("id")]
+                    label_champ = f"{cs_champ} (Alt)"
+            if not core_ids:
+                cs_role = adv.get("role") or (cs_raw or {}).get("my_role") or "ADC"
+                cs_enemies = [
+                    {"name": "", "champion": e, "kills": 0, "deaths": 0, "assists": 0, "cs": 0, "items": [], "item_ids": []}
+                    for e in ((cs_raw or {}).get("enemies") or [])
+                    if e and e != "Sin elegir"
+                ]
+                cs_gm = "ARAM" if (cs_raw or {}).get("is_aram") else "CLASSIC"
+                b_adv = get_live_build_advice(cs_champ, cs_role, cs_enemies, 0.0, my_items=[], my_item_ids=[], game_mode=cs_gm)
+                boots_id = (b_adv.get("boots_item") or {}).get("id")
+                core_ids = [x.get("id") for x in (b_adv.get("core_items") or []) if isinstance(x, dict) and x.get("id")]
+                sit_ids = [x.get("id") for x in (b_adv.get("situational_items") or []) if isinstance(x, dict) and x.get("id")]
+                if isinstance(b_adv.get("quest_item_6"), dict) and b_adv["quest_item_6"].get("id"):
+                    sit_ids.append(b_adv["quest_item_6"]["id"])
+            if core_ids:
+                i_res = apply_item_set_to_lcu(label_champ, boots_id, core_ids, sit_ids)
+                if i_res.get("ok"):
+                    applied.append("Item Set")
+                else:
+                    errors.append(f"Item Set: {i_res.get('error', 'error')}")
+
+    ok = len(applied) > 0
+    msg = (
+        f"✅ Aplicado: {' · '.join(applied)}"
+        if applied
+        else (errors[0] if errors else "No se pudo aplicar en el cliente de LoL.")
+    )
+    return {"ok": ok, "applied": applied, "errors": errors, "message": msg}
+
+
+@app.route("/api/apply-all", methods=["POST"])
+def api_apply_all():
+    """Aplica en 1 clic Runas + Hechizos + Item Set respetando las preferencias de checkboxes y tecla de Destello."""
+    body = request.get_json(silent=True) or {}
+    variant_id = str(body.get("variant") or "standard").strip().lower()
+    with state_lock:
+        snapshot = dict(app_state)
+    is_demo = snapshot.get("demo_mode") == "champ_select"
+    if is_demo:
+        snapshot.update(_build_demo_state("champ_select", snapshot.get("demo_role", "bottom")))
+    prefs = load_preferences()
+    res = _apply_all_to_lcu(
+        adv=snapshot.get("champ_select_advice"),
+        cs_raw=snapshot.get("champ_select"),
+        variant_id=variant_id,
+        include_runes=bool(body.get("runes", prefs.get("auto_apply_runes", True))),
+        include_spells=bool(body.get("spells", prefs.get("auto_apply_spells", True))),
+        include_itemset=bool(body.get("itemset", prefs.get("auto_apply_itemset", True))),
+        is_demo=is_demo,
+    )
     return jsonify(res), (200 if res.get("ok") else 400)
 
 

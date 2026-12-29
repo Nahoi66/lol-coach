@@ -219,22 +219,29 @@
       </div>
       <div id="cs-counterpick-card" class="counterpick-dual hidden">
         <div class="cp-header-row">
-          <span class="pill pill-cyan">Recomendaciones del Draft</span>
+          <div class="cp-tab-switch" role="tablist" aria-label="Modo de recomendación del Draft">
+            <button type="button" id="cp-tab-mains" class="cp-tab-btn active" onclick="selectDraftTab('mains')" data-tip-title="Tus Mains (#1 → #N)" data-tip="Ranquea únicamente tus campeones en este rol del mejor al peor para este draft, con tus stats reales.">⭐ Tus Mains</button>
+            <button type="button" id="cp-tab-ideals" class="cp-tab-btn" onclick="selectDraftTab('ideals')" data-tip-title="Ideales del Rol" data-tip="Muestra los 3 mejores picks generales del rol para este draft (úsalos solo si sabes jugarlos).">✨ Ideales del Rol</button>
+          </div>
           <span id="cp-queue-focus" class="pill pill-queue-focus hidden"></span>
           <label id="cp-premade5-wrap" class="premade5-toggle hidden" data-tip-title="Premade 5 (en voz)" data-tip="Actívalo solo si juegas en 5-stack con comunicación por voz para habilitar sinergias de coordinación total (Kalista, Renata, Taric, Kog'Maw, etc.).">
             <input type="checkbox" id="cp-premade5-chk" onchange="toggleDraftPremade5(this.checked)" />
             <span>🎙️ Premade 5 (en voz)</span>
           </label>
           <div id="cp-comp-meter" class="comp-meter"></div>
+          <div id="cp-ally-dmg-bar" class="ally-dmg-bar hidden"></div>
           <span id="cp-team-needs" class="muted">--</span>
         </div>
-        <div class="cp-options-grid cp-options-3">
+        <div id="cp-ideals-note" class="cp-ideals-note hidden">✨ Recomendados por el draft — úsalos solo si sabes jugarlos.</div>
+        <div id="cp-mains-empty" class="cp-mains-empty hidden"></div>
+        <div id="cp-options-grid" class="cp-options-grid cp-options-3">
           <div id="cp-card-safe" class="cp-opt-box safe cp-clickable" onclick="previewDraftOption('safe')">
             <div class="cp-opt-top">
               <div id="cp-safe-label" class="label">⚖️ Punto Medio / Segura</div>
               <span id="cp-safe-score" class="draft-grade grade-s">--</span>
             </div>
             <div class="cp-opt-title"><strong id="cp-safe-pick" class="cp-pick">--</strong> <span id="cp-role" class="muted">--</span></div>
+            <div id="cp-safe-stat" class="cp-stat-line hidden"></div>
             <div id="cp-safe-bars" class="draft-bars"></div>
             <div id="cp-safe-reason" class="cp-reason">--</div>
           </div>
@@ -244,6 +251,7 @@
               <span id="cp-counter-score" class="draft-grade grade-s">--</span>
             </div>
             <div class="cp-opt-title"><strong id="cp-counter-pick" class="cp-pick-counter">--</strong></div>
+            <div id="cp-counter-stat" class="cp-stat-line hidden"></div>
             <div id="cp-counter-bars" class="draft-bars"></div>
             <div id="cp-counter-reason" class="cp-reason">--</div>
           </div>
@@ -253,11 +261,12 @@
               <span id="cp-flex-score" class="draft-grade grade-a">--</span>
             </div>
             <div class="cp-opt-title"><strong id="cp-flex-pick" class="cp-pick-flex">--</strong></div>
+            <div id="cp-flex-stat" class="cp-stat-line hidden"></div>
             <div id="cp-flex-bars" class="draft-bars"></div>
             <div id="cp-flex-reason" class="cp-reason">--</div>
           </div>
         </div>
-        <div class="cp-more-bar">
+        <div id="cp-more-bar" class="cp-more-bar">
           <button id="btn-cp-more" type="button" class="btn-chip" onclick="toggleCpExtraOptions()">▾ Ver más opciones (+3)</button>
           <span class="muted" style="font-size:0.75rem;">Haz clic en cualquier campeón para previsualizar sus Runas, Habilidades y Matchups</span>
         </div>
@@ -303,9 +312,14 @@
         <div class="card">
           <div class="card-header">
             <h2>Runas & Orden de Habilidades</h2>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <button id="btn-apply-runes" class="btn btn-primary" style="padding:5px 11px;font-size:0.78rem;" onclick="applyRunesToLoL()" data-tip-title="Aplicar Runas en LoL" data-tip="Envía esta página de runas (primaria, secundaria y fragmentos) directo a tu cliente de LoL vía LCU.">⚡ Aplicar Runas en LoL</button>
-              <button id="btn-cs-apply-itemset" class="btn btn-secondary" style="padding:5px 11px;font-size:0.78rem;" onclick="applyItemSetToLoL('cs-itemset-status', 'btn-cs-apply-itemset')" data-tip-title="Exportar Item Set" data-tip="Guarda la build recomendada como '[EloForge] Build actual' en la tienda de LoL antes de entrar a carga.">📦 Exportar Item Set</button>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button id="btn-apply-all" class="btn btn-primary" style="padding:5px 10px;font-size:0.76rem;" onclick="applyAllToLoL()" data-tip-title="Aplicar todo en LoL" data-tip="Aplica en 1 clic Runas, Hechizos (respetando tu tecla de Destello) e Item Set sin borrar tus otros sets.">⚡ Aplicar todo</button>
+              <button id="btn-apply-runes" class="btn btn-secondary" style="padding:5px 9px;font-size:0.76rem;" onclick="applyRunesToLoL()" data-tip-title="Aplicar Runas en LoL" data-tip="Envía esta página de runas (primaria, secundaria y fragmentos) directo a tu cliente de LoL vía LCU.">Runas</button>
+              <button id="btn-cs-apply-itemset" class="btn btn-secondary" style="padding:5px 9px;font-size:0.76rem;" onclick="applyItemSetToLoL('cs-itemset-status', 'btn-cs-apply-itemset')" data-tip-title="Exportar Item Set" data-tip="Guarda la build recomendada como '[EloForge] Build actual' en la tienda de LoL antes de entrar a carga.">📦 Item Set</button>
+              <label class="cs-auto-lock-pill" data-tip-title="Auto al fijar (Opt-in)" data-tip="Aplica automáticamente Runas, Hechizos e Item Set 1 sola vez al fijar campeón en LoL (nunca pickea ni banea por ti ni pisa ediciones manuales).">
+                <input type="checkbox" id="cs-auto-lock-chk" onchange="toggleCsAutoApplyOnLock(this.checked)" />
+                <span>Auto al fijar</span>
+              </label>
               <span id="cs-role-badge" class="pill pill-subtle">--</span>
             </div>
           </div>
@@ -698,6 +712,21 @@
               <span class="toggle-slider"></span>
             </label>
           </div>
+          <div class="set-item-row">
+            <div class="set-item-copy">
+              <div class="set-item-title">Auto-aplicar al fijar campeón (opt-in)</div>
+              <div class="set-item-sub">Aplica 1 sola vez al fijar en LoL (nunca pickea ni banea)</div>
+              <div class="set-sub-checks">
+                <label><input type="checkbox" id="pref-auto-apply-runes" checked /> Runas</label>
+                <label><input type="checkbox" id="pref-auto-apply-spells" checked /> Hechizos</label>
+                <label><input type="checkbox" id="pref-auto-apply-itemset" checked /> Item Set</label>
+              </div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="pref-auto-apply-on-lock" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
         </div>
 
         <!-- Sección 3: Aplicación -->
@@ -832,6 +861,7 @@
     </div>
   </div>
 
+  <div id="ef-toast" class="ef-toast hidden" role="status" aria-live="polite"></div>
   <div id="ef-tooltip" class="ef-tooltip hidden" role="tooltip"></div>
   <script src="{{ url_for('static', filename='app.js') }}?v={{ asset_v }}"></script>
 </body>
