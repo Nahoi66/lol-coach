@@ -1691,24 +1691,24 @@ def _get_coherent_summoner_for_role(
 
 ROLE_QUESTS_2026 = {
     "ADC": {
-        "badge": "🏹 Misión Bot 2026",
+        "badge": "🏹 Misión Bot",
         "reward": "Slot dedicado de Botas → espacio para 6º ítem + bono de oro.",
     },
     "Support": {
-        "badge": "🛡️ Misión Support 2026",
+        "badge": "🛡️ Misión Support",
         "reward": "Pinks (40g) en slot de misión → espacio libre para tu 4º ítem completo (Solsticio/etc. + Botas + 4).",
     },
     "Mid": {
-        "badge": "🔮 Misión Mid 2026",
-        "reward": "Botas Tier 3 gratis + Recall rápido (4 s) para rotar antes.",
+        "badge": "🔮 Misión Mid",
+        "reward": "Mejora gratuita a Botas Tier 3 + Recall potenciado de 4 s.",
     },
     "Top": {
-        "badge": "⚔️ Misión Top 2026",
-        "reward": "Nivel máx. 20 + XP extra + Teletransporte potenciado.",
+        "badge": "⚔️ Misión Top",
+        "reward": "Límite Nivel 20 + bonus de XP + TP potenciado (progresa más rápido en tu carril).",
     },
     "Jungla": {
-        "badge": "🌲 Misión Jungla 2026",
-        "reward": "Smite mejorado +10 oro/XP por monstruo grande y velocidad extra en jungla/río.",
+        "badge": "🌲 Misión Jungla",
+        "reward": "Evolución de mascota al limpiar campamentos (tempo y daño/utilidad).",
     },
 }
 
@@ -1974,7 +1974,24 @@ def detect_enemy_comp_profile(
 def get_role_quest_2026(role: str, game_mode: str = "CLASSIC") -> dict | None:
     if (game_mode or "CLASSIC").upper() != "CLASSIC":
         return None
-    return ROLE_QUESTS_2026.get(role)
+    r_low = str(role or "").strip().lower()
+    role_map = {
+        "top": "Top",
+        "jungle": "Jungla",
+        "jungla": "Jungla",
+        "jg": "Jungla",
+        "middle": "Mid",
+        "mid": "Mid",
+        "bottom": "ADC",
+        "bot": "ADC",
+        "adc": "ADC",
+        "utility": "Support",
+        "support": "Support",
+        "soporte": "Support",
+        "sup": "Support",
+    }
+    norm = role_map.get(r_low, role)
+    return ROLE_QUESTS_2026.get(norm)
 
 
 def get_champ_select_advice(

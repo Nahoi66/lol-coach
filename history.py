@@ -1143,24 +1143,55 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
             else:
                 verdict = f"Partida sólida en ARAM ({k}/{d}/{a}, {g['KP']}% KP): buen equilibrio entre daño, resets y peleas 5v5."
         else:
+            rol_n = _norm_habit_role(g.get("Rol"))
             if d >= 8:
                 v_score = float(g.get("Vision", 0) or 0)
                 dur_m = max(1.0, float(g.get("Duracion_min", 25) or 25))
                 vspm_g = v_score / dur_m
                 pinks_g = int(g.get("Pinks", 0) or 0)
-                is_sup_g = g.get("Rol") in ("Support", "SUP")
+                is_sup_g = rol_n == "Support"
                 good_vision = (
                     (is_sup_g and (vspm_g >= 1.5 or v_score >= 35 or pinks_g >= 3))
                     or (not is_sup_g and (v_score >= 60 or vspm_g >= 1.0))
                 )
-                if good_vision:
-                    verdict = f"Demasiadas muertes ({d}): prioriza posicionamiento seguro y evita sobreextenderte sin tu equipo."
+                if rol_n == "Top":
+                    verdict = f"Demasiadas muertes ({d}): evita la 'jugada de venganza' tras morir y gestiona la oleada antes de tradear o usar TP."
+                elif rol_n == "Jungla":
+                    verdict = f"Demasiadas muertes ({d}): no fuerces objetivos ni invasiones sin prioridad de líneas; prioriza secuencia limpia de campamentos."
+                elif rol_n == "Mid":
+                    verdict = f"Demasiadas muertes ({d}): empuja antes de rotar y usa tu Recall de 4 s para volver a base sin exponerte."
+                elif rol_n == "Support":
+                    verdict = (
+                        f"Demasiadas muertes ({d}): rota solo con tu ADC seguro y evita sobreextenderte sin tu equipo."
+                        if good_vision
+                        else f"Demasiadas muertes ({d}): aprovecha Pinks (40g) y Faelights y jamás entres solo a jungla oscura."
+                    )
                 else:
-                    verdict = f"Demasiadas muertes ({d}): prioriza posicionamiento seguro y evita peleas sin visión."
+                    verdict = (
+                        f"Demasiadas muertes ({d}): prioriza posicionamiento seguro y rota a Mid con tu Soporte tras min 14."
+                        if good_vision
+                        else f"Demasiadas muertes ({d}): estampa oleada antes de backear y evita peleas sin visión."
+                    )
             elif not g_kp:
-                verdict = f"Participación baja ({g['KP']}% KP): rota 30s antes a objetivos con tu equipo."
-            elif not g_cs and g.get("Rol") not in ("Support", "SUP"):
-                verdict = f"Farmeo bajo ({g['CS_min']} CS/m): asegura oleadas antes de buscar peleas."
+                if rol_n == "Top":
+                    verdict = f"Participación baja ({g['KP']}% KP): presiona el lado opuesto al objetivo y guarda tu TP potenciado para la pelea clave."
+                elif rol_n == "Jungla":
+                    verdict = f"Participación baja ({g['KP']}% KP): apoya tu lado fuerte (strongside) y castiga cross-map cuando el jungla rival aparezca lejos."
+                elif rol_n == "Mid":
+                    verdict = f"Participación baja ({g['KP']}% KP): empuja oleada antes de rotar y aprovecha el Recall de 4 s para llegar primero a objetivos."
+                elif rol_n == "Support":
+                    verdict = f"Participación baja ({g['KP']}% KP): rota con oleada estampada y prepara Pinks (40g) + Faelights antes de cada objetivo."
+                else:
+                    verdict = f"Participación baja ({g['KP']}% KP): rota a Mid tras min 14 junto a tu Soporte para llegar primero a objetivos."
+            elif not g_cs and rol_n != "Support":
+                if rol_n == "Top":
+                    verdict = f"Farmeo bajo ({g['CS_min']} CS/m): aplica slow push de 3ª oleada para back limpio y freeze con ventaja sin regalar niveles."
+                elif rol_n == "Jungla":
+                    verdict = f"Farmeo bajo ({g['CS_min']} CS/m): secuencia tus campamentos en línea recta para evolucionar rápido tu mascota."
+                elif rol_n == "Mid":
+                    verdict = f"Farmeo bajo ({g['CS_min']} CS/m): empuja siempre antes de rotar (sin perder 2 oleadas) y pasa a línea lateral tras min 14."
+                else:
+                    verdict = f"Farmeo bajo ({g['CS_min']} CS/m): pelea prioridad nivel 2 y estampa la oleada antes de volver a base."
             elif grade in ("S+", "S"):
                 verdict = f"Partidaza ({k}/{d}/{a}, {kda:.1f} KDA): excelente control de muertes e impacto."
             else:

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "patch": "26.24",
   "ddragon_version": "16.24.1",
-  "updated_at": "2026-12-28T22:45:00Z",
+  "updated_at": "2026-12-29T21:45:00Z",
   "expert_profiles": {
     "Xayah": {
       "style": "Estilo: Crítico / Plumas (Navori)",
@@ -3439,8 +3439,40 @@
       "Respetar: en nivel 2–3 no regales posición en línea recta a su E (atraviesa súbditos)."
     ],
     "Darius": [
-      "Castigar: si falla su E o gasta Q en la oleada, haz un trade corto y sal antes de que sume 5 cargas de pasiva.",
-      "Respetar: si lleva Fantasmal, no empujes la oleada lejos de tu torre sin visión del jungla."
+      "Castigar: si falla su E (Aprehender) o gasta Q en la oleada, haz un trade corto y sal antes de que sume 5 cargas de pasiva.",
+      "Respetar: con Fantasmal no empujes lejos de tu torre ni busques 'jugada de venganza' tras morir en desventaja de nivel."
+    ],
+    "Garen": [
+      "Castigar: rompe su pasiva de regeneración con poke corto cada 8 s y castígalo cuando gaste W (escudo/tenacidad) o E en la oleada.",
+      "Respetar: no te quedes por debajo del 35% de vida en rango de Destello + Q + R (daño verdadero)."
+    ],
+    "Miss Fortune": [
+      "Castigar: si gasta su E (Lluvia de Balas) o pierde la velocidad de su W al recibir poke, busca un intercambio extendido.",
+      "Respetar: nunca te pares detrás de un súbdito con poca vida (rebote crítico de Q) ni pelees en pasillos estrechos frente a su R."
+    ],
+    "Kalista": [
+      "Castigar: las ralentizaciones reducen drásticamente la velocidad de sus saltos; castígala cuando gaste su E sin resetearla.",
+      "Respetar: no extiendas intercambios largos en nivel 1–3 donde acumula lanzas para ejecutarte con E."
+    ],
+    "Bard": [
+      "Castigar: cuando salga de línea a recoger campanas o falle su Q, presiona 2v1 al ADC enemigo y estampa la oleada en torre.",
+      "Respetar: no te alinees contra paredes ni detrás de un súbdito en ángulo de Q (doble stun) y cuida flancos con su túnel (E)."
+    ],
+    "Lee Sin": [
+      "Castigar: si falla su Q1 en gank o escaramuza, pierde casi todo su daño y movilidad para devolverle el intercambio.",
+      "Respetar: respeta su presión temprana nivel 3 en río y evita pelear sin prioridad de líneas cerca de Cangrejo."
+    ],
+    "Viego": [
+      "Castigar: cuando falle su W (dash/stun) o se exponga sin niebla (E), castígalo antes de que consiga un reset de pasiva.",
+      "Respetar: no regales una muerte temprana en teamfight que le permita encadenar posesiones y curaciones."
+    ],
+    "Orianna": [
+      "Castigar: si mueve la bola lejos para limpiar oleada (Q+W), tienes 6–7 s de ventaja para presionar o rotar primero.",
+      "Respetar: vigila siempre dónde está la bola en peleas de objetivo y no te agrupes con aliados para su R."
+    ],
+    "Ahri": [
+      "Castigar: si falla su E (Encanto, ~12 s CD) o gasta Q en súbditos, presiona la oleada y castiga su ventana vulnerable.",
+      "Respetar: a nivel 6 no te quedes con poca vida empujando sin visión frente a sus 3 cargas de R + Encanto."
     ],
     "Aatrox": [
       "Castigar: cuando termine su 3ª Q o falle su W, tiene enfriamientos largos en nivel 1–4 para devolverle el trade.",

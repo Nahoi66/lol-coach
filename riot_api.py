@@ -219,6 +219,10 @@ def build_stage_improvement_plan(
         return "solid", "🟢 Sólido"
 
     # ── 1) EARLY GAME (0–14 min) ────────────────────────────────────────────────
+    is_top = main_role == "Top"
+    is_mid = main_role == "Mid"
+    is_adc = main_role == "ADC"
+
     ed_target = float(nxt.get("early_deaths", 1.9))
     ed_cur = float(cur.get("early_deaths", ed_target + 0.3))
     ed_gap = max(0.0, (early_deaths - ed_target) / max(1.0, ed_target))
@@ -227,6 +231,32 @@ def build_stage_improvement_plan(
     gd_target = float(nxt.get("gd15", 150))
     gd_cur = float(cur.get("gd15", 0))
     gd_gap = max(0.0, (gd_target - gd15) / 650.0)
+
+    if is_sup:
+        early_death_actions = [
+            "No fuerces engages sin visión del jungla rival ni oleada favorable; rota solo con tu ADC seguro.",
+            "Guarda tu habilidad de peel/CC para responder al engage enemigo y aprovecha Pinks (40g) en el río.",
+        ]
+    elif is_jg:
+        early_death_actions = [
+            "No contestes Cangrejo ni invasiones sin prioridad de tus carriles cercanos.",
+            "Completa tu secuencia limpia de campamentos y apoya tu lado fuerte (strongside) antes de forzar ganks.",
+        ]
+    elif is_top:
+        early_death_actions = [
+            "Tras morir, evita la 'jugada de venganza' 1v1 en desventaja de nivel o ítems; usa TP solo para no regalar oleadas ni niveles.",
+            "Gestiona la oleada (slow push de 3ª oleada para back limpio o freeze con ventaja) y trackea al jungla en min 3:15.",
+        ]
+    elif is_mid:
+        early_death_actions = [
+            "Empuja la oleada antes de rotar para no perder 2 oleadas y respeta el gank de min 3:15 jugando hacia tu lado con visión.",
+            "Aprovecha el Recall potenciado de 4 s de Misión Mid para sincronizar backs limpios sin regalar vida ni placas.",
+        ]
+    else:
+        early_death_actions = [
+            "Pelea la prioridad de nivel 2 (3 primeros melees de la 2ª oleada) y respeta picos de nivel 3 y 6 sin sobreextenderte.",
+            "Estampa la oleada antes de volver a base para no regalar placas ni quedar expuesto con poca vida.",
+        ]
 
     early_death_cand = {
         "theme": "deaths",
@@ -238,24 +268,7 @@ def build_stage_improvement_plan(
             else ("Evitar muertes en escaramuzas tempranas" if is_jg else "Reducir muertes en fase de líneas")
         ),
         "metric": f"{early_deaths} muertes 0–14m · Meta {nxt_lbl}: ≤ {ed_target}",
-        "actions": (
-            [
-                "No fuerces engages sin visión del jungla rival ni oleada favorable.",
-                "Guarda tu habilidad de peel/CC para responder al engage enemigo.",
-            ]
-            if is_sup
-            else (
-                [
-                    "No contestes cangrejo ni invasiones sin prioridad de tus carriles cercanos.",
-                    "Prioriza completar tu primer full clear antes de forzar ganks de bajo porcentaje.",
-                ]
-                if is_jg
-                else [
-                    "Trackea el inicio del jungla enemigo y no sobreextiendas sin ward en min 3:15.",
-                    "Respeta picos de nivel 2, 3 y 6 antes de forzar intercambios largos.",
-                ]
-            )
-        ),
+        "actions": early_death_actions,
     }
 
     early_other_cands: list[dict] = []
@@ -284,11 +297,11 @@ def build_stage_improvement_plan(
                     "theme": "other",
                     "gap": pink_gap,
                     "below_cur": avg_pinks < pink_cur,
-                    "title": "Aumentar control de visión temprana (Pinks)",
+                    "title": "Aumentar control de visión temprana (Pinks 40g)",
                     "metric": f"{avg_pinks} Pinks/p · Meta {nxt_lbl}: ≥ {pink_target}",
                     "actions": [
-                        "Lleva siempre 1 Pink desde tu primer back para controlar el arbusto del río/tri-bush.",
-                        "Rota con tu jungla para limpiar visión antes del primer Dragón o Larvas.",
+                        "Aprovecha Pinks a 40g y puntos de visión potenciados (Faelights) desde tu primer back para dominar el río.",
+                        "Rota solo con tu ADC seguro y la oleada estampada para limpiar visión antes de Dragón o Larvas.",
                     ],
                 })
         early_solid = {
@@ -307,23 +320,33 @@ def build_stage_improvement_plan(
         cs_cur = float(cur.get("cs10", cs_target - 5))
         cs_gap = max(0.0, (cs_target - cs10) / max(40.0, cs_target))
         if cs_gap >= 0.05:
+            if is_jg:
+                cs_actions = [
+                    "Secuencia tus campamentos en línea recta para evolucionar rápido tu mascota (Misión Jungla).",
+                    "Castiga cross-map robando campamentos si el jungla rival aparece lejos, sin esperar >8 s en arbustos.",
+                ]
+            elif is_top:
+                cs_actions = [
+                    "Aplica slow push en la 3ª oleada para conseguir un back limpio y congela (freeze) cuando tengas ventaja.",
+                    "Usa Teletransporte sin regalar oleadas ni niveles en tu carril para progresar más rápido hacia Nivel 20.",
+                ]
+            elif is_mid:
+                cs_actions = [
+                    "Empuja siempre la oleada antes de rotar para no perder 2 oleadas y usa el Recall de 4 s para tempo de backs.",
+                    "Asegura súbditos de cañón y evita intercambios que te obliguen a volver a base con la oleada en contra.",
+                ]
+            else:
+                cs_actions = [
+                    "Busca prioridad de nivel 2 y estampa la oleada antes de volver a base para no regalar placas ni súbditos.",
+                    "Evita perder oleadas por trades innecesarios; asegura cada cañón para acelerar tu 1º núcleo.",
+                ]
             early_other_cands.append({
                 "theme": "other",
                 "gap": cs_gap,
                 "below_cur": cs10 < cs_cur,
-                "title": "Optimizar ruta y farm en Jungla" if is_jg else "Mejorar farm en fase de líneas",
+                "title": "Optimizar ruta y farm en Jungla" if is_jg else "Mejorar farm y gestión de oleadas",
                 "metric": f"{cs10} CS@10 · Meta {nxt_lbl}: {int(cs_target)}",
-                "actions": (
-                    [
-                        "Secuencia tus campamentos en línea recta para limpiarlos apenas reaparezcan.",
-                        "Evita esperar en arbustos más de 8–10 segundos si el gank no es claro.",
-                    ]
-                    if is_jg
-                    else [
-                        "Asegura los súbditos de cañón y vuelve a base tras estampar oleada en torre.",
-                        "Evita perder oleadas por trades innecesarios o roams sin empuje previo.",
-                    ]
-                ),
+                "actions": cs_actions,
             })
         if gd_gap >= 0.08:
             if is_jg:
@@ -423,23 +446,38 @@ def build_stage_improvement_plan(
             ],
         })
     if kp_gap >= 0.06:
+        if is_sup:
+            kp_actions = [
+                "Prepara visión con Pinks (40g) y Faelights junto a tu jungla o carry 30–45 s antes de Dragón, Heraldo o Barón.",
+                "Rota solo con tu ADC seguro y la oleada estampada; jamás entres solo a jungla oscura.",
+            ]
+        elif is_jg:
+            kp_actions = [
+                "Juega alrededor de tu lado fuerte (strongside) y asegura prioridad de líneas antes de empezar Cangrejo, Larvas o Dragón.",
+                "Si el jungla rival aparece lejos, castiga cross-map tomando el objetivo o campamentos del lado opuesto.",
+            ]
+        elif is_mid:
+            kp_actions = [
+                "Empuja la oleada antes de rotar (sin perder 2 oleadas) y aprovecha el Recall de 4 s de Misión Mid para llegar primero.",
+                "Pasa a línea lateral cuando tu ADC rote a Mid tras min 14, manteniendo presión y ángulo hacia objetivos.",
+            ]
+        elif is_top:
+            kp_actions = [
+                "Empuja la línea lateral opuesta al objetivo aprovechando el tope Nivel 20 y guarda TP para unirte a la pelea decisiva.",
+                "Evita la 'jugada de venganza' en línea lateral; presiona solo con visión de los rivales y sin regalar niveles.",
+            ]
+        else:
+            kp_actions = [
+                "Rota a Mid tras el min 14 junto a tu Soporte para limpiar rápido y llegar primero a Dragón, Heraldo y Barón.",
+                "Estampa la oleada antes de rotar o volver a base para no regalar placas mientras tu equipo se agrupa.",
+            ]
         mid_other_cands.append({
             "theme": "other",
             "gap": kp_gap,
             "below_cur": role_kp < kp_cur,
-            "title": "Mejorar presencia y visión en objetivos (KP%)" if is_sup else "Mejorar rotaciones y presencia (KP%)",
+            "title": "Mejorar presencia y visión en objetivos (KP%)" if is_sup else "Mejorar rotaciones y macrojuego (KP%)",
             "metric": f"{role_kp}% KP · Meta {nxt_lbl}: ≥ {int(kp_target)}%",
-            "actions": (
-                [
-                    "Prepara visión junto a tu jungla o carry 30–45 s antes de cada Dragón, Heraldo o Barón.",
-                    "Acompaña las rotaciones del grupo en Mid Game y no te aísles solo en el mapa.",
-                ]
-                if is_sup
-                else [
-                    "Empuja la línea lateral/mid antes de que falten 30 s para el objetivo y rota primero.",
-                    "Evita quedarte farmeando lejos cuando tu equipo prepara pelea de objetivo.",
-                ]
-            ),
+            "actions": kp_actions,
         })
     if not is_sup and avg_pinks < 0.5:
         mid_other_cands.append({
@@ -506,14 +544,21 @@ def build_stage_improvement_plan(
         "metric": ld_label,
         "actions": (
             [
-                "No entres solo a wardear jungla oscura tras el min 25; muévete con un aliado.",
+                "Jamás entres solo a jungla oscura tras el min 25; coloca Pinks (40g) y Faelights siempre acompañado.",
                 "Guarda tus habilidades defensivas/peel para proteger al carry en la pelea decisiva.",
             ]
             if is_sup
-            else [
-                "Espera a ver los CC/ultimates clave enemigos antes de comprometerte en la pelea.",
-                "Evita ser atrapado en línea lateral antes de Barón o Dragón Anciano.",
-            ]
+            else (
+                [
+                    "Haz splitpush en el lado opuesto al objetivo aprovechando el límite Nivel 20 y guarda TP para la pelea.",
+                    "No te dejes atrapar sin visión antes de Barón o Dragón Anciano; respeta el respawn enemigo.",
+                ]
+                if is_top
+                else [
+                    "Espera a ver los CC/ultimates clave enemigos antes de comprometerte en la pelea.",
+                    "Evita ser atrapado en línea lateral antes de Barón o Dragón Anciano.",
+                ]
+            )
         ),
     }
 

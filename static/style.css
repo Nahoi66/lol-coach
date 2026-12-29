@@ -5353,6 +5353,67 @@ body::before {
   color: #F5F3EE;
 }
 
+/* Ajuste compacto en ⚔️ Champ Select SOLO cuando Evolución Soporte está visible (garantiza ≤ 900px en 1440×900) */
+#section-champ-select .card:has(#cs-support-evo:not(.hidden)) #cs-counters-body.counters-stacked {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 8px !important;
+}
+#section-champ-select .card:has(#cs-support-evo:not(.hidden)) #cs-counters-card .counter-ava {
+  width: 34px !important;
+  height: 34px !important;
+}
+#section-champ-select .card:has(#cs-support-evo:not(.hidden)) #cs-counters-card .counter-row {
+  gap: 4px !important;
+}
+#section-champ-select .card:has(#cs-support-evo:not(.hidden)) .counter-group {
+  margin-bottom: 3px !important;
+}
+#section-champ-select .card:has(#cs-support-evo:not(.hidden)) .counter-group-title {
+  margin-bottom: 2px !important;
+  font-size: 0.68rem !important;
+}
+#section-champ-select .card:has(#cs-support-evo:not(.hidden)) .summoner-compact {
+  padding: 4px 8px !important;
+  margin-bottom: 4px !important;
+}
+#section-champ-select .card:has(#cs-support-evo:not(.hidden)) #cs-support-evo {
+  padding: 4px 8px !important;
+  margin: 0 0 4px 0 !important;
+  gap: 7px !important;
+}
+#section-champ-select .card:has(#cs-support-evo:not(.hidden)) #cs-support-evo .sup-evo-ico {
+  width: 24px !important;
+  height: 24px !important;
+}
+#section-champ-select .card:has(#cs-support-evo:not(.hidden)) #cs-support-evo .sup-evo-title {
+  font-size: 0.74rem !important;
+  line-height: 1.15 !important;
+}
+#section-champ-select .card:has(#cs-support-evo:not(.hidden)) #cs-support-evo .sup-evo-reason {
+  font-size: 0.69rem !important;
+  line-height: 1.15 !important;
+}
+#section-champ-select .card:has(#cs-support-evo:not(.hidden)) .plan-compact {
+  padding: 5px 8px !important;
+}
+#section-champ-select .card:has(#cs-support-evo:not(.hidden)) .plan-compact .clean-list li {
+  font-size: 0.73rem !important;
+  line-height: 1.18 !important;
+  margin-bottom: 2px !important;
+}
+#section-champ-select .card:has(#cs-support-evo:not(.hidden)) .cs-plan-coach-note {
+  margin-top: 3px !important;
+  padding: 3px 6px !important;
+  font-size: 0.71rem !important;
+  line-height: 1.15 !important;
+}
+@media (max-width: 768px) {
+  #section-champ-select .card:has(#cs-support-evo:not(.hidden)) #cs-counters-body.counters-stacked {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 /* ============================================================================
    PULIDO FINAL DE PROPORCIONES Y CONTRASTE (v1.6.0 — Clásico & Obsidiana & Oro)
    ============================================================================ */
