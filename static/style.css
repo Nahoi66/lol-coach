@@ -4640,43 +4640,94 @@ body.modal-open {
   box-shadow: inset 0 1px 0 rgba(226, 177, 91, 0.22);
 }
 
-/* ⚔️ Champ Select: Runas/Fragmentos más nítidos, Habilidades ultra-compacto y todo <= 900px en 1440x900 */
-body { padding-bottom: 8px; }
-.container { margin: 6px auto 4px auto; }
-#section-champ-select .card { padding: 6px 11px; }
-#section-champ-select .card-header { padding-bottom: 3px; margin-bottom: 4px; }
-#section-champ-select .counterpick-dual { padding: 5px 10px; margin-bottom: 4px; }
-#section-champ-select .cp-header-row { margin-bottom: 3px; }
-#section-champ-select .cp-opt-box { padding: 4px 8px; }
-#section-champ-select .cp-opt-title { margin: 1px 0; }
+/* ⚔️ Champ Select: Counters 46px, Runas/Fragmentos +4–6px más grandes, Habilidades compacto y todo <= 900px en 1440x900 */
+body { padding-bottom: 0; position: relative; }
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.045;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cdefs%3E%3Cpattern id='g' width='12' height='12' patternUnits='userSpaceOnUse'%3E%3Cpath d='M0 6h12M6 0v12' stroke='%23e2b15b' stroke-width='0.35' opacity='0.45'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='120' height='120' fill='url(%23g)'/%3E%3C/svg%3E");
+}
+.topbar, .container { position: relative; z-index: 1; }
+.container { margin: 5px auto 2px auto; }
+
+/* Remates geométricos Art Déco (cobre/dorado forja) en tarjetas protagonistas */
+#dash-mission-slot .mission-card,
+#cs-counterpick-card,
+.live-main-grid > .card:first-child {
+  position: relative;
+  border-color: rgba(184, 135, 70, 0.34);
+  box-shadow:
+    0 10px 28px rgba(2, 6, 23, 0.48),
+    inset 0 1px 0 rgba(226, 177, 91, 0.24),
+    inset 0 -1px 0 rgba(184, 135, 70, 0.14);
+}
+#dash-mission-slot .mission-card::before,
+#cs-counterpick-card::before,
+.live-main-grid > .card:first-child::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 14px;
+  right: 14px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0%, rgba(184, 135, 70, 0.65) 18%, #e2b15b 50%, rgba(184, 135, 70, 0.65) 82%, transparent 100%);
+  pointer-events: none;
+}
+
+#section-champ-select .card { padding: 5px 10px; }
+#section-champ-select .card-header { padding-bottom: 2px; margin-bottom: 3px; }
+#section-champ-select .counterpick-dual { padding: 4px 9px; margin-bottom: 3px; }
+#section-champ-select .cp-header-row { margin-bottom: 2px; }
+#section-champ-select .cp-opt-box { padding: 3px 7px; }
+#section-champ-select .cp-opt-title { margin: 0; font-size: 0.86rem; }
 #section-champ-select .draft-bars { gap: 1px; margin: 1px 0; }
-#section-champ-select .cp-reason { font-size: 0.69rem; line-height: 1.18; }
-#section-champ-select .cp-more-bar { margin-top: 2px; }
-#section-champ-select .ban-banner { padding: 3px 10px; margin-bottom: 4px; }
-#section-champ-select .role-detected-bar { padding: 2px 10px; margin-bottom: 4px; }
-#section-champ-select .grid-2 { margin-top: 4px !important; }
-#section-champ-select #cs-counters-card { padding: 4px 8px; margin-bottom: 4px; }
+#section-champ-select .dbar-top { font-size: 0.62rem; line-height: 1.1; }
+#section-champ-select .dbar-track { height: 4px; }
+#section-champ-select .cp-reason { font-size: 0.67rem; line-height: 1.15; }
+#section-champ-select .cp-more-bar { margin-top: 1px; font-size: 0.70rem; }
+#section-champ-select .cp-more-bar .btn-chip { padding: 2px 7px; font-size: 0.68rem; }
+#section-champ-select .ban-banner { padding: 2px 9px; margin-bottom: 3px; }
+#section-champ-select .role-detected-bar { padding: 2px 9px; margin-bottom: 3px; }
+#section-champ-select .grid-2 { margin-top: 3px !important; }
+
+/* Counters: retratos grandes 46x46px aprovechando el ancho horizontal de las 5 cajas */
+#section-champ-select #cs-counters-card { padding: 3px 7px; margin-bottom: 3px; }
+#section-champ-select .cs-counters-head { margin-bottom: 2px; }
 #section-champ-select .counters-stacked { gap: 3px !important; }
-#section-champ-select .counters-stacked .counters-col { padding: 3px 6px !important; gap: 2px !important; }
-#section-champ-select .counters-stacked img { width: 25px !important; height: 25px !important; }
-#section-champ-select .counters-stacked .counter-name,
-#section-champ-select .counters-stacked .ct-lbl { font-size: 0.66rem !important; }
-#section-champ-select .summoner-box { padding: 4px 8px; margin-bottom: 4px; }
-#section-champ-select .plan-box { padding: 4px 8px; margin-top: 4px; }
-#section-champ-select .plan-box li { font-size: 0.71rem; line-height: 1.22; }
-#section-champ-select #cs-gemini-box { padding: 4px 8px; margin-top: 4px; }
-#section-champ-select #cs-gemini-box p { font-size: 0.74rem; line-height: 1.25; }
-#section-champ-select #cs-enemies-wrap { margin-bottom: 4px; padding: 3px 8px; }
-#section-champ-select .enemy-chip img { width: 28px; height: 28px; }
-#section-champ-select #rune-variant-sub { font-size: 0.70rem; line-height: 1.22; margin: 2px 0 4px 0 !important; }
-#section-champ-select .rune-board { padding: 6px 8px; gap: 8px; }
-#section-champ-select .rune-board .rb-ico-key { width: 40px; height: 40px; }
-#section-champ-select .rune-board .rb-ico { width: 29px; height: 29px; }
-#section-champ-select .rune-board .rb-shard-ico { width: 21px; height: 21px; }
-#section-champ-select #cs-skill-order { padding: 4px 7px; margin-top: 4px; }
-#section-champ-select .skill-matrix-top { margin-bottom: 2px; font-size: 0.70rem; }
+#section-champ-select .counter-group { padding: 3px 5px !important; gap: 2px !important; }
+#section-champ-select .counter-group-title { margin-bottom: 1px !important; font-size: 0.68rem !important; }
+#section-champ-select .counter-chip { padding: 2px 3px !important; gap: 2px !important; }
+#section-champ-select .counter-ava { width: 46px !important; height: 46px !important; }
+#section-champ-select .counter-name,
+#section-champ-select .ct-lbl { font-size: 0.65rem !important; line-height: 1.05; }
+#section-champ-select .summoner-box { padding: 3px 7px; margin-bottom: 3px; }
+#section-champ-select .plan-box { padding: 3px 7px; margin-top: 3px; }
+#section-champ-select .plan-box li { font-size: 0.69rem; line-height: 1.16; }
+#section-champ-select #cs-gemini-box { padding: 3px 7px; margin-top: 3px; }
+#section-champ-select #cs-gemini-box p { font-size: 0.71rem; line-height: 1.18; }
+#section-champ-select #cs-enemies-wrap { margin-bottom: 2px; padding: 2px 7px; }
+#section-champ-select .enemy-chip img { width: 26px; height: 26px; }
+#section-champ-select #rune-variant-sub { font-size: 0.68rem; line-height: 1.15; margin: 1px 0 2px 0 !important; }
+
+/* Runas y Fragmentos: +4-6px más grandes con buen aire */
+#section-champ-select .rune-board { padding: 4px 8px; gap: 6px; }
+#section-champ-select .rb-col { gap: 2px; }
+#section-champ-select .rb-row { gap: 6px; }
+#section-champ-select .rb-node { width: 28px !important; height: 28px !important; }
+#section-champ-select .rb-node.key { width: 36px !important; height: 36px !important; }
+#section-champ-select .rb-node.shard { width: 23px !important; height: 23px !important; padding: 2px !important; }
+#section-champ-select .rb-summary { font-size: 0.62rem; line-height: 1.08; }
+
+/* Habilidades en Champ Select: ultra-compacto (ya vive también en En Partida) */
+#section-champ-select #cs-skill-order { padding: 3px 7px !important; margin-top: 3px !important; }
+#section-champ-select .skill-matrix-top { margin-bottom: 1px !important; font-size: 0.68rem !important; }
 #section-champ-select .skill-grid { gap: 1px !important; }
-#section-champ-select .skill-grid > * { min-height: 13px !important; height: 13px !important; font-size: 0.60rem !important; padding: 0 !important; line-height: 13px !important; }
+#section-champ-select .skill-matrix-compact .sk-cell,
+#section-champ-select .skill-grid > * { min-height: 10px !important; height: 10px !important; font-size: 0.56rem !important; padding: 0 !important; line-height: 10px !important; }
 
 /* 🎮 En Partida: 1er Back + ➡️ Siguiente pegados arriba; POR QUÉ ESTA BUILD AHORA abajo */
 .live-reasons-below {
@@ -4702,14 +4753,34 @@ body { padding-bottom: 8px; }
   image-rendering: -webkit-optimize-contrast;
 }
 
-/* 📱 Móvil (<= 768px): barra superior y pestañas compactas para aprovechar alto útil (0px overflow) */
+/* 📱 Móvil (<= 768px y <= 640px): header y pestañas súper compactos + ocultar QR/Apagar en teléfono */
 @media (max-width: 768px) {
   .topbar { padding: 6px 10px; gap: 6px; }
-  .brand-logo { width: 28px; height: 28px; }
-  .brand h1 { font-size: 0.96rem; gap: 5px; }
+  .brand-logo { width: 26px; height: 26px; }
+  .brand h1 { font-size: 0.94rem; gap: 5px; }
   .topbar-actions { gap: 4px; }
   .topbar-actions .btn { padding: 4px 7px; font-size: 0.72rem; }
-  .main-nav { padding: 5px 8px; gap: 4px; }
-  .nav-tab { padding: 5px 8px; font-size: 0.75rem; }
-  .container { width: 100%; margin: 10px auto; padding: 0 8px; }
+  .main-nav-bar { padding: 4px 6px; gap: 4px; }
+  .main-nav-tab { padding: 5px 8px; font-size: 0.74rem; }
+  .container { width: 100%; margin: 8px auto; padding: 0 8px; }
+}
+@media (max-width: 640px) {
+  .topbar { padding: 5px 8px; gap: 4px; flex-wrap: nowrap; }
+  .brand { gap: 6px; min-width: 0; }
+  .brand-logo { width: 24px; height: 24px; }
+  .brand h1 { font-size: 0.88rem; }
+  .brand .sub,
+  #patch-pill,
+  .tb-btn-qr,
+  .tb-btn-shutdown,
+  .tb-lbl-cfg,
+  .tb-lbl-sec { display: none !important; }
+  .topbar-actions { gap: 4px; flex-wrap: nowrap; }
+  .topbar-actions .pill { padding: 2px 6px; font-size: 0.66rem; max-width: 112px; overflow: hidden; text-overflow: ellipsis; }
+  .topbar-actions .btn { padding: 4px 6px; font-size: 0.70rem; gap: 3px; }
+  #btn-topbar-analyze-txt { display: none; }
+  .main-nav-bar { display: flex; padding: 3px 4px; gap: 3px; }
+  #main-nav-tabs .main-nav-left { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; gap: 3px; }
+  .main-nav-tab, .nav-tab { padding: 4px 2px; font-size: 0.66rem; gap: 2px; justify-content: center; white-space: nowrap; }
+  .main-nav-right { display: none; }
 }
