@@ -33,7 +33,7 @@
         <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="#8ab4f8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         <span class="tb-lbl-sec">Feedback</span>
       </button>
-      <button id="btn-topbar-update" class="btn btn-update-gold hidden" type="button" onclick="handleTopbarUpdateClick()" title="Hay una nueva versión de EloForge disponible">
+      <button id="btn-topbar-update" class="btn btn-update-gold hidden" type="button" onclick="handleTopbarUpdateClick()" data-tip-title="Actualización disponible" data-tip="Hay una nueva versión de EloForge lista para descargar.">
         <span>⚡ Actualizar</span>
       </button>
       <button id="btn-open-settings" class="btn btn-secondary" style="position:relative;" onclick="openSettingsModal()" data-tip="Configuración de cuenta, región, tecla de Destello y preferencias">
@@ -70,7 +70,7 @@
         <button id="ntab-history" class="ntab-btn" onclick="selectMainTab('history')">📊 Historial</button>
       </div>
       <div class="main-nav-right">
-        <button id="demo-exit-pill" class="btn-chip hidden" onclick="setDemo('off')" title="Salir de la vista de ejemplo y volver a detección automática">Vista de ejemplo · Salir ✕</button>
+        <button id="demo-exit-pill" class="btn-chip hidden" onclick="setDemo('off')" data-tip="Salir de la vista de ejemplo y volver a detección automática.">Vista de ejemplo · Salir ✕</button>
         <span id="last-updated" class="updated-time">--:--:--</span>
       </div>
     </nav>
@@ -229,7 +229,7 @@
           <span id="cp-team-needs" class="muted">--</span>
         </div>
         <div class="cp-options-grid cp-options-3">
-          <div id="cp-card-safe" class="cp-opt-box safe cp-clickable" onclick="previewDraftOption('safe')" title="Clic para previsualizar Runas, Habilidades y Hechizos">
+          <div id="cp-card-safe" class="cp-opt-box safe cp-clickable" onclick="previewDraftOption('safe')">
             <div class="cp-opt-top">
               <div id="cp-safe-label" class="label">⚖️ Punto Medio / Segura</div>
               <span id="cp-safe-score" class="draft-grade grade-s">--</span>
@@ -238,7 +238,7 @@
             <div id="cp-safe-bars" class="draft-bars"></div>
             <div id="cp-safe-reason" class="cp-reason">--</div>
           </div>
-          <div id="cp-card-counter" class="cp-opt-box counter cp-clickable" onclick="previewDraftOption('counter')" title="Clic para previsualizar Runas, Habilidades y Hechizos">
+          <div id="cp-card-counter" class="cp-opt-box counter cp-clickable" onclick="previewDraftOption('counter')">
             <div class="cp-opt-top">
               <div id="cp-counter-label" class="label">👑 Carrileo Independiente (1v9)</div>
               <span id="cp-counter-score" class="draft-grade grade-s">--</span>
@@ -247,7 +247,7 @@
             <div id="cp-counter-bars" class="draft-bars"></div>
             <div id="cp-counter-reason" class="cp-reason">--</div>
           </div>
-          <div id="cp-card-flex" class="cp-opt-box flex cp-clickable" onclick="previewDraftOption('flex')" title="Clic para previsualizar Runas, Habilidades y Hechizos">
+          <div id="cp-card-flex" class="cp-opt-box flex cp-clickable" onclick="previewDraftOption('flex')">
             <div class="cp-opt-top">
               <div id="cp-flex-label" class="label">🤝 Sinergia de Equipo</div>
               <span id="cp-flex-score" class="draft-grade grade-a">--</span>
@@ -288,7 +288,7 @@
                 <div id="cs-summoner" class="highlight-lg summoner-inline-val">--</div>
                 <div id="cs-summoner-reason" class="muted summoner-inline-reason">--</div>
               </div>
-              <button id="btn-apply-spells" class="btn btn-secondary summoner-apply-btn" onclick="applySpellsToLoL()" data-tip="Aplica los hechizos recomendados en tu cliente de LoL respetando tu tecla de Destello">⚡ Aplicar Hechizos en LoL</button>
+              <button id="btn-apply-spells" class="btn btn-secondary summoner-apply-btn" onclick="applySpellsToLoL()" data-tip-title="Aplicar Hechizos en LoL" data-tip="Aplica los hechizos recomendados en tu cliente de LoL respetando tu tecla de Destello.">⚡ Aplicar Hechizos en LoL</button>
             </div>
             <div id="apply-spells-status" class="muted hidden" style="margin-top:5px;font-size:0.76rem;"></div>
           </div>
@@ -304,8 +304,8 @@
           <div class="card-header">
             <h2>Runas & Orden de Habilidades</h2>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <button id="btn-apply-runes" class="btn btn-primary" style="padding:5px 11px;font-size:0.78rem;" onclick="applyRunesToLoL()">⚡ Aplicar Runas en LoL</button>
-              <button id="btn-cs-apply-itemset" class="btn btn-secondary" style="padding:5px 11px;font-size:0.78rem;" onclick="applyItemSetToLoL('cs-itemset-status', 'btn-cs-apply-itemset')" title="Exporta la build como '[EloForge] Build actual' antes de entrar a carga">📦 Exportar Item Set</button>
+              <button id="btn-apply-runes" class="btn btn-primary" style="padding:5px 11px;font-size:0.78rem;" onclick="applyRunesToLoL()" data-tip-title="Aplicar Runas en LoL" data-tip="Envía esta página de runas (primaria, secundaria y fragmentos) directo a tu cliente de LoL vía LCU.">⚡ Aplicar Runas en LoL</button>
+              <button id="btn-cs-apply-itemset" class="btn btn-secondary" style="padding:5px 11px;font-size:0.78rem;" onclick="applyItemSetToLoL('cs-itemset-status', 'btn-cs-apply-itemset')" data-tip-title="Exportar Item Set" data-tip="Guarda la build recomendada como '[EloForge] Build actual' en la tienda de LoL antes de entrar a carga.">📦 Exportar Item Set</button>
               <span id="cs-role-badge" class="pill pill-subtle">--</span>
             </div>
           </div>
@@ -363,7 +363,7 @@
       <!-- Fila 1 Coach First: Hero 🎯 Misión Prioritaria (60%) + Resumen de partida & ▾ Rendimiento (40%) -->
       <div class="live-hero-card">
         <div class="live-hero-top">
-          <div id="live-mission-hero" class="lh-mission-main">
+          <div id="live-mission-hero" class="lh-mission-main" data-tip-title="Misión Prioritaria (5 partidas)" data-tip="Tu objetivo activo de entrenamiento en tu rol principal. Seguimiento 100% pasivo; el progreso oficial se confirma al terminar vía Match-V5.">
             <div class="lh-mission-hdr">
               <span class="lh-mission-kicker">🎯 Misión Prioritaria</span>
               <span id="live-mission-step" class="pill pill-gold lh-mission-step">--</span>
@@ -389,7 +389,7 @@
               <span class="lh-kpi"><strong id="live-vision-gold">--</strong></span>
             </div>
             <div class="lh-summary-actions">
-              <button type="button" id="btn-toggle-live-perf" class="btn-chip lh-toggle-btn" onclick="toggleLivePerformance()" aria-expanded="false">▾ Rendimiento (5)</button>
+              <button type="button" id="btn-toggle-live-perf" class="btn-chip lh-toggle-btn" onclick="toggleLivePerformance()" aria-expanded="false" data-tip-title="Rendimiento (5 indicadores)" data-tip="Despliega tu checklist en vivo de 5 indicadores (Pool, Muertes, CS/m, KP% y Visión), separado de tu Misión 5p.">▾ Rendimiento (5)</button>
             </div>
           </div>
         </div>
@@ -403,7 +403,7 @@
           <div class="card-header">
             <h2>Build Dinámica en Vivo</h2>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <button id="btn-apply-itemset" class="btn btn-secondary" style="padding:4px 10px;font-size:0.76rem;" onclick="applyItemSetToLoL()" title="Guarda esta build como '[EloForge] Build actual' sin borrar tus sets">📦 Exportar Item Set</button>
+              <button id="btn-apply-itemset" class="btn btn-secondary" style="padding:4px 10px;font-size:0.76rem;" onclick="applyItemSetToLoL()" data-tip-title="Exportar Item Set" data-tip="Guarda esta build dinámica como '[EloForge] Build actual' en la tienda de LoL sin borrar tus otros sets.">📦 Exportar Item Set</button>
               <span id="build-style-pill" class="pill pill-cyan">Estilo: --</span>
             </div>
           </div>
@@ -453,8 +453,8 @@
       <div class="card-header">
         <h2>Fase 3 · Historial de Partidas</h2>
         <div class="block-progress-wrap">
-          <span id="mission-hist-badge" class="pill pill-gold hidden">🎯 Misión 5p · 0/5</span>
-          <span id="block-adherence-badge" class="pill pill-green hidden">Cumplimiento: --</span>
+          <span id="mission-hist-badge" class="pill pill-gold hidden" data-tip-title="Progreso de Misión (5p)" data-tip="Partidas clasificatorias válidas contadas en tu Misión Prioritaria actual (solo en tu rol principal y cola activa).">🎯 Misión 5p · 0/5</span>
+          <span id="block-adherence-badge" class="pill pill-green hidden" data-tip-title="Cumplimiento de Metas" data-tip="Porcentaje de metas individuales (Pool, Muertes, CS/m y KP%) cumplidas en las partidas visibles.">Cumplimiento: --</span>
           <span id="total-games-label" class="muted">0 partidas</span>
         </div>
       </div>
@@ -468,7 +468,7 @@
           <button class="btn-chip" id="qtab-aram" onclick="selectQueue('ARAM')">ARAM <span id="qcnt-aram">(0)</span></button>
         </div>
         <div style="display:flex;gap:6px;">
-          <button class="btn-chip active" id="hscope-block" onclick="setHistoryScope('block')" title="Muestra solo tus últimas 3 partidas de esta cola (tu sesión actual)">Últimas 3</button>
+          <button class="btn-chip active" id="hscope-block" onclick="setHistoryScope('block')" data-tip="Muestra solo tus últimas 3 partidas de esta cola (tu sesión actual).">Últimas 3</button>
           <button class="btn-chip" id="hscope-all" onclick="setHistoryScope('all')">Historial completo</button>
         </div>
       </div>
@@ -501,7 +501,7 @@
               <th>Campeón</th>
               <th class="num-col">Rol</th>
               <th class="num-col" data-tip="Nota EloForge (S+ a C) según KDA, control de muertes, CS/m y KP%">Nota</th>
-              <th class="num-col">Resultado / PL</th>
+              <th class="num-col" data-tip-title="Resultado / PL" data-tip="Victoria o Derrota y cambio exacto de Puntos de Liga capturado automáticamente al jugar con EloForge abierto.">Resultado / PL</th>
               <th class="num-col">K/D/A</th>
               <th class="num-col" data-tip="Súbditos farmeados por minuto (CS/m)">CS/m</th>
               <th class="num-col" data-tip="Porcentaje de participación en asesinatos del equipo (KP%)">KP%</th>

@@ -113,7 +113,8 @@ function renderStageSvg(key) {
 function renderSupportEvoHtml(evo) {
   if (!evo || !evo.name) return '';
   const ico = evo.icon ? `<img class="sup-evo-ico" src="${evo.icon}" alt="${evo.name}" />` : '';
-  return `${ico}<div class="sup-evo-body">
+  const evoTip = `Ítem evolucionado de Soporte que ocupa 1 de tus 6 slots de inventario (Misión Support 2026 reserva los Pinks aparte).`.replace(/"/g, '&quot;');
+  return `${ico}<div class="sup-evo-body" data-tip-title="Evolución Soporte · ${String(evo.name).replace(/"/g, '&quot;')}" data-tip="${evoTip}">
     <div class="sup-evo-title">🛡️ Evolución Soporte: <strong>${evo.name}</strong></div>
     <div class="sup-evo-reason">${evo.reason || ''}</div>
   </div>`;
@@ -665,15 +666,15 @@ function renderCoachFirstMatchHeader(g) {
 
   return `<div class="cf-post-grid">
     <div class="cf-post-card">
-      <div class="cf-post-lbl">🎯 Logro de entrenamiento</div>
+      <div class="cf-post-lbl" data-tip-title="Logro de entrenamiento" data-tip="Evalúa si cumpliste tu Misión Prioritaria (5p) en esta partida, independientemente de ganar o perder.">🎯 Logro de entrenamiento</div>
       <div class="cf-post-val">${habitHtml}</div>
     </div>
     <div class="cf-post-card">
-      <div class="cf-post-lbl">🏆 Resultado de partida</div>
+      <div class="cf-post-lbl" data-tip-title="Resultado de partida" data-tip="Victoria o Derrota junto a tu calificación FORGE (/100) basada en impacto real en la partida.">🏆 Resultado de partida</div>
       <div class="cf-post-val"><span class="${resCls}">${resLabel}</span> ${gradeTag}</div>
     </div>
     <div class="cf-post-card">
-      <div class="cf-post-lbl">💡 Aprendizaje para la próxima</div>
+      <div class="cf-post-lbl" data-tip-title="Aprendizaje para la próxima" data-tip="Conclusión accionable generada a partir de tus estadísticas y rol en esta partida.">💡 Aprendizaje para la próxima</div>
       <div class="cf-post-val cf-learning">${learningTxt}</div>
     </div>
   </div>`;
@@ -852,7 +853,7 @@ function renderMatchDetailHtml(g, matchId) {
     if (hasDmgData) statParts.push(`<span class="${clsPos(dDmg)}">${fmtSignedK(dDmg)} Daño</span>`);
     if (hasGoldData) statParts.push(`<span class="${clsPos(dGold)}">${fmtSignedK(dGold)} Oro</span>`);
     statParts.push(`<span class="${clsDeaths(dDeaths)}">${fmtSigned(dDeaths, ' Muertes')}</span>`);
-    duelStripHtml = `<div class="ef-duel-strip">
+    duelStripHtml = `<div class="ef-duel-strip" data-tip-title="Tu Duelo Directo" data-tip="Comparación directa de CS, Daño, Oro y Muertes frente a tu rival de la misma posición en esta partida.">
       <div class="ef-duel-title">⚔️ Tu duelo directo: ${meIco}<strong>${meP.champion}</strong> <span class="muted">vs</span> ${oppIco}<strong>${oppP.champion}</strong></div>
       <div class="ef-duel-stats">${statParts.join('<span class="muted">·</span>')}</div>
     </div>`;
@@ -932,7 +933,7 @@ function renderMatchDetailHtml(g, matchId) {
       const idealsHtml = ideals.length
         ? ideals.map(ip => {
             const ic = ip.icon ? `<img class="duel-ico" src="${ip.icon}" alt="${ip.name}" />` : '';
-            return `<span class="dr-ideal-chip" title="${(ip.reason || '').replace(/"/g, '&quot;')}">${ic}<strong>${ip.name}</strong></span>`;
+            return `<span class="dr-ideal-chip" data-tip-title="Alternativa ideal · ${String(ip.name || '').replace(/"/g, '&quot;')}" data-tip="${(ip.reason || '').replace(/"/g, '&quot;')}">${ic}<strong>${ip.name}</strong></span>`;
           }).join(' ')
         : '<span class="muted">--</span>';
       const sl = dr.stage_lines || {};
@@ -1142,8 +1143,19 @@ function renderChampSelect(data) {
   if (banCard && !isAramCs && ban && cs.is_ban_phase && !cs.my_ban_completed) {
     banCard.classList.remove('hidden');
     const banImg = ban.primary_icon ? `<img class="champ-icon-sm" src="${ban.primary_icon}" alt="${ban.primary}" /> ` : '';
-    document.getElementById('ban-primary').innerHTML = `${banImg}Banea ${ban.primary}`;
-    document.getElementById('ban-alt').textContent = ban.alt ? `(Alt: ${ban.alt})` : '';
+    const banPrimEl = document.getElementById('ban-primary');
+    banPrimEl.innerHTML = `${banImg}Banea ${ban.primary}`;
+    banPrimEl.setAttribute('data-tip-title', `Ban recomendado: ${ban.primary}`);
+    banPrimEl.setAttribute('data-tip', ban.reason || 'Prioriza tu peor matchup personal o el counter más peligroso de tu campeón/rol.');
+    const banAltEl = document.getElementById('ban-alt');
+    banAltEl.textContent = ban.alt ? `(Alt: ${ban.alt})` : '';
+    if (ban.alt) {
+      banAltEl.setAttribute('data-tip-title', `Ban alternativo: ${ban.alt}`);
+      banAltEl.setAttribute('data-tip', 'Segunda opción recomendada si tu equipo o el rival ya bloquearon el ban principal.');
+    } else {
+      banAltEl.removeAttribute('data-tip-title');
+      banAltEl.removeAttribute('data-tip');
+    }
     document.getElementById('ban-reason').textContent = ban.reason;
   } else if (banCard) {
     banCard.classList.add('hidden');
@@ -1180,6 +1192,10 @@ function renderChampSelect(data) {
         qfEl.textContent = cp.queue_focus_label;
         qfEl.classList.remove('hidden', 'is-solo', 'is-flex');
         qfEl.classList.add(cp.queue_focus === 'flex' ? 'is-flex' : 'is-solo');
+        qfEl.setAttribute('data-tip-title', cp.queue_focus === 'flex' ? 'Flexible · Enfoque de equipo' : 'SoloQ · Enfoque individual');
+        qfEl.setAttribute('data-tip', cp.queue_focus === 'flex'
+          ? 'En Flexible prioriza sinergia de equipo, engage/peel coordinado y respuesta estructural al draft enemigo.'
+          : 'En Solo/Dúo prioriza capacidad 1v9, ventaja individual de línea y tu dominio personal.');
       } else {
         qfEl.classList.add('hidden');
       }
@@ -1194,8 +1210,19 @@ function renderChampSelect(data) {
 
     const meterEl = document.getElementById('cp-comp-meter');
     if (meterEl && Array.isArray(cp.comp_meter)) {
+      const compDesc = {
+        ad: 'Daño Físico (AD) para presionar objetivos y obligar al rival a comprar Armadura.',
+        ap: 'Daño Mágico (AP) para evitar que el rival acumule solo Armadura barata.',
+        frontline: 'Frontline / Aguante para absorber daño y abrir espacio en teamfights.',
+        cc: 'Control de Masas (CC) para iniciar peleas, hacer peel o frenar asesinos.',
+      };
       meterEl.innerHTML = cp.comp_meter
-        .map(m => `<span class="comp-pill ${m.ok ? 'ok' : 'miss'}">${m.ok ? '✓' : '!'} ${m.label}</span>`)
+        .map(m => {
+          const k = String(m.label || '').trim().toLowerCase();
+          const base = compDesc[k] || `Elemento táctico (${m.label}) de la composición aliada.`;
+          const stTxt = m.ok ? 'Ya cubierto en tu equipo.' : 'Falta en tu equipo — prioriza cubrirlo si encaja con tu pool.';
+          return `<span class="comp-pill ${m.ok ? 'ok' : 'miss'}" data-tip-title="Composición · ${m.label}" data-tip="${base} ${stTxt}">${m.ok ? '✓' : '!'} ${m.label}</span>`;
+        })
         .join('');
     }
 
@@ -1205,13 +1232,22 @@ function renderChampSelect(data) {
         const g = opt.grade || 'A';
         sEl.textContent = `${g} · ${opt.score}`;
         sEl.className = 'draft-grade ' + (g.startsWith('S') ? 'grade-s' : (g === 'A' ? 'grade-a' : 'grade-b'));
+        sEl.setAttribute('data-tip-title', `Nota global de Draft (${g} · ${opt.score}/100)`);
+        sEl.setAttribute('data-tip', 'Combina Counter, Sinergia y Dominio ponderados según la cola actual (SoloQ o Flexible).');
       }
       const bEl = document.getElementById(barsId);
       if (bEl && Array.isArray(opt.factors)) {
+        const factorDesc = {
+          counter: 'Ventaja de enfrentamiento frente a los campeones enemigos revelados en este draft.',
+          sinergia: 'Qué tan bien encaja el pick con tus aliados (balance AD/AP, frontline, CC y combo).',
+          dominio: 'Tu experiencia y rendimiento personal con este campeón en tus partidas recientes.',
+        };
         bEl.innerHTML = opt.factors.map(f => {
           const v = Math.max(0, Math.min(100, Number(f.val) || 0));
           const col = v >= 85 ? '#2ecc71' : (v >= 70 ? '#5383e8' : '#e84057');
-          return `<div class="dbar-item">
+          const fk = String(f.label || '').trim().toLowerCase();
+          const fDesc = factorDesc[fk] || `Puntuación de ${f.label} para este campeón en el draft actual.`;
+          return `<div class="dbar-item" data-tip-title="${f.label} · ${v}/100" data-tip="${fDesc}">
             <div class="dbar-top"><span>${f.label}</span><span>${v}</span></div>
             <div class="dbar-track"><div class="dbar-fill" style="width:${v}%;background:${col};"></div></div>
           </div>`;
@@ -1265,11 +1301,11 @@ function renderChampSelect(data) {
         const img = ex.icon ? `<img class="champ-icon-xs" style="margin-right:0;" src="${ex.icon}" alt="${ex.pick}" />` : '';
         const isSel = prevName && String(ex.pick || '').toLowerCase() === prevName ? ' is-previewing' : '';
         const safeArg = String(ex.pick || '').replace(/'/g, "\\'");
-        return `<div class="cp-extra-row${isSel}" onclick="previewDraftChamp('${safeArg}')" title="Clic para previsualizar Runas, Habilidades y Hechizos">
+        return `<div class="cp-extra-row${isSel}" onclick="previewDraftChamp('${safeArg}')">
           <div class="cp-extra-left">
             ${img}
             <strong>${ex.pick}</strong>
-            <span class="draft-grade ${gCls}" style="font-size:0.68rem;padding:1px 6px;">${g}</span>
+            <span class="draft-grade ${gCls}" style="font-size:0.68rem;padding:1px 6px;" data-tip-title="Nota global de Draft (${g})" data-tip="Calificación de esta alternativa combinando Counter, Sinergia y Dominio.">${g}</span>
             <span class="cp-extra-tag">${ex.tag || 'Alternativa'}</span>
           </div>
           <div class="cp-extra-reason">${ex.reason || ''}</div>
@@ -1300,7 +1336,8 @@ function renderChampSelect(data) {
     if (enemyIconSrc) {
       csEnemiesEl.innerHTML = `<span class="enemy-chips-row">${enemyIconSrc.map(en => {
         const img = en.icon ? `<img class="champ-icon-xs" style="margin-right:0;" src="${en.icon}" alt="${en.name}" />` : '';
-        return `<span class="enemy-chip">${img}${en.name}</span>`;
+        const enName = String(en.name || '').replace(/"/g, '&quot;');
+        return `<span class="enemy-chip" data-tip-title="Rival en Draft · ${enName}" data-tip="Campeón ya revelado en el equipo enemigo; EloForge adapta runas, hechizos y counters a este draft.">${img}${en.name}</span>`;
       }).join('')}</span>`;
     } else {
       csEnemiesEl.textContent = cs.enemies.join(', ');
@@ -1313,15 +1350,41 @@ function renderChampSelect(data) {
   if (csQuest && !isAramCs && activeRoleQuest) {
     csQuest.classList.remove('hidden');
     csQuest.textContent = activeRoleQuest.badge;
-    csQuest.title = activeRoleQuest.reward;
+    csQuest.removeAttribute('title');
+    csQuest.setAttribute('data-tip-title', activeRoleQuest.badge || 'Misión de Rol 2026');
+    csQuest.setAttribute('data-tip', activeRoleQuest.reward || 'Recompensa de misión de rol de la Temporada 2026.');
   } else if (csQuest) {
     csQuest.classList.add('hidden');
   }
 
   // Habilitar/ocultar botones LCU de Champ Select: solo activos cuando hay campeón elegido o previsualizado
+  const lcuBtnTips = {
+    'btn-apply-spells': {
+      t: 'Aplicar Hechizos en LoL',
+      on: 'Aplica los hechizos recomendados en tu cliente de LoL respetando tu tecla de Destello.',
+      off: 'Deshabilitado en Sin elegir: pre-selecciona un campeón en LoL o haz clic en una recomendación para habilitarlo.',
+    },
+    'btn-apply-runes': {
+      t: 'Aplicar Runas en LoL',
+      on: 'Envía esta página de runas (primaria, secundaria y fragmentos) directo a tu cliente de LoL vía LCU.',
+      off: 'Deshabilitado en Sin elegir: pre-selecciona un campeón en LoL o haz clic en una recomendación para habilitarlo.',
+    },
+    'btn-cs-apply-itemset': {
+      t: 'Exportar Item Set',
+      on: "Guarda la build recomendada como '[EloForge] Build actual' en la tienda de LoL antes de entrar a carga.",
+      off: 'Deshabilitado en Sin elegir: pre-selecciona un campeón en LoL o haz clic en una recomendación para habilitarlo.',
+    },
+  };
   ['btn-apply-spells', 'btn-apply-runes', 'btn-cs-apply-itemset'].forEach(bid => {
     const bEl = document.getElementById(bid);
-    if (bEl) bEl.disabled = !adv;
+    if (bEl) {
+      bEl.disabled = !adv;
+      const cfg = lcuBtnTips[bid];
+      if (cfg) {
+        bEl.setAttribute('data-tip-title', cfg.t);
+        bEl.setAttribute('data-tip', adv ? cfg.on : cfg.off);
+      }
+    }
   });
 
   if (!adv) {
@@ -1385,7 +1448,7 @@ function renderChampSelect(data) {
   if (Array.isArray(adv.summoner_icons) && adv.summoner_icons.length) {
     const imgs = adv.summoner_icons
       .filter(s => s.icon)
-      .map(s => `<img class="spell-icon" src="${s.icon}" alt="${s.name}" title="${s.name}" />`)
+      .map(s => `<img class="spell-icon" src="${s.icon}" alt="${s.name}" />`)
       .join('');
     sumEl.innerHTML = `<div class="spell-row">${imgs}<span>${adv.summoner.hechizo}</span></div>`;
   } else {
@@ -1483,10 +1546,14 @@ function renderChampSelect(data) {
       const itemsHtml = (list || []).slice(0, 5).map(c => {
         const hitCls = c.in_draft ? (type === 'weak' ? 'hit-weak' : 'hit-strong') : '';
         const badge = c.in_draft
-          ? `<span class="counter-hit-tag ${type}">${type === 'weak' ? '⚠ DRAFT' : '✓ DRAFT'}</span>`
+          ? `<span class="counter-hit-tag ${type}" data-tip-title="${type === 'weak' ? '⚠ Amenaza en Draft' : '✓ Ventaja en Draft'}" data-tip="${type === 'weak' ? `${c.name} ya fue pickeado por el rival y tiene ventaja contra tu campeón.` : `${c.name} ya fue pickeado por el rival y tu campeón tiene ventaja sobre él.`}">${type === 'weak' ? '⚠ DRAFT' : '✓ DRAFT'}</span>`
           : '';
         const ava = c.icon ? `<img class="counter-ava" src="${c.icon}" alt="${c.name}" />` : '';
-        return `<div class="counter-item ${hitCls}" title="${c.name}${c.in_draft ? ' (está en el equipo enemigo)' : ''}">
+        const cTitle = `${type === 'weak' ? 'Débil contra' : 'Fuerte contra'} · ${c.name}`.replace(/"/g, '&quot;');
+        const cBody = (type === 'weak'
+          ? (c.in_draft ? `${c.name} está en el equipo enemigo: juega con respeto y adapta runas/hechizos.` : `Matchup desfavorable para tu campeón en fase de líneas o teamfights.`)
+          : (c.in_draft ? `${c.name} está en el equipo enemigo: matchup favorable para buscar prioridad.` : `Matchup favorable para tu campeón en este rol.`)).replace(/"/g, '&quot;');
+        return `<div class="counter-item ${hitCls}" data-tip-title="${cTitle}" data-tip="${cBody}">
           ${ava}
           <div class="counter-name">${c.name}</div>
           ${badge}
@@ -1625,8 +1692,10 @@ function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0, extraActio
       pct = Math.max(0, Math.min(100, Math.round(((ownedGold + goldNow) / totalGold) * 100)));
     }
     if (pct !== null) {
-      const tipProg = totalGold > 0 ? `Progreso de oro hacia ${itemObj.name} (${totalGold}g)` : `Progreso de oro hacia ${itemObj.name}`;
-      goldProgHtml = `<div class="next-gold-prog" title="${tipProg}"><div class="next-gold-track"><div class="next-gold-fill" style="width:${pct}%"></div></div><span class="next-gold-pct">${pct}%</span></div>`;
+      const tipProg = totalGold > 0
+        ? `Oro actual en bolsillo + componentes ya comprados respecto al costo total de ${itemObj.name} (${totalGold}g).`
+        : `Progreso de oro acumulado hacia ${itemObj.name}.`;
+      goldProgHtml = `<div class="next-gold-prog" data-tip-title="Progreso hacia ${String(itemObj.name || 'ítem').replace(/"/g, '&quot;')} (${pct}%)" data-tip="${tipProg.replace(/"/g, '&quot;')}"><div class="next-gold-track"><div class="next-gold-fill" style="width:${pct}%"></div></div><span class="next-gold-pct">${pct}%</span></div>`;
     }
   }
   el.innerHTML = `<div class="build-item-main">${iconHtml}<span class="build-item-title">${itemObj.name}${tagHtml}</span>${inlineNextCompHtml}${extraActionHtml}<span class="item-status ${stClass}"${statusTip}>${compactStatusLabel}</span></div>${recipeHtml}${goldProgHtml}`;
@@ -1911,6 +1980,8 @@ function renderLiveGame(data) {
         k === 'R' ? `<span class="sk-r-pill">${idx + 1}:R</span>` : `${idx + 1}:${k}`
       ).join(' · ');
       liveSkillEl.innerHTML = `<strong>Habilidades (${sk.max}):</strong> <span class="sk-seq">${seqStr}</span>`;
+      liveSkillEl.setAttribute('data-tip-title', `Orden de Habilidades (${sk.max})`);
+      liveSkillEl.setAttribute('data-tip', `Secuencia recomendada de niveles 1 a 10 para priorizar ${sk.max} (subiendo R siempre en niveles 6, 11 y 16).`);
       liveSkillEl.classList.remove('hidden');
     } else {
       liveSkillEl.classList.add('hidden');
@@ -1973,6 +2044,8 @@ function renderLiveGame(data) {
     const dp = build.threats && build.threats.damage_profile;
     if (dp) {
       dmgBar.classList.remove('hidden');
+      dmgBar.setAttribute('data-tip-title', 'Balance de daño rival');
+      dmgBar.setAttribute('data-tip', `Distribución estimada del daño enemigo (${dp.ap_pct}% Mágico / ${dp.ad_pct}% Físico) usada para adaptar tus botas y resistencias.`);
       const resNote = build.threats.resistance_note_active || '';
       dmgBar.innerHTML = `
         <div class="dmg-prof-top">
@@ -2064,7 +2137,7 @@ function renderLiveGame(data) {
     if (e.is_bot) {
       scoutRowHtml = `<div class="scout-row"><span class="scout-bot">🤖 Bot</span></div>`;
     } else if (e.is_streamer_mode) {
-      scoutRowHtml = `<div class="scout-row"><span class="scout-streamer" title="Jugador con privacidad activa (Modo Streamer)">🔒 Modo Streamer</span></div>`;
+      scoutRowHtml = `<div class="scout-row"><span class="scout-streamer" data-tip-title="Modo Streamer" data-tip="Jugador con privacidad activa (respetamos su privacidad, 0 consultas a Riot API).">🔒 Modo Streamer</span></div>`;
     } else if (e.scout && e.scout.rank) {
       // Rango y 👥 Dúo/Premade visibles directo; WR%, partidas y etiquetas Peligro/Punto débil en #ef-tooltip (cero ruido/tilt)
       const wrTxt = (e.scout.wr !== null && e.scout.wr !== undefined) ? `${e.scout.wr}% WR (${e.scout.games}p)` : 'Sin WR';
@@ -2088,7 +2161,7 @@ function renderLiveGame(data) {
         <div class="enemy-cell-clean"${hoverTipAttr}>
           ${cIcon}
           <div>
-            <div><strong class="${isFed ? 'text-bad' : ''}">${isTopFed ? '🔥 ' : ''}${e.champion}</strong> <span class="dmg-tag ${dmgClass}">${dmg}</span></div>
+            <div><strong class="${isFed ? 'text-bad' : ''}">${isTopFed ? '🔥 ' : ''}${e.champion}</strong> <span class="dmg-tag ${dmgClass}" data-tip-title="Perfil de daño · ${dmg}" data-tip="${dmg === 'AP' ? 'Daño principalmente Mágico (AP): se mitiga con Resistencia Mágica.' : 'Daño principalmente Físico (AD): se mitiga con Armadura.'}">${dmg}</span></div>
             ${scoutRowHtml}
           </div>
         </div>
@@ -2178,6 +2251,8 @@ function renderLiveGame(data) {
   if (pgBox && pgList) {
     if (!isAramLive && pgItems.length > 0) {
       if (pgHdr) pgHdr.textContent = pgOpp ? `📌 Plan Pre-Partida · vs. ${pgOpp}` : '📌 Plan Pre-Partida';
+      pgBox.setAttribute('data-tip-title', 'Plan Pre-Partida (Estático)');
+      pgBox.setAttribute('data-tip', 'Claves conceptuales preparadas en Champ Select antes de entrar a la partida (100% pasivo, sin recálculo en vivo).');
       pgList.innerHTML = pgItems.map(txt => `<li>${txt}</li>`).join('');
       pgBox.classList.remove('hidden');
     } else {
@@ -2622,11 +2697,11 @@ function renderBlock(block) {
     if (g.Resultado === 'V') {
       resCellHtml = lpRaw
         ? `<span class="res-lp-badge res-win">Victoria ${lpRaw} PL</span>`
-        : `<span class="lp-plus" title="${noLpTip}">Victoria</span>`;
+        : `<span class="lp-plus" data-tip-title="Resultado / PL" data-tip="${noLpTip}">Victoria</span>`;
     } else if (g.Resultado === 'D') {
       resCellHtml = lpRaw
         ? `<span class="res-lp-badge res-loss">Derrota ${lpRaw} PL</span>`
-        : `<span class="lp-minus" title="${noLpTip}">Derrota</span>`;
+        : `<span class="lp-minus" data-tip-title="Resultado / PL" data-tip="${noLpTip}">Derrota</span>`;
     } else if (lpRaw) {
       const isLoss = lpRaw.startsWith('-');
       const lbl = isLoss ? 'Derrota' : 'Victoria';
@@ -2635,7 +2710,7 @@ function renderBlock(block) {
     const gr = g.grade || 'B';
     const grCls = gr.startsWith('S') ? 'mgrade-s' : (gr === 'A' ? 'mgrade-a' : (gr === 'C' ? 'mgrade-c' : 'mgrade-b'));
     const hasNote = Boolean(g.note && (g.note.text || (Array.isArray(g.note.tags) && g.note.tags.length)));
-    const noteBadge = hasNote ? ' <span class="note-badge-ico" title="Partida con nota en tu bitácora">📝</span>' : '';
+    const noteBadge = hasNote ? ' <span class="note-badge-ico" data-tip="Partida con nota guardada en tu bitácora">📝</span>' : '';
     const mRowBadge = g.mission_tag === 'counted'
       ? ' <span class="mission-row-pill ok" data-tip="Esta partida contó en tu Misión Prioritaria (5p)">✓ Misión</span>'
       : (g.mission_tag === 'pending'
@@ -2651,11 +2726,11 @@ function renderBlock(block) {
       visCellHtml = `${g.Vision}${pinkPart}`;
     }
     return `
-      <tr class="match-row-click" onclick="toggleMatchDetail('${matchId}')" title="Clic para ver la revisión post-partida, nota y detalle 5v5">
+      <tr class="match-row-click" onclick="toggleMatchDetail('${matchId}')">
         <td>${g.Fecha}</td>
         <td><span class="hist-champ-cell">${cIcon}<strong>${g.Champ}</strong>${noteBadge}${mRowBadge}</span></td>
         <td class="num-col"><span class="role-tag">${formatRoleLabel(g.Rol)}</span></td>
-        <td class="num-col"><span class="mgrade ${grCls}">${gr}</span></td>
+        <td class="num-col"><span class="mgrade ${grCls}" data-tip-title="Nota FORGE (${gr})" data-tip="Calificación EloForge (S+ a C) unificada con la escala FORGE (/100) del detalle 5v5.">${gr}</span></td>
         <td class="num-col">${resCellHtml}</td>
         <td class="num-col"><span class="k-num">${g.K}</span> / <span class="d-num">${g.D}</span> / <span class="a-num">${g.A}</span></td>
         <td class="num-col">${g.CS_min}</td>
@@ -2665,7 +2740,7 @@ function renderBlock(block) {
         <td class="num-col">${tHtml}</td>
         <td class="arr-col muted">
           <span class="hist-row-actions">
-            <button type="button" class="hist-del-btn" onclick="deleteHistoryMatch(event, '${String(g.match_key || '').replace(/'/g, "\\'")}', '${String(g.Fecha || '').replace(/'/g, "\\'")}', '${String(g.Champ || '').replace(/'/g, "\\'")}')" title="Eliminar esta partida del historial local">🗑️</button>
+            <button type="button" class="hist-del-btn" onclick="deleteHistoryMatch(event, '${String(g.match_key || '').replace(/'/g, "\\'")}', '${String(g.Fecha || '').replace(/'/g, "\\'")}', '${String(g.Champ || '').replace(/'/g, "\\'")}')" data-tip="Eliminar esta partida del historial local">🗑️</button>
             <span id="md-arr-${matchId}">${isOpen ? '▴' : '▾'}</span>
           </span>
         </td>
@@ -3067,8 +3142,8 @@ function renderIdleDashboard(prof) {
     if (prof.player_style && prof.player_style.archetype) {
       const ps = prof.player_style;
       const styleBody = (ps.current_style && ps.what_to_improve)
-        ? `<div class="style-split-row"><span class="style-tag-cur">Tu estilo actual:</span> ${ps.current_style}</div>
-           <div class="style-split-row"><span class="style-tag-imp">Qué mejorar:</span> ${ps.what_to_improve}</div>`
+        ? `<div class="style-split-row"><span class="style-tag-cur" data-tip-title="Tu estilo actual" data-tip="Patrón de juego detectado en tus partidas recientes de tu rol principal.">Tu estilo actual:</span> ${ps.current_style}</div>
+           <div class="style-split-row"><span class="style-tag-imp" data-tip-title="Qué mejorar" data-tip="Ajuste prioritario para subir tu consistencia e impacto en tu rol principal.">Qué mejorar:</span> ${ps.what_to_improve}</div>`
         : `<div class="muted" style="font-size:0.86rem;margin-top:4px;">${ps.tactical_note || ''}</div>`;
       inner += `<div class="plan-box" style="margin-bottom:10px;padding:12px 14px;">
         <div style="font-weight:700;font-size:0.95rem;color:#8ab4f8;">${ps.archetype}</div>
@@ -3086,12 +3161,20 @@ function renderIdleDashboard(prof) {
   }
 
   const rolePill = document.getElementById('dash-role-pill');
-  if (rolePill) rolePill.textContent = `MAIN ${formatRoleLabel(prof.main_role)}`;
+  if (rolePill) {
+    const mainLbl = formatRoleLabel(prof.main_role);
+    rolePill.textContent = `MAIN ${mainLbl}`;
+    rolePill.setAttribute('data-tip-title', `Rol Principal · ${mainLbl}`);
+    rolePill.setAttribute('data-tip', 'Tus métricas del Hero, Radar GPI y Misión 5p se aíslan a este rol para evitar distorsión por autofills.');
+  }
   const secRolePill = document.getElementById('dash-sec-role-pill');
   const dashSecRole = prof.secondary_role || (Array.isArray(prof.roles_breakdown) && prof.roles_breakdown.length >= 2 && Number(prof.roles_breakdown[1].games) >= 2 ? prof.roles_breakdown[1].role : null);
   if (secRolePill) {
     if (dashSecRole && formatRoleLabel(dashSecRole) !== formatRoleLabel(prof.main_role)) {
-      secRolePill.textContent = `SEC ${formatRoleLabel(dashSecRole)}`;
+      const secLbl = formatRoleLabel(dashSecRole);
+      secRolePill.textContent = `SEC ${secLbl}`;
+      secRolePill.setAttribute('data-tip-title', `Rol Secundario · ${secLbl}`);
+      secRolePill.setAttribute('data-tip', 'Segundo rol más jugado en esta cola (no altera las métricas calibradas de tu rol principal).');
       secRolePill.classList.remove('hidden');
     } else {
       secRolePill.classList.add('hidden');
@@ -3313,7 +3396,7 @@ function renderIdleDashboard(prof) {
         const wr = Number(p.wr_pct) || 0;
         const wrCol = wr >= 55 ? '#10b981' : (wr < 45 ? '#e84057' : '#f3f4f8');
         const ava = p.icon ? `<img class="pw-avatar" src="${p.icon}" alt="${p.name}" />` : '';
-        return `<div class="pw-row">
+        return `<div class="pw-row" data-tip-title="Sinergia · ${String(p.name || '').replace(/"/g, '&quot;')}" data-tip="Partidas jugadas juntos en esta cola: ${p.wins}V - ${p.losses}D (${wr.toFixed(1)}% WR).">
           <div class="pw-left">
             ${ava}
             <div class="pw-name">${p.name}</div>
@@ -3334,8 +3417,8 @@ function renderIdleDashboard(prof) {
     const hots = Array.isArray(prof.hot_champs) ? prof.hot_champs : [];
     const colds = Array.isArray(prof.cold_champs) ? prof.cold_champs : [];
     const chips = [
-      ...hots.map(c => `<span class="tag-pill tag-good">🔥 ${c}</span>`),
-      ...colds.map(c => `<span class="tag-pill tag-bad">❄️ Evitar: ${c}</span>`),
+      ...hots.map(c => `<span class="tag-pill tag-good" data-tip-title="Pick En Forma · ${String(c).replace(/"/g, '&quot;')}" data-tip="Campeón con rendimiento positivo en tu historial reciente; priorízalo para escalar PL.">🔥 ${c}</span>`),
+      ...colds.map(c => `<span class="tag-pill tag-bad" data-tip-title="Pick Frío · ${String(c).replace(/"/g, '&quot;')}" data-tip="Campeón con bajo winrate reciente que te está restando PL; conviene evitarlo en ranked.">❄️ Evitar: ${c}</span>`),
     ];
     const planTxt = prof.pool_plan || 'Mantén tu pool enfocado en 2–3 campeones principales con más de 50% WR.';
     poolEl.innerHTML = `
@@ -3608,15 +3691,15 @@ function renderIdleDashboard(prof) {
 
     habBody.innerHTML = `<div class="habit-grid">
       <div class="habit-col">
-        <div class="habit-col-title">📈 Evolución Real</div>
+        <div class="habit-col-title" data-tip-title="Evolución Real" data-tip="Compara la mitad más reciente de tu historial local en tu rol principal contra la mitad anterior.">📈 Evolución Real</div>
         ${evoHtml}
       </div>
       <div class="habit-col">
-        <div class="habit-col-title">⚔️ Tus Matchups Personales</div>
+        <div class="habit-col-title" data-tip-title="Matchups Personales" data-tip="Rivales directos con los que más pierdes (Candidatos a Ban) o más ganas en tu historial local.">⚔️ Tus Matchups Personales</div>
         ${muHtml}
       </div>
       <div class="habit-col">
-        <div class="habit-col-title">🔋 Salud de Sesión (4h)</div>
+        <div class="habit-col-title" data-tip-title="Salud de Sesión (4h)" data-tip="Evalúa tu racha y ritmo de partidas en las últimas 4 horas para detectar fatiga o tilt a tiempo.">🔋 Salud de Sesión (4h)</div>
         ${sessHtml}
       </div>
     </div>`;
@@ -4189,15 +4272,12 @@ async function submitFeedback() {
       return;
     }
     if (data.discord_sent) {
-      statusEl.textContent = `✅ Enviado a Discord${_fbImageBlob ? ' con captura' : ''} y guardado en feedback/${data.saved_file}`;
+      statusEl.textContent = '✅ ¡Gracias! Tu feedback fue enviado correctamente.';
       statusEl.style.color = '#6ee7b7';
       clearFeedbackImage();
       setTimeout(() => closeModal('modal-feedback'), 1800);
     } else {
-      const reason = data.discord_error
-        ? `No se pudo enviar a Discord (${data.discord_error}). Guardado localmente en feedback/${data.saved_file}.`
-        : `Guardado localmente en feedback/${data.saved_file} (Discord no configurado).`;
-      statusEl.textContent = `⚠️ ${reason}`;
+      statusEl.textContent = '⚠️ No pudimos enviar tu feedback en este momento. Intenta nuevamente más tarde.';
       statusEl.style.color = '#fde047';
     }
   } catch (e) {
@@ -4327,7 +4407,7 @@ function renderRuneVariantBarAndBoard(fallbackMatrix, synergyNote = '') {
         const nodes = row.map(n => {
           if (n.active) activeNames.push(n.name);
           const cls = `rb-node ${isKey ? 'key' : ''} ${n.active ? (isSec ? 'active sec' : 'active') : 'dim'}`;
-          return `<div class="${cls}" title="${n.name}">${n.icon ? `<img src="${n.icon}" alt="${n.name}" loading="lazy" />` : ''}</div>`;
+          return `<div class="${cls}" data-rune-name="${String(n.name || '').replace(/"/g, '&quot;')}">${n.icon ? `<img src="${n.icon}" alt="${n.name}" loading="lazy" />` : ''}</div>`;
         }).join('');
         return `<div class="rb-row">${nodes}</div>`;
       }).join('');
@@ -4338,7 +4418,7 @@ function renderRuneVariantBarAndBoard(fallbackMatrix, synergyNote = '') {
       const nodes = row.map(n => {
         if (n.active) shardNames.push(n.name);
         const cls = `rb-node shard ${n.active ? 'active' : 'dim'}`;
-        return `<div class="${cls}" title="${n.name}">${n.icon ? `<img src="${n.icon}" alt="${n.name}" loading="lazy" />` : ''}</div>`;
+        return `<div class="${cls}" data-rune-name="${String(n.name || '').replace(/"/g, '&quot;')}">${n.icon ? `<img src="${n.icon}" alt="${n.name}" loading="lazy" />` : ''}</div>`;
       }).join('');
       return `<div class="rb-row">${nodes}</div>`;
     }).join('');
@@ -4580,12 +4660,19 @@ const _EF_METRIC_TIPS = {
   'daño / oro': { t: 'Conversión Daño / Oro', d: 'Cuánto daño a campeones generas por cada moneda de oro obtenida. ≥ 1.0x indica buena eficiencia.' },
   'daño/oro': { t: 'Conversión Daño / Oro', d: 'Cuánto daño a campeones generas por cada moneda de oro obtenida. ≥ 1.0x indica buena eficiencia.' },
   'dpm': { t: 'DPM (Daño por Minuto)', d: 'Daño promedio infligido a campeones enemigos por cada minuto de partida.' },
+  'daño / min': { t: 'DPM (Daño por Minuto)', d: 'Daño promedio infligido a campeones enemigos por cada minuto de partida.' },
   'gpm': { t: 'GPM (Oro por Minuto)', d: 'Oro promedio ganado por minuto entre farm, placas, objetivos y asesinatos.' },
+  'oro / min': { t: 'GPM (Oro por Minuto)', d: 'Oro promedio ganado por minuto entre farm, placas, objetivos y asesinatos.' },
   '% daño': { t: 'Cuota de Daño del Equipo', d: 'Porcentaje del daño total a campeones de tu equipo que aportas en promedio.' },
+  '% daño equipo': { t: 'Cuota de Daño del Equipo', d: 'Porcentaje del daño total a campeones de tu equipo que aportas en promedio.' },
   '% oro': { t: 'Cuota de Oro del Equipo', d: 'Porcentaje del oro total de tu equipo que concentras en promedio.' },
+  '% oro equipo': { t: 'Cuota de Oro del Equipo', d: 'Porcentaje del oro total de tu equipo que concentras en promedio.' },
   'kp%': { t: 'Kill Participation (KP%)', d: 'Porcentaje de los asesinatos de tu equipo en los que participaste (kills + asistencias).' },
+  'kda': { t: 'Ratio KDA', d: 'Relación (Asesinatos + Asistencias) dividido por Muertes en tus partidas recientes del rol principal.' },
   'visión': { t: 'Visión & Pinks', d: 'Puntuación de visión total y Centinelas de Control (Pinks) comprados.' },
+  'visión (sup)': { t: 'Visión (Soporte)', d: 'Puntuación promedio de visión generada por partida en Soporte (wards colocados, despejados y Pinks).' },
   'visión/p': { t: 'Visión por Partida', d: 'Puntuación promedio de visión generada por partida (wards colocados y despejados).' },
+  'cs / oro': { t: 'CS / Oro Total', d: 'Súbditos/monstruos totales (y CS/min) junto al oro acumulado en la partida.' },
   'placas/p': { t: 'Placas de Torre / Partida', d: 'Placas de torre promedio derribadas antes del minuto 14.' },
   'daño torres': { t: 'Daño a Estructuras', d: 'Daño promedio infligido a torres e inhibidores para convertir peleas en mapa.' },
   'muertes 0–14m': { t: 'Muertes en Early Game', d: 'Promedio de muertes antes del minuto 14 (fase de líneas).' },
@@ -4631,21 +4718,33 @@ function _resolveTooltipContent(target) {
     }
   }
 
-  // 4) Runas (perk-images/... en Fase 1 y 5v5)
-  const runeImg = target.closest('img.rb-ico, img.op-mini-ico.round');
-  if (runeImg && meta && meta.runes) {
-    const src = String(runeImg.getAttribute('src') || '');
-    const idx = src.toLowerCase().indexOf('perk-images/');
-    if (idx >= 0) {
-      const key = src.slice(idx).toLowerCase();
-      if (meta.runes[key]) return { title: meta.runes[key].n, gold: 0, body: meta.runes[key].d || '' };
+  // 4) Runas y fragmentos (perk-images/... en tablero 3x4 de Fase 1 y 5v5)
+  const runeNode = target.closest('.rb-node');
+  const runeImg = target.closest('img.rb-ico, img.op-mini-ico.round, .rb-node img') || (runeNode ? runeNode.querySelector('img') : null);
+  if (runeImg || runeNode) {
+    if (runeImg && meta && meta.runes) {
+      const src = String(runeImg.getAttribute('src') || '');
+      const idx = src.toLowerCase().indexOf('perk-images/');
+      if (idx >= 0) {
+        const key = src.slice(idx).toLowerCase();
+        if (meta.runes[key]) return { title: meta.runes[key].n, gold: 0, body: meta.runes[key].d || '' };
+      }
+      const alt = String(runeImg.getAttribute('alt') || '').trim().toLowerCase();
+      if (alt && meta.runes[alt]) return { title: meta.runes[alt].n, gold: 0, body: meta.runes[alt].d || '' };
     }
-    const alt = String(runeImg.getAttribute('alt') || '').trim().toLowerCase();
-    if (alt && meta.runes[alt]) return { title: meta.runes[alt].n, gold: 0, body: meta.runes[alt].d || '' };
+    const rName = String((runeNode && runeNode.getAttribute('data-rune-name')) || (runeImg && runeImg.getAttribute('alt')) || '').trim();
+    if (rName) {
+      const isShard = runeNode && runeNode.classList.contains('shard');
+      return {
+        title: rName,
+        gold: 0,
+        body: isShard ? 'Fragmento de estadísticas para ajustar daño, velocidad o aguante en fase de líneas.' : 'Runa oficial del árbol seleccionado.',
+      };
+    }
   }
 
-  // 5) Etiquetas de métricas clave (FORGE, CS@10, GD@15, Daño/Oro, DPM, GPM, KP%, Visión)
-  const metricEl = target.closest('.op-table thead th, .mm-stat-lbl, .kpi-label, .mm-kpi-lbl');
+  // 5) Etiquetas de métricas clave (FORGE, CS@10, GD@15, Daño/Oro, DPM, GPM, KP%, Visión, KDA)
+  const metricEl = target.closest('.op-table thead th, .mm-stat-lbl, .kpi-label, .kpi-lbl, .mm-kpi-lbl');
   if (metricEl) {
     const txt = String(metricEl.textContent || '').trim().toLowerCase();
     if (_EF_METRIC_TIPS[txt]) {
@@ -4663,6 +4762,9 @@ function initEloForgeTooltips() {
   _loadTooltipsMeta();
 
   let activeTarget = null;
+  let showTimer = null;
+  let lastPointer = { clientX: 0, clientY: 0 };
+  const HOVER_DELAY_MS = 120;
 
   function positionTip(ev) {
     const pad = 12;
@@ -4680,8 +4782,20 @@ function initEloForgeTooltips() {
   }
 
   function hideTip() {
+    if (showTimer) { clearTimeout(showTimer); showTimer = null; }
     activeTarget = null;
     tipBox.classList.add('hidden');
+  }
+
+  function renderTip(info, ptr) {
+    const goldHtml = info.gold > 0 ? `<span class="ef-tt-gold">💰 ${info.gold}g</span>` : '';
+    const headHtml = info.title
+      ? `<div class="ef-tt-head"><span class="ef-tt-title">${info.title}</span>${goldHtml}</div>`
+      : '';
+    const bodyHtml = info.body ? `<div class="ef-tt-body">${info.body}</div>` : '';
+    tipBox.innerHTML = headHtml + bodyHtml;
+    tipBox.classList.remove('hidden');
+    positionTip(ptr);
   }
 
   document.addEventListener('mouseover', (ev) => {
@@ -4690,18 +4804,18 @@ function initEloForgeTooltips() {
       hideTip();
       return;
     }
+    lastPointer = { clientX: ev.clientX, clientY: ev.clientY };
+    if (showTimer) { clearTimeout(showTimer); showTimer = null; }
     activeTarget = ev.target;
-    const goldHtml = info.gold > 0 ? `<span class="ef-tt-gold">💰 ${info.gold}g</span>` : '';
-    const headHtml = info.title
-      ? `<div class="ef-tt-head"><span class="ef-tt-title">${info.title}</span>${goldHtml}</div>`
-      : '';
-    const bodyHtml = info.body ? `<div class="ef-tt-body">${info.body}</div>` : '';
-    tipBox.innerHTML = headHtml + bodyHtml;
-    tipBox.classList.remove('hidden');
-    positionTip(ev);
+    showTimer = setTimeout(() => {
+      showTimer = null;
+      if (!activeTarget) return;
+      renderTip(info, lastPointer);
+    }, HOVER_DELAY_MS);
   });
 
   document.addEventListener('mousemove', (ev) => {
+    lastPointer = { clientX: ev.clientX, clientY: ev.clientY };
     if (!activeTarget || tipBox.classList.contains('hidden')) return;
     positionTip(ev);
   });

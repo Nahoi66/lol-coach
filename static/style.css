@@ -463,18 +463,18 @@ tr:last-child td { border-bottom: none; }
   border-collapse: collapse;
   table-layout: fixed;
 }
-.history-table col.col-fecha { width: 12.5%; }
-.history-table col.col-champ { width: 15.5%; }
-.history-table col.col-rol   { width: 6.5%; }
-.history-table col.col-nota  { width: 5.5%; }
-.history-table col.col-res   { width: 12.5%; }
-.history-table col.col-kda   { width: 9.5%; }
-.history-table col.col-csm   { width: 6.0%; }
-.history-table col.col-kp    { width: 6.0%; }
+.history-table col.col-fecha { width: 11.0%; }
+.history-table col.col-champ { width: 14.0%; }
+.history-table col.col-rol   { width: 6.0%; }
+.history-table col.col-nota  { width: 5.0%; }
+.history-table col.col-res   { width: 11.5%; }
+.history-table col.col-kda   { width: 9.0%; }
+.history-table col.col-csm   { width: 5.5%; }
+.history-table col.col-kp    { width: 5.5%; }
 .history-table col.col-vis   { width: 8.0%; }
-.history-table col.col-dur   { width: 7.0%; }
-.history-table col.col-tkt   { width: 8.5%; }
-.history-table col.col-arr   { width: 2.5%; }
+.history-table col.col-dur   { width: 6.5%; }
+.history-table col.col-tkt   { width: 12.5%; }
+.history-table col.col-arr   { width: 5.5%; }
 
 .history-table thead th {
   white-space: nowrap;
@@ -491,7 +491,8 @@ tr:last-child td { border-bottom: none; }
   text-overflow: ellipsis;
 }
 .history-table .num-col { text-align: center; }
-.history-table .arr-col { text-align: center; padding-left: 2px; padding-right: 6px; }
+.history-table .arr-col,
+.history-table tbody tr.match-row-click > td.arr-col { text-align: center; padding-left: 3px; padding-right: 4px; }
 .history-table .hist-champ-cell { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; max-width: 100%; overflow: hidden; }
 .history-table .hist-champ-cell strong { overflow: hidden; text-overflow: ellipsis; }
 .history-table .hist-vis-pink { color: #f472b6; font-size: 0.78rem; font-weight: 600; }
@@ -2896,17 +2897,44 @@ body.compact-mode .mm-metrics {
 .ef-tooltip {
   position: fixed;
   z-index: 9999;
-  max-width: 300px;
+  max-width: min(310px, calc(100vw - 24px));
   padding: 9px 12px;
   border-radius: 9px;
   background: #0c1425;
   border: 1px solid rgba(56, 189, 248, 0.45);
-  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.78), 0 0 0 1px rgba(226, 177, 91, 0.14) inset;
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.82), 0 0 0 1px rgba(226, 177, 91, 0.14) inset;
   color: #e2e8f0;
   font-size: 0.78rem;
   line-height: 1.42;
   pointer-events: none;
   transition: opacity 0.08s ease;
+}
+/* Indicador discreto de tooltip solo en métricas, notas y siglas (sin ensuciar tarjetas ni botones) */
+.draft-grade[data-tip],
+.dbar-item[data-tip],
+.mgrade[data-tip],
+.dmg-tag[data-tip],
+.comp-pill[data-tip],
+.kpi-lbl,
+.mm-stat-lbl,
+.mm-kpi-lbl,
+.history-table thead th[data-tip],
+.op-table thead th,
+.style-tag-cur[data-tip],
+.style-tag-imp[data-tip],
+.habit-col-title[data-tip],
+.cf-post-lbl[data-tip] {
+  cursor: help;
+}
+.dbar-item[data-tip] .dbar-top span:first-child,
+.kpi-lbl,
+.mm-stat-lbl,
+.mm-kpi-lbl,
+.history-table thead th[data-tip],
+.style-tag-cur[data-tip],
+.style-tag-imp[data-tip] {
+  text-decoration: underline dotted rgba(168, 176, 190, 0.45);
+  text-underline-offset: 3px;
 }
 .ef-tt-head {
   display: flex;
@@ -3129,7 +3157,10 @@ body.compact-mode .mm-metrics {
 .tk-ico-hit {
   display: inline-block;
   cursor: help;
-  padding: 0 1px;
+  padding: 0;
+  margin-right: 1px;
+  font-size: 0.82rem;
+  line-height: 1;
 }
 .op-kp-tip,
 .champ-sub-tip {
@@ -3228,7 +3259,7 @@ body.compact-mode .mm-metrics {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 5px;
+  gap: 3px;
 }
 .hist-del-btn {
   background: transparent;
@@ -5141,8 +5172,15 @@ body::before {
 }
 [data-theme="obsidian"] .ef-tooltip {
   background: #11141C;
-  border-color: rgba(212, 175, 99, 0.45);
+  border-color: rgba(212, 175, 99, 0.55);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.86), 0 0 0 1px rgba(212, 175, 99, 0.16) inset;
   color: #F5F3EE;
+}
+[data-theme="obsidian"] .ef-tt-title {
+  color: #D4AF63;
+}
+[data-theme="obsidian"] .ef-tt-body {
+  color: #D6DBE4;
 }
 
 /* ============================================================================
