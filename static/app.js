@@ -1461,7 +1461,7 @@ function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0, extraActio
         return `<span class="sub-comp-chip">${ico}<span class="sub-comp-name">${c.name}</span><span class="sub-comp-gold">${c.gold}g</span></span>`;
       }).join('');
       const buyNowPart = chips
-        ? `<span class="sub-prio-lbl">🛍️ Compra ahora:</span>${chips}`
+        ? `<span class="sub-prio-lbl">🛍️ Según tu oro:</span>${chips}`
         : (rec && Array.isArray(rec.components) && rec.components.find(c => !c.owned)
           ? (() => {
             const nc = rec.components.find(c => !c.owned);
@@ -1513,7 +1513,28 @@ function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0, extraActio
   }
   const compactStatusLabel = st === 'pending' ? '⏳' : stLabel;
   const statusTip = st === 'pending' ? ' data-tip="Ítem pendiente en tu orden de compra"' : '';
-  el.innerHTML = `<div class="build-item-main">${iconHtml}<span class="build-item-title">${itemObj.name}${tagHtml}</span>${inlineNextCompHtml}${extraActionHtml}<span class="item-status ${stClass}"${statusTip}>${compactStatusLabel}</span></div>${recipeHtml}`;
+  let goldProgHtml = '';
+  if (st === 'next') {
+    const goldNow = Math.max(0, Number(currentGold) || 0);
+    const totalGold = Number(rec && rec.total_gold) || Number(itemObj.gold) || Number(bp && bp.total_gold) || 0;
+    let pct = null;
+    if (bp && bp.can_complete_full) {
+      pct = 100;
+    } else if (totalGold > 0) {
+      let ownedGold = 0;
+      if (bp && Number(bp.remaining_total) > 0 && Number(bp.remaining_total) <= totalGold) {
+        ownedGold = totalGold - Number(bp.remaining_total);
+      } else if (rec && Array.isArray(rec.components)) {
+        ownedGold = rec.components.reduce((acc, c) => acc + (c && c.owned ? (Number(c.gold) || 0) : 0), 0);
+      }
+      pct = Math.max(0, Math.min(100, Math.round(((ownedGold + goldNow) / totalGold) * 100)));
+    }
+    if (pct !== null) {
+      const tipProg = totalGold > 0 ? `Progreso de oro hacia ${itemObj.name} (${totalGold}g)` : `Progreso de oro hacia ${itemObj.name}`;
+      goldProgHtml = `<div class="next-gold-prog" title="${tipProg}"><div class="next-gold-track"><div class="next-gold-fill" style="width:${pct}%"></div></div><span class="next-gold-pct">${pct}%</span></div>`;
+    }
+  }
+  el.innerHTML = `<div class="build-item-main">${iconHtml}<span class="build-item-title">${itemObj.name}${tagHtml}</span>${inlineNextCompHtml}${extraActionHtml}<span class="item-status ${stClass}"${statusTip}>${compactStatusLabel}</span></div>${recipeHtml}${goldProgHtml}`;
 }
 
 function renderLiveChecklist(checklist) {
@@ -1568,7 +1589,7 @@ function renderLiveGame(data) {
         const goldPill = bp.can_complete_full
           ? '<span class="gold-ready-pill">💰 Oro listo (ítem)</span>'
           : (bp.affordable_now && bp.affordable_now.length
-            ? '<span class="gold-ready-pill">🛍️ Compra ahora</span>'
+            ? '<span class="gold-ready-pill">🛍️ Componentes disponibles</span>'
             : '');
         let subCompTxt = '';
         if (bp.can_complete_full) {
@@ -1732,7 +1753,9 @@ function renderLiveGame(data) {
         ? sk.lvl13.slice(0, 3).map(x => String(x).trim().toUpperCase())
         : [firstMax, secondMax, thirdMax];
       const seq10 = [l13[0], l13[1], l13[2], firstMax, firstMax, 'R', firstMax, secondMax, firstMax, secondMax];
-      const seqStr = seq10.map((k, idx) => `${idx + 1}:${k}`).join(' · ');
+      const seqStr = seq10.map((k, idx) =>
+        k === 'R' ? `<span class="sk-r-pill">${idx + 1}:R</span>` : `${idx + 1}:${k}`
+      ).join(' · ');
       liveSkillEl.innerHTML = `<strong>Habilidades (${sk.max}):</strong> <span class="sk-seq">${seqStr}</span>`;
       liveSkillEl.classList.remove('hidden');
     } else {
@@ -3634,10 +3657,18 @@ async function refreshProfileInline() {
       setTimeout(() => { if (txt) txt.textContent = 'Analizar perfil'; }, 2800);
       return;
     }
-    if (txt) txt.textContent = '✅ Perfil actualizado';
-    if (atEl) {
-      atEl.textContent = `✅ Actualizado (${data.analysis?.analyzed_at || 'ahora'})`;
-      atEl.style.color = '#6ee7b7';
+    if (data.partial_preserved && data.warning) {
+      if (txt) txt.textContent = '⚠️ Datos parciales';
+      if (atEl) {
+        atEl.textContent = `⚠️ ${data.warning}`;
+        atEl.style.color = '#e5c07b';
+      }
+    } else {
+      if (txt) txt.textContent = '✅ Perfil actualizado';
+      if (atEl) {
+        atEl.textContent = `✅ Actualizado (${data.analysis?.analyzed_at || 'ahora'})`;
+        atEl.style.color = '#6ee7b7';
+      }
     }
     _lastIdleDashSig = '';
     fetchState();
@@ -3880,6 +3911,19 @@ async function resetAccountDataClean() {
   }
 }
 
+const VALID_THEMES = ['classic', 'obsidian'];
+let _savedThemeBeforeModal = document.documentElement.dataset.theme || 'classic';
+
+function selectTheme(themeId) {
+  const t = VALID_THEMES.includes(String(themeId || '').toLowerCase()) ? String(themeId).toLowerCase() : 'classic';
+  document.documentElement.dataset.theme = t;
+  const inp = document.getElementById('pref-theme');
+  if (inp) inp.value = t;
+  document.querySelectorAll('.theme-card-btn[data-theme-opt]').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-theme-opt') === t);
+  });
+}
+
 async function openSettingsModal() {
   document.getElementById('set-status').textContent = '';
   try {
@@ -3918,6 +3962,8 @@ async function openSettingsModal() {
     const cmpEl = document.getElementById('pref-compact-mode');
     if (cmpEl) cmpEl.checked = document.body.classList.contains('compact-mode');
     selectFlashKey((p.flash_key === 'D') ? 'D' : 'F');
+    _savedThemeBeforeModal = VALID_THEMES.includes(p.theme) ? p.theme : 'classic';
+    selectTheme(_savedThemeBeforeModal);
     const verEl = document.getElementById('set-app-version');
     if (s.app_version) _cachedAppVersion = s.app_version;
     if (verEl) verEl.textContent = `v${s.app_version || _cachedAppVersion}`;
@@ -3941,9 +3987,12 @@ async function openSettingsModal() {
   syncBodyModalLock();
 }
 
-function closeModal(id) {
+function closeModal(id, saved = false) {
   const el = document.getElementById(id);
   if (el) el.classList.add('hidden');
+  if (id === 'modal-settings' && !saved) {
+    selectTheme(_savedThemeBeforeModal);
+  }
   syncBodyModalLock();
 }
 
@@ -4014,6 +4063,7 @@ async function saveSettings() {
       start_with_windows: document.getElementById('pref-start-windows') ? document.getElementById('pref-start-windows').checked : false,
       anonymous_diagnostics: document.getElementById('pref-anonymous-diagnostics') ? document.getElementById('pref-anonymous-diagnostics').checked : true,
       flash_key: document.getElementById('pref-flash-key') ? document.getElementById('pref-flash-key').value : 'F',
+      theme: document.getElementById('pref-theme') ? document.getElementById('pref-theme').value : 'classic',
     },
   };
   const gem = document.getElementById('set-gemini').value.trim();
@@ -4034,11 +4084,15 @@ async function saveSettings() {
     if (data.ok) {
       document.getElementById('brand-account').textContent = data.account_name;
       document.getElementById('brand-region').textContent = data.account_region;
+      if (data.preferences && data.preferences.theme) {
+        _savedThemeBeforeModal = data.preferences.theme;
+        selectTheme(_savedThemeBeforeModal);
+      }
       _lastIdleDashSig = '';
       _lastBlockSig = '';
       fetchState();
       statusEl.textContent = '✅ Perfil guardado correctamente.';
-      setTimeout(() => closeModal('modal-settings'), 1200);
+      setTimeout(() => closeModal('modal-settings', true), 1200);
     }
   } catch (e) {
     statusEl.textContent = 'Error al guardar.';

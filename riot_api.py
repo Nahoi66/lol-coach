@@ -1336,6 +1336,8 @@ def fetch_riot_api_profile_analysis(
     is_flex = (queue_type or "solo").strip().lower() == "flex"
     dd_ver = get_ddragon_version()
     worker_timelines: dict[str, dict] | None = None
+    is_partial_response = False
+    expected_matches_count = 0
 
     if worker_url:
         # Modo Dual (Producción): consultar Worker seguro con caché D1 (sin RIOT_API_KEY local)
@@ -1379,6 +1381,8 @@ def fetch_riot_api_profile_analysis(
             queue_label = str(w_data.get("queue_analyzed") or ("Clasificatoria Flexible" if is_flex else "Clasificatoria Solo/Dúo"))
             matches = [m for m in (w_data.get("matches") or []) if isinstance(m, dict)]
             worker_timelines = w_data.get("timelines") if isinstance(w_data.get("timelines"), dict) else {}
+            is_partial_response = bool(w_data.get("partial"))
+            expected_matches_count = int(w_data.get("expected_matches") or len(matches))
         except Exception as exc:
             return {"ok": False, "error": f"No se pudo conectar al servidor EloForge ({exc})."}
     else:
@@ -2243,6 +2247,8 @@ def fetch_riot_api_profile_analysis(
         "micro_macro": micro_macro,
         "queue_analyzed": queue_label,
         "games_analyzed": total_g,
+        "partial": bool(is_partial_response),
+        "expected_matches": int(expected_matches_count or total_g),
         "recent_wr": role_gpi_metrics["wr_pct"] if use_rgm else round((wins / total_g) * 100.0, 1),
         "main_role": main_role,
         "primary_role": main_role,
@@ -2264,6 +2270,65 @@ def fetch_riot_api_profile_analysis(
         "cold_champs": cold_champs,
         "champions": champions[:8],
     }
+
+
+def _has_valid_core_kpis(prof: dict | None) -> bool:
+    """Devuelve True si al menos uno de los 4 KPIs core (daño%, oro%, DPM, GPM) tiene valor numérico real > 0."""
+    if not isinstance(prof, dict):
+        return False
+    kpis = prof.get("kpis") if isinstance(prof.get("kpis"), dict) else {}
+    vals = [
+        prof.get("avg_dmg_share"),
+        prof.get("avg_gold_share"),
+        prof.get("avg_dpm"),
+        prof.get("avg_gpm"),
+        kpis.get("damage_share"),
+        kpis.get("dmg_share"),
+        kpis.get("gold_share"),
+        kpis.get("dpm"),
+        kpis.get("gpm"),
+    ]
+    for v in vals:
+        if v is None or v == "" or v == "--":
+            continue
+        try:
+            if float(v) > 0:
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def is_partial_or_degraded_profile(new_analysis: dict | None, prev_analysis: dict | None) -> tuple[bool, str]:
+    """
+    Detecta si un análisis de perfil recién recibido está incompleto/degradado (por HTTP 429/timeout de Riot)
+    para evitar sobrescribir un profile_analysis*.json válido previo de la misma cuenta.
+    """
+    if not isinstance(new_analysis, dict) or not new_analysis.get("ok"):
+        return True, "Respuesta inválida de Riot API."
+
+    if bool(new_analysis.get("partial")):
+        return True, "Respuesta parcial de Riot API — conservando tu último análisis completo."
+
+    new_games = int(new_analysis.get("games_analyzed") or 0)
+    expected = int(new_analysis.get("expected_matches") or 0)
+    if expected >= 12 and new_games < 12:
+        return True, "Respuesta parcial de Riot API — conservando tu último análisis completo."
+
+    if not _has_valid_core_kpis(new_analysis):
+        return True, "Respuesta parcial de Riot API (KPIs incompletos) — conservando tu último análisis completo."
+
+    # Comparar contra el análisis previo SOLO si pertenece exactamente a la misma cuenta
+    if isinstance(prev_analysis, dict) and prev_analysis.get("ok", True):
+        prev_id = str(prev_analysis.get("riot_id") or "").strip().lower()
+        new_id = str(new_analysis.get("riot_id") or "").strip().lower()
+        same_account = bool(prev_id and new_id and prev_id == new_id)
+        prev_games = int(prev_analysis.get("games_analyzed") or 0)
+        if same_account and prev_games >= 12 and _has_valid_core_kpis(prev_analysis):
+            if new_games < max(12, int(prev_games * 0.65)):
+                return True, "Respuesta parcial de Riot API — conservando tu último análisis completo."
+
+    return False, ""
 
 
 _scout_lock = threading.Lock()

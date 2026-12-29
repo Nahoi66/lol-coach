@@ -1,18 +1,45 @@
-:root {
-  --bg: #060b14;
-  --surface: #0a1220;
-  --surface-2: #0f1a2e;
-  --surface-inner: #080f1c;
-  --border: rgba(184, 135, 70, 0.22);
-  --border-subtle: rgba(148, 163, 184, 0.13);
+/* ============================================================================
+   SISTEMA DE TEMAS SELECCIONABLES (classic | obsidian)
+   100% variables CSS + assets WebP locales, 0 cambio de layout ni proporciones
+   ============================================================================ */
+:root,
+[data-theme="classic"] {
+  --bg: #070c17;
+  --surface: #0f182a;
+  --surface-2: #131f36;
+  --surface-inner: #0b1222;
+  --border: rgba(148, 163, 184, 0.16);
+  --border-subtle: rgba(148, 163, 184, 0.12);
   --text: #f1f5f9;
-  --muted: #a6b4c8;
+  --muted: #a3b2c6;
   --cyan: #38bdf8;
-  --copper: #b88746;
+  --copper: #94a3b8;
   --gold: #e2b15b;
   --green: #22c55e;
   --red: #f43f5e;
+  --font-display: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --bg-img: url("/static/themes/classic/bg.webp");
+  --bg-veil: linear-gradient(180deg, rgba(7, 12, 23, 0.72) 0%, rgba(7, 12, 23, 0.80) 52%, rgba(7, 12, 23, 0.86) 100%);
+  --bg-ambient:
+    radial-gradient(ellipse 78% 42% at 20% -8%, rgba(29, 78, 216, 0.14), transparent 65%),
+    radial-gradient(ellipse 62% 36% at 84% -10%, rgba(148, 163, 184, 0.06), transparent 62%);
+  --surface-tex: none;
+  --topbar-bg: rgba(11, 18, 34, 0.92);
+  --topbar-border: rgba(148, 163, 184, 0.18);
+  --card-bg: linear-gradient(180deg, rgba(16, 25, 43, 0.94) 0%, rgba(13, 21, 36, 0.96) 100%);
+  --card-border: rgba(148, 163, 184, 0.16);
+  --card-shadow: 0 6px 20px rgba(2, 6, 23, 0.36);
+  --card-hdr-border: rgba(148, 163, 184, 0.14);
+  --card-hdr-accent: linear-gradient(90deg, #38bdf8 0%, rgba(56, 189, 248, 0.25) 100%);
+  --hero-card-border: rgba(148, 163, 184, 0.22);
+  --hero-card-shadow: 0 8px 22px rgba(2, 6, 23, 0.42);
+  --hero-card-top-line: none;
+  --hero-corners: none;
+  --texture-opacity: 0;
+  --mission-bg: linear-gradient(135deg, rgba(56, 189, 248, 0.08) 0%, rgba(15, 24, 42, 0.88) 68%);
+  --mission-border: rgba(226, 177, 91, 0.26);
 }
+
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -22,9 +49,13 @@ body {
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   background-color: var(--bg);
   background-image:
-    radial-gradient(ellipse 80% 44% at 18% -8%, rgba(56, 189, 248, 0.12), transparent 64%),
-    radial-gradient(ellipse 64% 38% at 86% -10%, rgba(184, 135, 70, 0.11), transparent 62%);
-  background-attachment: fixed;
+    var(--bg-ambient),
+    var(--bg-veil, linear-gradient(transparent, transparent)),
+    var(--bg-img, none);
+  background-size: auto, cover, cover;
+  background-position: center top, center center, center center;
+  background-repeat: no-repeat, no-repeat, no-repeat;
+  background-attachment: fixed, fixed, fixed;
   color: var(--text);
   line-height: 1.5;
   padding-bottom: 40px;
@@ -4582,22 +4613,29 @@ body.modal-open {
 }
 
 /* ============================================================================
-   PASO 2 v1.5.0 — ESTÉTICA "FORJA HEXTECH / ARCANE" (100% CSS puro, ligero)
+   PASO 2 v1.5.0 / TEMAS v1.5.2 — ACABADOS DINÁMICOS POR VARIABLES CSS
    ============================================================================ */
 .topbar {
-  background: rgba(6, 11, 20, 0.94);
-  border-bottom: 1px solid rgba(184, 135, 70, 0.26);
-  box-shadow: 0 4px 22px rgba(2, 6, 23, 0.6);
+  background: var(--topbar-bg);
+  border-bottom: 1px solid var(--topbar-border);
+  box-shadow: 0 4px 22px rgba(2, 6, 23, 0.55);
 }
 
 .card {
-  background: linear-gradient(180deg, rgba(14, 24, 42, 0.94) 0%, rgba(10, 18, 32, 0.96) 100%);
-  border: 1px solid rgba(184, 135, 70, 0.22);
-  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.42), inset 0 1px 0 rgba(226, 177, 91, 0.14);
+  background-color: var(--surface);
+  background-image: var(--card-bg), var(--surface-tex, none);
+  background-size: auto, 256px 256px;
+  background-repeat: no-repeat, repeat;
+  border: 1px solid var(--card-border);
+  box-shadow: var(--card-shadow);
+}
+
+.brand h1 {
+  font-family: var(--font-display);
 }
 
 .card-header {
-  border-bottom: 1px solid rgba(184, 135, 70, 0.20);
+  border-bottom: 1px solid var(--card-hdr-border);
   padding-bottom: 7px;
   position: relative;
 }
@@ -4608,12 +4646,23 @@ body.modal-open {
   bottom: -1px;
   width: 54px;
   height: 2px;
-  background: linear-gradient(90deg, #e2b15b 0%, rgba(56, 189, 248, 0.7) 100%);
+  background: var(--card-hdr-accent);
   border-radius: 2px;
 }
 .card-header h2 {
-  letter-spacing: 0.01em;
+  font-family: var(--font-display);
+  letter-spacing: 0.015em;
   color: #f8fafc;
+}
+
+/* Números tabulares limpios en métricas y tablas */
+.kpi-val,
+.gpi-score,
+.wr-num,
+.hist-table td,
+.op-table td,
+.live-hud-kpi strong {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Menos "cajas dentro de cajas": bordes suaves en sub-bloques internos + mejor contraste */
@@ -4622,22 +4671,22 @@ body.modal-open {
 .cp-opt-box,
 .cs-counters-inline,
 .dash-gpi-row {
-  border-color: rgba(148, 163, 184, 0.13);
+  border-color: var(--border-subtle);
 }
-.muted { color: #a6b4c8; }
+.muted { color: var(--muted); }
 
 .nav-tab.active {
-  border-color: rgba(56, 189, 248, 0.55);
-  box-shadow: inset 0 -2px 0 #38bdf8, 0 0 12px rgba(56, 189, 248, 0.14);
+  border-color: var(--nav-active-border, rgba(56, 189, 248, 0.55));
+  box-shadow: var(--nav-active-shadow, inset 0 -2px 0 #38bdf8, 0 0 12px rgba(56, 189, 248, 0.14));
 }
 
 /* 🏠 Perfil: Misión Prioritaria destacada arriba del Radar GPI */
 #dash-mission-slot .mission-card {
   margin: 0;
   padding: 10px 13px;
-  background: linear-gradient(135deg, rgba(226, 177, 91, 0.10) 0%, rgba(10, 18, 32, 0.85) 68%);
-  border: 1px solid rgba(226, 177, 91, 0.34);
-  box-shadow: inset 0 1px 0 rgba(226, 177, 91, 0.22);
+  background: var(--mission-bg);
+  border: 1px solid var(--mission-border);
+  box-shadow: inset 0 1px 0 rgba(226, 177, 91, 0.18);
 }
 
 /* ⚔️ Champ Select: Counters 46px, Runas/Fragmentos +4–6px más grandes, Habilidades compacto y todo <= 900px en 1440x900 */
@@ -4648,22 +4697,19 @@ body::before {
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  opacity: 0.045;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cdefs%3E%3Cpattern id='g' width='12' height='12' patternUnits='userSpaceOnUse'%3E%3Cpath d='M0 6h12M6 0v12' stroke='%23e2b15b' stroke-width='0.35' opacity='0.45'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='120' height='120' fill='url(%23g)'/%3E%3C/svg%3E");
+  opacity: var(--texture-opacity);
+  background-image: var(--texture-bg, none);
 }
 .topbar, .container { position: relative; z-index: 1; }
 .container { margin: 5px auto 2px auto; }
 
-/* Remates geométricos Art Déco (cobre/dorado forja) en tarjetas protagonistas */
+/* Remates geométricos Art Déco (activos en Forja Azul, limpios en Clásico) */
 #dash-mission-slot .mission-card,
 #cs-counterpick-card,
 .live-main-grid > .card:first-child {
   position: relative;
-  border-color: rgba(184, 135, 70, 0.34);
-  box-shadow:
-    0 10px 28px rgba(2, 6, 23, 0.48),
-    inset 0 1px 0 rgba(226, 177, 91, 0.24),
-    inset 0 -1px 0 rgba(184, 135, 70, 0.14);
+  border-color: var(--hero-card-border);
+  box-shadow: var(--hero-card-shadow);
 }
 #dash-mission-slot .mission-card::before,
 #cs-counterpick-card::before,
@@ -4674,9 +4720,70 @@ body::before {
   left: 14px;
   right: 14px;
   height: 2px;
-  background: linear-gradient(90deg, transparent 0%, rgba(184, 135, 70, 0.65) 18%, #e2b15b 50%, rgba(184, 135, 70, 0.65) 82%, transparent 100%);
+  background: var(--hero-card-top-line);
   pointer-events: none;
 }
+#dash-mission-slot .mission-card::after,
+#cs-counterpick-card::after,
+.live-main-grid > .card:first-child::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--hero-corners, none);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Selector de Temas en ⚙️ Configuración -> Aplicación -> Apariencia */
+.set-theme-row {
+  flex-direction: column;
+  align-items: stretch !important;
+  gap: 8px;
+}
+.theme-picker-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.theme-card-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.theme-card-btn:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+}
+.theme-card-btn.active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+.theme-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.swatch-classic {
+  background: linear-gradient(135deg, #0f182a 0%, #1e293b 55%, #38bdf8 100%);
+}
+.theme-opt-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.theme-opt-copy strong { font-size: 0.80rem; }
+.theme-opt-copy small { font-size: 0.69rem; color: var(--muted); }
 
 #section-champ-select .card { padding: 5px 10px; }
 #section-champ-select .card-header { padding-bottom: 2px; margin-bottom: 3px; }
@@ -4713,14 +4820,14 @@ body::before {
 #section-champ-select .enemy-chip img { width: 26px; height: 26px; }
 #section-champ-select #rune-variant-sub { font-size: 0.68rem; line-height: 1.15; margin: 1px 0 2px 0 !important; }
 
-/* Runas y Fragmentos: +4-6px más grandes con buen aire */
-#section-champ-select .rune-board { padding: 4px 8px; gap: 6px; }
-#section-champ-select .rb-col { gap: 2px; }
-#section-champ-select .rb-row { gap: 6px; }
-#section-champ-select .rb-node { width: 28px !important; height: 28px !important; }
-#section-champ-select .rb-node.key { width: 36px !important; height: 36px !important; }
+/* Runas y Fragmentos: principales 38px, menores 29px, manteniendo <= 900px */
+#section-champ-select .rune-board { padding: 2px 8px; gap: 5px; }
+#section-champ-select .rb-col { gap: 1px; }
+#section-champ-select .rb-row { gap: 5px; }
+#section-champ-select .rb-node { width: 29px !important; height: 29px !important; }
+#section-champ-select .rb-node.key { width: 38px !important; height: 38px !important; }
 #section-champ-select .rb-node.shard { width: 23px !important; height: 23px !important; padding: 2px !important; }
-#section-champ-select .rb-summary { font-size: 0.62rem; line-height: 1.08; }
+#section-champ-select .rb-summary { font-size: 0.61rem; line-height: 1.05; }
 
 /* Habilidades en Champ Select: ultra-compacto (ya vive también en En Partida) */
 #section-champ-select #cs-skill-order { padding: 3px 7px !important; margin-top: 3px !important; }
@@ -4783,4 +4890,349 @@ body::before {
   #main-nav-tabs .main-nav-left { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; gap: 3px; }
   .main-nav-tab, .nav-tab { padding: 4px 2px; font-size: 0.66rem; gap: 2px; justify-content: center; white-space: nowrap; }
   .main-nav-right { display: none; }
+}
+
+
+/* ============================================================================
+   BARRA DE PROGRESO DE ORO EN ➡️ SIGUIENTE + 6:R DESTACADO (TODOS LOS TEMAS)
+   ============================================================================ */
+.next-gold-prog {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 0 2px;
+}
+.next-gold-track {
+  flex: 1 1 auto;
+  min-width: 120px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+.next-gold-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold, #e2b15b) 0%, var(--cyan, #38bdf8) 100%);
+  transition: width 0.25s ease;
+}
+.next-gold-pct {
+  font-size: 0.67rem;
+  font-weight: 700;
+  color: var(--gold, #e2b15b);
+  font-variant-numeric: tabular-nums;
+  min-width: 28px;
+  text-align: right;
+  line-height: 1;
+}
+
+.sk-r-pill {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(212, 175, 99, 0.18);
+  border: 1px solid rgba(212, 175, 99, 0.55);
+  color: #e5c07b;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.swatch-obsidian {
+  background: linear-gradient(135deg, #07080C 0%, #07080C 52%, #D4AF63 52%, #D4AF63 100%);
+  border: 1px solid rgba(212, 175, 99, 0.78);
+}
+
+/* ============================================================================
+   TEMA: OBSIDIANA & ORO ([data-theme="obsidian"]) — ESPORTS BROADCAST LUXURY
+   Cero blur pesado, cero texturas sucias, hairlines 1px, dorado champán #D4AF63
+   ============================================================================ */
+[data-theme="obsidian"] {
+  --bg: #07080C;
+  --surface: #11141C;
+  --surface-2: #161A24;
+  --surface-inner: #0C0F16;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --text: #F5F3EE;
+  --muted: #A8B0BE;
+  --cyan: #60A5FA;
+  --copper: #B8934A;
+  --gold: #D4AF63;
+  --green: #34D399;
+  --red: #F87171;
+  --font-display: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --bg-img: none;
+  --bg-veil: linear-gradient(transparent, transparent);
+  --bg-ambient:
+    radial-gradient(ellipse 72% 36% at 50% -10%, rgba(212, 175, 99, 0.055), transparent 64%),
+    radial-gradient(ellipse 60% 34% at 15% 0%, rgba(148, 155, 168, 0.045), transparent 60%);
+  --surface-tex: none;
+  --topbar-bg: #0B0D13;
+  --topbar-border: rgba(255, 255, 255, 0.08);
+  --card-bg: linear-gradient(180deg, #11141C 0%, #0F1219 100%);
+  --card-border: rgba(255, 255, 255, 0.08);
+  --card-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  --card-hdr-border: rgba(255, 255, 255, 0.08);
+  --card-hdr-accent: linear-gradient(90deg, #D4AF63 0%, rgba(212, 175, 99, 0.18) 100%);
+  --hero-card-border: rgba(212, 175, 99, 0.34);
+  --hero-card-shadow: 0 6px 22px rgba(0, 0, 0, 0.52);
+  --hero-card-top-line: linear-gradient(90deg, transparent 0%, rgba(212, 175, 99, 0.65) 20%, #D4AF63 50%, rgba(212, 175, 99, 0.65) 80%, transparent 100%);
+  --hero-corners: none;
+  --texture-opacity: 0;
+  --texture-bg: none;
+  --mission-bg: linear-gradient(135deg, rgba(212, 175, 99, 0.08) 0%, #0C0F16 68%);
+  --mission-border: rgba(212, 175, 99, 0.36);
+  --nav-active-border: #D4AF63;
+  --nav-active-shadow: inset 0 -2px 0 #D4AF63;
+}
+
+[data-theme="obsidian"] .topbar {
+  backdrop-filter: none;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+}
+[data-theme="obsidian"] .main-nav-bar,
+[data-theme="obsidian"] .role-detected-bar,
+[data-theme="obsidian"] .ban-banner,
+[data-theme="obsidian"] .live-hud-bar {
+  background: #11141C;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+[data-theme="obsidian"] .plan-box,
+[data-theme="obsidian"] .cp-opt-box,
+[data-theme="obsidian"] .cs-counters-inline,
+[data-theme="obsidian"] .dash-gpi-row,
+[data-theme="obsidian"] .mm-box,
+[data-theme="obsidian"] .habit-col,
+[data-theme="obsidian"] .habit-evo-box,
+[data-theme="obsidian"] .habit-mu-row,
+[data-theme="obsidian"] .counter-item,
+[data-theme="obsidian"] .dmg-profile-wrap,
+[data-theme="obsidian"] .note-box,
+[data-theme="obsidian"] #section-live-game .live-build-reasons-box,
+[data-theme="obsidian"] .live-reasons-below,
+[data-theme="obsidian"] .live-skill-strip,
+[data-theme="obsidian"] .sub-comp-inline,
+[data-theme="obsidian"] .sub-comp-chip,
+[data-theme="obsidian"] .fb-swap-row,
+[data-theme="obsidian"] .ally-chip,
+[data-theme="obsidian"] .hm-profile-wrap,
+[data-theme="obsidian"] .hm-phase-strip,
+[data-theme="obsidian"] .dr-stage-item,
+[data-theme="obsidian"] .settings-advanced {
+  background: #0C0F16;
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+/* Botón primario, pestaña activa y controles protagonistas en Dorado Champán #D4AF63 + texto oscuro #07080C */
+[data-theme="obsidian"] .btn-primary {
+  background: #D4AF63;
+  color: #07080C;
+  border: 1px solid #D4AF63;
+  font-weight: 700;
+  box-shadow: none;
+}
+[data-theme="obsidian"] .btn-primary:hover {
+  background: #DFBE78;
+  border-color: #DFBE78;
+  color: #07080C;
+}
+[data-theme="obsidian"] .btn-secondary,
+[data-theme="obsidian"] .btn-chip {
+  background: #161A24;
+  color: #F5F3EE;
+  border-color: rgba(255, 255, 255, 0.10);
+}
+[data-theme="obsidian"] .btn-secondary:hover,
+[data-theme="obsidian"] .btn-chip:hover {
+  background: #1C212E;
+  border-color: rgba(212, 175, 99, 0.45);
+}
+[data-theme="obsidian"] .ntab-btn {
+  color: #949BA8;
+}
+[data-theme="obsidian"] .ntab-btn:hover {
+  color: #F5F3EE;
+}
+[data-theme="obsidian"] .ntab-btn.active {
+  background: rgba(212, 175, 99, 0.12);
+  color: #F5F3EE;
+  border-color: rgba(212, 175, 99, 0.48);
+  box-shadow: inset 0 -2px 0 #D4AF63;
+}
+[data-theme="obsidian"] .dq-btn.active,
+[data-theme="obsidian"] .rvar-pill.active,
+[data-theme="obsidian"] .btn-chip.active,
+[data-theme="obsidian"] .hm-filter-btn.active {
+  background: #D4AF63;
+  color: #07080C;
+  border-color: #D4AF63;
+  font-weight: 700;
+}
+
+/* Ítem activo ➡️ Siguiente + barra de progreso en dorado champán */
+[data-theme="obsidian"] .build-row.row-next {
+  background: linear-gradient(135deg, rgba(212, 175, 99, 0.09) 0%, #0C0F16 70%);
+  border-color: rgba(212, 175, 99, 0.55);
+}
+[data-theme="obsidian"] .item-status.status-next {
+  background: #D4AF63;
+  color: #07080C;
+  border-color: #D4AF63;
+  font-weight: 800;
+}
+[data-theme="obsidian"] .next-gold-track {
+  background: rgba(255, 255, 255, 0.08);
+}
+[data-theme="obsidian"] .next-gold-fill {
+  background: #D4AF63;
+}
+[data-theme="obsidian"] .next-gold-pct {
+  color: #D4AF63;
+}
+[data-theme="obsidian"] .sk-r-pill {
+  background: #D4AF63;
+  color: #07080C;
+  border-color: #D4AF63;
+}
+
+/* Colores semánticos discretos (cero neón) */
+[data-theme="obsidian"] .status-bought,
+[data-theme="obsidian"] .live-chk-pill.ok {
+  background: rgba(52, 211, 153, 0.11);
+  color: #34D399;
+  border-color: rgba(52, 211, 153, 0.30);
+}
+[data-theme="obsidian"] .scout-tag-bad,
+[data-theme="obsidian"] .d-num,
+[data-theme="obsidian"] .ptag-warn {
+  color: #F87171;
+}
+[data-theme="obsidian"] .dmg-ap-lbl,
+[data-theme="obsidian"] .dmg-ap {
+  color: #60A5FA;
+}
+[data-theme="obsidian"] .dmg-prof-ap {
+  background: #60A5FA;
+}
+[data-theme="obsidian"] .dmg-prof-ad {
+  background: #D4AF63;
+}
+[data-theme="obsidian"] .ally-strip {
+  background: #0C0F16;
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+[data-theme="obsidian"] .card-header h2,
+[data-theme="obsidian"] .brand h1 {
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.015em;
+  color: #F5F3EE;
+}
+[data-theme="obsidian"] .theme-card-btn.active {
+  border-color: #D4AF63;
+  background: rgba(212, 175, 99, 0.10);
+}
+[data-theme="obsidian"] .modal-card.settings-modal,
+[data-theme="obsidian"] .modal-card {
+  background: #11141C;
+  border-color: rgba(255, 255, 255, 0.10);
+}
+[data-theme="obsidian"] .ef-tooltip {
+  background: #11141C;
+  border-color: rgba(212, 175, 99, 0.45);
+  color: #F5F3EE;
+}
+
+/* ============================================================================
+   PULIDO FINAL DE PROPORCIONES Y CONTRASTE (v1.6.0 — Clásico & Obsidiana & Oro)
+   ============================================================================ */
+/* 1. ⚔️ Champ Select: retratos de recomendaciones 38px + aire en barras Counter/Sinergia/Dominio */
+#section-champ-select { margin-top: 0 !important; padding-bottom: 0 !important; }
+#section-champ-select .mt-12 { margin-top: 4px !important; }
+#section-champ-select .role-detected-bar { padding: 3px 10px !important; margin-top: 4px !important; }
+#section-champ-select .ban-banner { padding: 2px 10px !important; margin-top: 3px !important; }
+#section-champ-select #cs-counterpick-card { padding: 2px 10px !important; margin-top: 1px !important; }
+#section-champ-select .grid-2 { margin-top: 3px !important; margin-bottom: 0 !important; }
+#section-champ-select .cp-reason { line-height: 1.14 !important; margin-top: 2px !important; }
+#section-champ-select .cs-counters-inline { padding: 2px 6px !important; margin-bottom: 2px !important; }
+#section-champ-select .cp-opt-box { padding: 3px 9px !important; }
+#cs-counterpick-card .cp-opt-box img,
+#cs-counterpick-card .cp-opt-box .champ-icon-sm {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 50%;
+  object-fit: cover;
+}
+#cs-counterpick-card .draft-bars,
+#cs-counterpick-card .cp-bars {
+  gap: 10px !important;
+  margin-top: 2px !important;
+  margin-bottom: 1px !important;
+}
+#section-champ-select .card-header { padding-bottom: 4px; }
+#section-champ-select .rune-board { padding: 2px 8px !important; }
+#section-champ-select .rb-col { gap: 1px !important; }
+#cs-counterpick-card .dbar-item {
+  gap: 3px;
+}
+#cs-counterpick-card .dbar-top {
+  gap: 6px;
+}
+
+/* 2. 🎮 En Partida: distribución 55% / 45% en >= 1400px (fallback 50% / 50% bajo 1400px) */
+@media (min-width: 1400px) {
+  #section-live-game .live-main-grid {
+    grid-template-columns: minmax(0, 55fr) minmax(0, 45fr) !important;
+  }
+}
+@media (max-width: 1399px) and (min-width: 901px) {
+  #section-live-game .live-main-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  }
+}
+
+/* Destacar pill de Misión Prioritaria y jerarquía de ➡️ Siguiente */
+#section-live-game .lh-mission {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(212, 175, 99, 0.14);
+  border: 1px solid rgba(212, 175, 99, 0.48);
+  color: #f3d58d;
+  font-weight: 700;
+}
+[data-theme="obsidian"] #section-live-game .lh-mission {
+  background: rgba(212, 175, 99, 0.16);
+  border-color: rgba(212, 175, 99, 0.65);
+  color: #D4AF63;
+}
+#section-live-game .build-row.row-next {
+  border-width: 1.5px;
+  box-shadow: 0 4px 16px rgba(212, 175, 99, 0.14), inset 0 1px 0 rgba(212, 175, 99, 0.22);
+}
+
+/* Íconos de ítems (+2–4 px) y retratos de TU EQUIPO (20 -> 24 px) */
+#section-live-game .build-row.row-bought .item-icon { width: 29px; height: 29px; }
+#section-live-game .build-row.row-pending .item-icon { width: 31px; height: 31px; }
+#section-live-game .build-row.row-next .item-icon { width: 44px; height: 44px; }
+#section-live-game .ally-strip-ico { width: 24px; height: 24px; }
+
+/* 3. 📱 Móvil (<= 640px): compactar emblema de rango en Perfil para subir Misión Prioritaria */
+@media (max-width: 640px) {
+  #dash-rank-hero.pa-hero { gap: 10px; align-items: center; }
+  #dash-rank-hero .rank-emblem-img,
+  #dash-rank-hero img[alt*="emblem" i],
+  #dash-rank-hero img[src*="emblem"] {
+    width: 64px !important;
+    height: 64px !important;
+  }
+  #dash-rank-hero .donut-wrap,
+  #dash-rank-hero .donut-wrap svg {
+    width: 82px !important;
+    height: 82px !important;
+  }
+  #dash-rank-hero .donut-center { font-size: 0.98rem; }
+  #dash-rank-hero .rank-hero-title { font-size: 1.08rem; }
+  #dash-mission-slot { margin-top: 6px !important; }
 }

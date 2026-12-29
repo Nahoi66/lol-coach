@@ -1,16 +1,16 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="{{ initial_theme or 'classic' }}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>EloForge · {{ account_name }}</title>
-  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <link rel="icon" type="image/png" sizes="64x64" href="{{ url_for('static', filename='eloforge-favicon.png') }}?v={{ asset_v }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ asset_v }}" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <img src="{{ url_for('static', filename='logo.svg') }}" alt="EloForge" class="brand-logo" />
+      <img src="{{ url_for('static', filename='eloforge-logo.png') }}" alt="EloForge" class="brand-logo" />
       <div>
         <h1>EloForge <span id="brand-region" class="tag-region">{{ account_region }}</span></h1>
         <p class="sub"><span id="brand-account">{{ account_name }}</span></p>
@@ -684,6 +684,29 @@
         <!-- Sección 3: Aplicación -->
         <div class="set-section">
           <div class="set-section-title">Aplicación</div>
+          <div class="set-item-row set-theme-row">
+            <div class="set-item-copy">
+              <div class="set-item-title">Apariencia</div>
+              <div class="set-item-sub">Vista previa instantánea · se guarda por cuenta</div>
+            </div>
+            <input type="hidden" id="pref-theme" value="{{ initial_theme or 'classic' }}" />
+            <div class="theme-picker-row" role="radiogroup" aria-label="Tema visual">
+              <button type="button" id="theme-opt-classic" class="theme-card-btn" data-theme-opt="classic" onclick="selectTheme('classic')">
+                <span class="theme-swatch swatch-classic"></span>
+                <span class="theme-opt-copy">
+                  <strong>Clásico</strong>
+                  <small>Sobrio y limpio</small>
+                </span>
+              </button>
+              <button type="button" id="theme-opt-obsidian" class="theme-card-btn" data-theme-opt="obsidian" onclick="selectTheme('obsidian')">
+                <span class="theme-swatch swatch-obsidian"></span>
+                <span class="theme-opt-copy">
+                  <strong>Obsidiana & Oro</strong>
+                  <small>Esports luxury & champán</small>
+                </span>
+              </button>
+            </div>
+          </div>
           <div id="row-start-windows" class="set-item-row">
             <div class="set-item-copy">
               <div class="set-item-title">Iniciar con Windows</div>
@@ -791,6 +814,6 @@
   </div>
 
   <div id="ef-tooltip" class="ef-tooltip hidden" role="tooltip"></div>
-  <script src="{{ url_for('static', filename='app.js') }}"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v={{ asset_v }}"></script>
 </body>
 </html>

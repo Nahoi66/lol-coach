@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 from dotenv import load_dotenv
 
-APP_VERSION = "1.5.1"
+APP_VERSION = "1.6.0"
 
 
 def is_frozen() -> bool:

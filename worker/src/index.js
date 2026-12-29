@@ -409,6 +409,23 @@ async function handleProfile(request, env, url) {
     for (const m of resChunk) if (m) matches.push(m);
   }
 
+  // Detectar respuesta parcial por HTTP 429 / timeouts de Riot para NO envenenar profile_cache en D1
+  const expectedMatches = matchIds.length;
+  const fetchedMatches = matches.length;
+  let validKpiMatches = 0;
+  for (const m of matches) {
+    const parts = m?.info?.participants;
+    if (!Array.isArray(parts)) continue;
+    const me = parts.find((p) => p && p.puuid === puuid);
+    if (me && (Number(me.totalDamageDealtToChampions) > 0 || Number(me.goldEarned) > 0)) {
+      validKpiMatches += 1;
+    }
+  }
+  const isPartial =
+    (expectedMatches >= 12 && fetchedMatches < 12) ||
+    (expectedMatches > 0 && fetchedMatches < Math.ceil(expectedMatches * 0.65)) ||
+    (fetchedMatches > 0 && validKpiMatches === 0);
+
   const timelines = {};
   const tlIds = matchIds.slice(0, 8);
   for (let i = 0; i < tlIds.length; i += 4) {
@@ -422,6 +439,9 @@ async function handleProfile(request, env, url) {
   const out = {
     ok: true,
     source: "worker_d1",
+    partial: isPartial,
+    expected_matches: expectedMatches,
+    fetched_matches: fetchedMatches,
     puuid,
     riot_id: canonicalId,
     profile_icon_id: sumRes.data?.profileIconId ?? null,
@@ -435,11 +455,13 @@ async function handleProfile(request, env, url) {
     timelines,
   };
 
-  await env.DB.prepare(
-    "INSERT INTO profile_cache (cache_key, payload_json, expires_at) VALUES (?, ?, ?) ON CONFLICT(cache_key) DO UPDATE SET payload_json = excluded.payload_json, expires_at = excluded.expires_at"
-  )
-    .bind(cacheKey, JSON.stringify(out), now + profTtl)
-    .run();
+  if (!isPartial) {
+    await env.DB.prepare(
+      "INSERT INTO profile_cache (cache_key, payload_json, expires_at) VALUES (?, ?, ?) ON CONFLICT(cache_key) DO UPDATE SET payload_json = excluded.payload_json, expires_at = excluded.expires_at"
+    )
+      .bind(cacheKey, JSON.stringify(out), now + profTtl)
+      .run();
+  }
 
   return jsonResp(out);
 }

@@ -70,7 +70,13 @@ from lcu_client import (
 )
 from visual_icons import get_champion_icon, resolve_rune_page_ids
 from live_client import poll_live_game
-from riot_api import fetch_riot_api_profile_analysis, get_cached_scouting, scout_allies_async, scout_enemies_async
+from riot_api import (
+    fetch_riot_api_profile_analysis,
+    get_cached_scouting,
+    is_partial_or_degraded_profile,
+    scout_allies_async,
+    scout_enemies_async,
+)
 from voice import VoiceCoach
 
 app = Flask(
@@ -851,10 +857,20 @@ def _background_poller():
 
 @app.route("/")
 def index():
+    prefs = load_preferences()
+    try:
+        st_dir = config.get_resource_path("static")
+        m_css = int((st_dir / "style.css").stat().st_mtime) if (st_dir / "style.css").exists() else 0
+        m_js = int((st_dir / "app.js").stat().st_mtime) if (st_dir / "app.js").exists() else 0
+        asset_v = f"{config.APP_VERSION}-{max(m_css, m_js)}"
+    except Exception:
+        asset_v = str(config.APP_VERSION)
     return render_template(
         "index.html",
         account_name=config.ACCOUNT_NAME,
         account_region=config.ACCOUNT_REGION,
+        initial_theme=str(prefs.get("theme") or "classic"),
+        asset_v=asset_v,
     )
 
 
@@ -1437,15 +1453,30 @@ def api_analyze_profile():
     if req_queue == "flex":
         if not (config.RIOT_API_KEY or config.WORKER_URL):
             return jsonify({"ok": False, "error": "Configura tu Clave Riot API en ⚙️ Configuración (o WORKER_URL) para analizar Flexible."}), 400
+        flex_path = config.get_profile_analysis_path("flex")
+        prev_flex = None
+        if flex_path.exists():
+            try:
+                import json as _json
+                prev_flex = _json.loads(flex_path.read_text(encoding="utf-8"))
+            except Exception:
+                prev_flex = None
         analysis = fetch_riot_api_profile_analysis(config.ACCOUNT_NAME, config.ACCOUNT_REGION, config.RIOT_API_KEY, queue_type="flex")
         if not analysis.get("ok"):
             return jsonify(analysis), 400
+        is_deg, deg_reason = is_partial_or_degraded_profile(analysis, prev_flex)
+        if is_deg and isinstance(prev_flex, dict) and prev_flex.get("games_analyzed"):
+            return jsonify({
+                "ok": True,
+                "analysis": prev_flex,
+                "partial_preserved": True,
+                "warning": deg_reason,
+            })
         from visual_icons import get_champion_icon
         for c_row in analysis.get("champions", []) or []:
             c_row["icon"] = get_champion_icon(c_row.get("champ"))
         diagnosis = generate_profile_diagnosis(analysis)
         full = {**analysis, "diagnosis": diagnosis, "analyzed_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
-        flex_path = config.get_profile_analysis_path("flex")
         try:
             import json as _json
             flex_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1487,6 +1518,17 @@ def api_analyze_profile():
             }
         ), 400
 
+    # Blindaje contra respuestas parciales de Riot API: no sobrescribir un análisis válido previo
+    prev_solo = get_saved_profile_analysis()
+    is_deg, deg_reason = is_partial_or_degraded_profile(analysis, prev_solo)
+    if is_deg and isinstance(prev_solo, dict) and prev_solo.get("games_analyzed"):
+        return jsonify({
+            "ok": True,
+            "analysis": prev_solo,
+            "partial_preserved": True,
+            "warning": deg_reason,
+        })
+
     # Enriquecer tabla de campeones del análisis con retratos oficiales Data Dragon
     from visual_icons import get_champion_icon
     for c_row in analysis.get("champions", []) or []:
@@ -1499,14 +1541,24 @@ def api_analyze_profile():
     if config.RIOT_API_KEY or config.WORKER_URL:
         def _sync_flex_bg(tid: str, reg: str, key: str):
             try:
+                fl_path = config.get_profile_analysis_path("flex")
+                prev_fl = None
+                if fl_path.exists():
+                    try:
+                        import json as _json
+                        prev_fl = _json.loads(fl_path.read_text(encoding="utf-8"))
+                    except Exception:
+                        prev_fl = None
                 fl = fetch_riot_api_profile_analysis(tid, reg, key, queue_type="flex")
                 if fl.get("ok"):
+                    fl_deg, _ = is_partial_or_degraded_profile(fl, prev_fl)
+                    if fl_deg and isinstance(prev_fl, dict) and prev_fl.get("games_analyzed"):
+                        return
                     from visual_icons import get_champion_icon as _gci
                     for cr in fl.get("champions", []) or []:
                         cr["icon"] = _gci(cr.get("champ"))
                     fl_diag = generate_profile_diagnosis(fl)
                     fl_full = {**fl, "diagnosis": fl_diag, "analyzed_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
-                    fl_path = config.get_profile_analysis_path("flex")
                     import json as _json
                     fl_path.parent.mkdir(parents=True, exist_ok=True)
                     fl_path.write_text(_json.dumps(fl_full, ensure_ascii=False, indent=2), encoding="utf-8")

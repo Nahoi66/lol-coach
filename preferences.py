@@ -5,6 +5,8 @@ from config import BASE_DIR
 
 PREFERENCES_PATH = BASE_DIR / "coach_preferences.json"
 
+VALID_THEMES: tuple[str, ...] = ("classic", "obsidian")
+
 DEFAULT_PREFERENCES: dict[str, bool | str] = {
     "micro_challenge": True,          # Micro-Reto de 1 sola misión en Fase 2
     "anti_tilt": True,                # Detector Anti-Tilt (muertes rápidas / racha derrotas)
@@ -12,6 +14,7 @@ DEFAULT_PREFERENCES: dict[str, bool | str] = {
     "start_with_windows": False,      # Abrir EloForge al iniciar Windows (HKCU Run, solo cuando corre como .exe)
     "flash_key": "F",                 # Tecla preferida para Destello al aplicar Hechizos ("D" o "F")
     "anonymous_diagnostics": True,    # Diagnósticos anónimos (versión y errores técnicos, sin Riot ID ni datos de partida)
+    "theme": "obsidian",              # Tema visual por defecto para instalaciones nuevas ("obsidian" | "classic")
 }
 
 
@@ -42,6 +45,9 @@ def _coerce_pref(key: str, val):
     if key == "flash_key":
         v = str(val or "F").strip().upper()
         return "D" if v == "D" else "F"
+    if key == "theme":
+        v = str(val or "classic").strip().lower()
+        return v if v in VALID_THEMES else "classic"
     return bool(val)
 
 
