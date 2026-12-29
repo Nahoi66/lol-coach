@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 from dotenv import load_dotenv
 
-APP_VERSION = "1.4.2"
+APP_VERSION = "1.4.3"
 
 
 def is_frozen() -> bool:
@@ -34,7 +34,11 @@ RESOURCE_DIR = get_resource_path()
 USER_DATA_DIR = get_user_data_dir()
 BASE_DIR = USER_DATA_DIR  # Alias retrocompatible para datos escribibles (cache/, historial, feedback)
 ENV_PATH = USER_DATA_DIR / ".env"
-load_dotenv(ENV_PATH)
+load_dotenv(ENV_PATH, encoding="utf-8-sig")
+
+# Endpoints públicos por defecto para builds empaquetados (.exe) — NO son secretos
+DEFAULT_PUBLIC_WORKER_URL = "https://eloforge-api.lol-coach.workers.dev"
+DEFAULT_PUBLIC_GITHUB_REPO = "Nahoi66/lol-coach"
 
 # Configuración pública opcional inyectada al compilar .exe (sin secretos; ej. WORKER_URL, GITHUB_REPO)
 _BUILD_DEFAULTS: dict = {}
@@ -236,14 +240,22 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
 
 # Opcional: Cloudflare Worker backend seguro (si está definido, no se requieren claves locales)
-WORKER_URL = (os.getenv("WORKER_URL", "") or str(_BUILD_DEFAULTS.get("WORKER_URL", ""))).strip().rstrip("/")
+WORKER_URL = (
+    os.getenv("WORKER_URL", "")
+    or str(_BUILD_DEFAULTS.get("WORKER_URL", ""))
+    or (DEFAULT_PUBLIC_WORKER_URL if is_frozen() else "")
+).strip().rstrip("/")
 WORKER_CLIENT_TOKEN = (os.getenv("WORKER_CLIENT_TOKEN", "") or str(_BUILD_DEFAULTS.get("WORKER_CLIENT_TOKEN", ""))).strip()
 
 # Opcional: Clave oficial de Riot Games Developer API (solo para desarrollo local sin WORKER_URL)
 RIOT_API_KEY = os.getenv("RIOT_API_KEY", "").strip()
 
 # Auto-actualización por GitHub, Meta remoto por parche y Feedback instantáneo a Discord
-GITHUB_REPO = (os.getenv("GITHUB_REPO", "") or str(_BUILD_DEFAULTS.get("GITHUB_REPO", ""))).strip()          # ej: tuusuario/lol-coach
+GITHUB_REPO = (
+    os.getenv("GITHUB_REPO", "")
+    or str(_BUILD_DEFAULTS.get("GITHUB_REPO", ""))
+    or (DEFAULT_PUBLIC_GITHUB_REPO if is_frozen() else "")
+).strip()          # ej: tuusuario/lol-coach
 GITHUB_BRANCH = (os.getenv("GITHUB_BRANCH", "") or str(_BUILD_DEFAULTS.get("GITHUB_BRANCH", "main"))).strip() or "main"
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()        # solo si el repo es privado
 META_PATCH_URL = (os.getenv("META_PATCH_URL", "") or str(_BUILD_DEFAULTS.get("META_PATCH_URL", ""))).strip()    # opcional: URL directa a meta_patch.json
@@ -257,7 +269,7 @@ def update_env_values(updates: dict[str, str]):
     """Actualiza claves específicas en .env conservando las demás intactas."""
     lines = []
     if ENV_PATH.exists():
-        lines = ENV_PATH.read_text(encoding="utf-8").splitlines()
+        lines = ENV_PATH.read_text(encoding="utf-8-sig").splitlines()
 
     remaining = dict(updates)
     new_lines = []

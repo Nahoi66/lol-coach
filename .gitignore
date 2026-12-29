@@ -1,5 +1,9 @@
 # Datos personales por PC (NUNCA se sobrescriben ni se suben a GitHub)
 .env
+actualizar_riot_key.bat
+actualizar_riot_key.py
+ver_stats.py
+leer_feedback.py
 historial.csv
 coach_memory.json
 coach_preferences.json
