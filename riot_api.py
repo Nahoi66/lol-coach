@@ -326,7 +326,20 @@ def build_stage_improvement_plan(
                 ),
             })
         if gd_gap >= 0.08:
-            if gd15 < -150 and early_deaths > 1.8:
+            if is_jg:
+                if gd15 < -150 and early_deaths > 1.8:
+                    gd_title = "Acelerar tempo y limpieza de campamentos"
+                    gd_actions = [
+                        "Completa tu ruta de campamentos con buen ritmo antes de forzar invasiones o ganks 50/50.",
+                        "Prioriza ganks sobre carriles con ventaja o CC aliado y disputa el Cangrejo del Río con prioridad de tus líneas.",
+                    ]
+                else:
+                    gd_title = "Más impacto en rutas y objetivos tempranos"
+                    gd_actions = [
+                        "Encadena limpieza de campamentos con ganks de alto porcentaje y presión sobre el primer objetivo.",
+                        "Rastrea la ruta del jungla rival para responder con countergank o robar el lado opuesto.",
+                    ]
+            elif gd15 < -150 and early_deaths > 1.8:
                 gd_title = "Frenar pérdida de oro en línea"
                 gd_actions = [
                     "Evita intercambios 50/50 sin ventaja de oleada o jungla; prioriza asegurar oleadas sin morir antes del min 14.",
@@ -352,10 +365,17 @@ def build_stage_improvement_plan(
             "below_cur": False,
             "title": "Early Game sólido",
             "metric": f"{cs10} CS@10 · {early_deaths} muertes 0–14m · GD@15 {'+' if gd15 >= 0 else ''}{gd15}g",
-            "actions": [
-                "Sigue asegurando el nivel 2 y trasladando tu ventaja al primer objetivo.",
-                "Busca castigar errores de posicionamiento del rival sin arriesgar tu ventaja.",
-            ],
+            "actions": (
+                [
+                    "Sigue limpiando con buen tempo y trasladando tu ventaja al primer objetivo.",
+                    "Busca castigar errores de posicionamiento del rival sin arriesgar tu ventaja.",
+                ]
+                if is_jg
+                else [
+                    "Sigue asegurando el nivel 2 y trasladando tu ventaja al primer objetivo.",
+                    "Busca castigar errores de posicionamiento del rival sin arriesgar tu ventaja.",
+                ]
+            ),
         }
 
     # ── 2) MID GAME (14–25 min) ─────────────────────────────────────────────────

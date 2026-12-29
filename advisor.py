@@ -21,6 +21,7 @@ from visual_icons import (
 )
 from item_data import (
     compute_affordable_buy_plan,
+    get_crit_item_ids,
     get_ddragon_version,
     get_item_components,
     get_item_icon_url,
@@ -888,14 +889,40 @@ def get_draft_counterpick(
                 and normalize_champ_name(c).lower() != opp.lower()
                 and (not valid_role_champs or normalize_champ_name(c).lower() in valid_role_champs)
             ]
-            # En Flexible (440) priorizar un counter que además aporte teamfight/peel/sinergia coordinada;
+            # En Flexible (440) priorizar un counter que además aporte teamfight/peel/sinergia coordinada
+            # (prefiriendo uno distinto al carry egoísta 1v9 de SoloQ cuando exista);
             # en SoloQ (420) priorizar un counter autosuficiente (1v9).
             if is_flex_queue:
+                for cn in weak_cands:
+                    if cn in _TEAMFIGHT_WOMBO_PEEL and cn not in self_suff_set:
+                        return {
+                            "pick": cn,
+                            "reason": f"Responde a {opp} y aporta control/sinergia en peleas coordinadas de Flexible.",
+                            "is_blind": False,
+                            "tag": "🤝 Respuesta de Equipo (Flexible)",
+                        }
                 for cn in weak_cands:
                     if cn in _TEAMFIGHT_WOMBO_PEEL:
                         return {
                             "pick": cn,
                             "reason": f"Responde a {opp} y suma control/sinergia en peleas coordinadas de Flexible.",
+                            "is_blind": False,
+                            "tag": "🤝 Respuesta de Equipo (Flexible)",
+                        }
+                # Si ninguno de weak_cands aporta teamfight/peel, priorizar una respuesta coordinada del rol
+                _flex_opp_fallbacks = {
+                    "Top": ["Ornn", "Shen", "Malphite", "Gnar"],
+                    "Jungla": ["Sejuani", "Amumu", "Jarvan IV", "Vi"],
+                    "Mid": ["Orianna", "Galio", "Lissandra", "Viktor"],
+                    "ADC": ["Ashe", "Varus", "Xayah", "Jhin"],
+                    "Support": ["Braum", "Rakan", "Nautilus", "Lulu"],
+                }
+                for fb_cn in _flex_opp_fallbacks.get(role, []):
+                    fb_norm = normalize_champ_name(fb_cn)
+                    if fb_norm.lower() not in strict_excl and fb_norm.lower() != opp.lower():
+                        return {
+                            "pick": fb_norm,
+                            "reason": f"Alternativa de equipo para responder a {opp} con iniciación/peel en peleas 5v5 de Flexible.",
                             "is_blind": False,
                             "tag": "🤝 Respuesta de Equipo (Flexible)",
                         }
@@ -1087,23 +1114,25 @@ def get_draft_counterpick(
 
         if is_flex_queue:
             if pn in _TEAMFIGHT_WOMBO_PEEL:
-                synergy = min(98, synergy + 6)
+                synergy = min(98, synergy + 8)
+            elif pn in self_suff_set:
+                synergy = max(62, synergy - 5)
             if kind == "flex":
-                total = int(round(synergy * 0.58 + counter * 0.24 + mastery * 0.18))
+                total = int(round(synergy * 0.60 + counter * 0.22 + mastery * 0.18))
             elif kind == "counter":
-                total = int(round(counter * 0.44 + synergy * 0.36 + mastery * 0.20))
+                total = int(round(counter * 0.42 + synergy * 0.40 + mastery * 0.18))
             else:
-                total = int(round(synergy * 0.44 + mastery * 0.30 + counter * 0.26))
+                total = int(round(synergy * 0.46 + mastery * 0.28 + counter * 0.26))
         else:
             if pn in self_suff_set and pn not in _IMMOBILE_PEEL_DEPENDENT:
-                counter = min(97, counter + 4)
-                mastery = min(96, mastery + 4)
+                counter = min(97, counter + 5)
+                mastery = min(96, mastery + 5)
             if kind == "counter":
-                total = int(round(counter * 0.48 + mastery * 0.36 + synergy * 0.16))
+                total = int(round(counter * 0.50 + mastery * 0.36 + synergy * 0.14))
             elif kind == "flex":
-                total = int(round(synergy * 0.40 + counter * 0.30 + mastery * 0.30))
+                total = int(round(synergy * 0.38 + counter * 0.32 + mastery * 0.30))
             else:
-                total = int(round(mastery * 0.44 + counter * 0.34 + synergy * 0.22))
+                total = int(round(mastery * 0.46 + counter * 0.34 + synergy * 0.20))
 
         grade = "S+" if total >= 90 else ("S" if total >= 84 else ("A" if total >= 76 else "B"))
         return {
@@ -1223,6 +1252,14 @@ def get_draft_counterpick(
     }
 
 
+# Supresiones y Levantamientos (Airborne/Knockup) NO limpiables por Purificación (Cleanse)
+_SUPPRESSION_CHAMPS = {"Malzahar", "Warwick", "Skarner"}
+_NON_CLEANSEABLE_CC_CHAMPS = _SUPPRESSION_CHAMPS | {
+    "Vi", "Malphite", "Yasuo", "Rell", "Wukong", "Zac", "Alistar", "Sett",
+    "Blitzcrank", "Lee Sin", "Jarvan IV", "Rek'Sai", "Gragas", "Poppy",
+}
+
+
 def _get_coherent_summoner_for_role(
     role: str,
     direct_opponent: str | None,
@@ -1233,6 +1270,8 @@ def _get_coherent_summoner_for_role(
 ) -> dict:
     """Devuelve SIEMPRE un hechizo de invocador coherente con la línea real asignada."""
     opp = normalize_champ_name(direct_opponent) if direct_opponent else ""
+    cleanseable_cc = [c for c in (cc_enemies or []) if normalize_champ_name(c) not in _NON_CLEANSEABLE_CC_CHAMPS]
+    opp_is_cleanseable_cc = bool(opp and opp in HEAVY_CC_CHAMPS and opp not in _NON_CLEANSEABLE_CC_CHAMPS)
     if role == "Jungla":
         return {"hechizo": "Destello + Castigo", "razon": "Obligatorio para limpiar campamentos y asegurar objetivos."}
     if role == "Top":
@@ -1246,10 +1285,10 @@ def _get_coherent_summoner_for_role(
             "razon": "Control de oleadas en Top y presión lateral para rotar a objetivos.",
         }
     if role == "Mid":
-        if opp in HEAVY_CC_CHAMPS or len(cc_enemies) >= 3:
+        if opp_is_cleanseable_cc or len(cleanseable_cc) >= 3:
             return {
                 "hechizo": "Destello + Purificación",
-                "razon": f"Limpia el CC clave de {opp or ', '.join(cc_enemies[:2])} en línea y teamfights.",
+                "razon": f"Limpia el CC clave de {opp if opp_is_cleanseable_cc else ', '.join(cleanseable_cc[:2])} en línea y teamfights.",
             }
         if opp in AD_ASSASSIN_DIVE_CHAMPS:
             return {
@@ -1260,6 +1299,11 @@ def _get_coherent_summoner_for_role(
             return {
                 "hechizo": "Destello + Prender",
                 "razon": f"Presión de kill y anti-curación directa contra {opp}.",
+            }
+        if opp in _SUPPRESSION_CHAMPS:
+            return {
+                "hechizo": "Destello + Teletransporte",
+                "razon": f"Purificación NO limpia la supresión de {opp} (R); usa TP para igualar su empuje y rotar.",
             }
         return {
             "hechizo": "Destello + Teletransporte",
@@ -1276,10 +1320,10 @@ def _get_coherent_summoner_for_role(
             "razon": "Presión de kill en nivel 2–3 y anti-curación en botlane.",
         }
     # ADC
-    if len(cc_enemies) >= 2:
+    if len(cleanseable_cc) >= 2:
         return {
             "hechizo": "Destello + Purificación",
-            "razon": f"Mucho CC duro enemigo ({', '.join(cc_enemies[:3])}).",
+            "razon": f"Mucho CC duro limpiable enemigo ({', '.join(cleanseable_cc[:3])}).",
         }
     if len(tank_enemies) >= 2 and len(dive_enemies) == 0:
         return {
@@ -1321,8 +1365,11 @@ FRONT_BATTLE_MAGES = {"Swain", "Vladimir", "Galio", "Sylas", "Mordekaiser", "Rum
 ON_HIT_HYBRID_CHAMPS = {"Kai'Sa", "Kog'Maw", "Vayne", "Kalista"}
 AD_CASTER_NO_CRIT_CHAMPS = {"Ezreal"}
 BURST_CRIT_ADCS = {"Jhin", "Draven", "Samira", "Miss Fortune", "Caitlyn", "Lucian", "Tristana", "Graves"}
-# IDs de ítems de crítico (prohibidos en campeones sin escalado de crítico como Kai'Sa/Kog'Maw/Vayne/Ezreal)
-CRIT_ITEM_IDS = {"3031", "3094", "3046", "3032", "6675", "3095", "2523", "6676"}
+# IDs de ítems de crítico (fallback; se deriva dinámicamente desde Data Dragon vía get_crit_item_ids)
+CRIT_ITEM_IDS = {
+    "2512", "2523", "3031", "3032", "3033", "3036",
+    "3046", "3085", "3094", "3095", "3508", "6673", "6675", "6676",
+}
 
 
 def get_durability_class(champ: str, archetype: str) -> str:
@@ -1510,13 +1557,23 @@ def get_champ_select_advice(
     clean_allies = [normalize_champ_name(a) for a in (allies or []) if a and a != "Sin elegir"]
 
     cc_enemies = _count_matches(clean_enemies, HEAVY_CC_CHAMPS)
+    cleanseable_cc_enemies = [c for c in cc_enemies if c not in _NON_CLEANSEABLE_CC_CHAMPS]
     dive_enemies = _count_matches(clean_enemies, AD_ASSASSIN_DIVE_CHAMPS)
     ap_enemies = _count_matches(clean_enemies, AP_THREAT_CHAMPS)
     tank_enemies = _count_matches(clean_enemies, TANK_CHAMPS)
     poke_enemies = _count_matches(clean_enemies, POKE_CHAMPS)
     heal_enemies = _count_matches(clean_enemies, HEALING_CHAMPS)
 
-    vs_poke_lane = (opp in POKE_CHAMPS) if opp else (len(poke_enemies) >= 2)
+    _BOT_POKE_CHAMPS = POKE_CHAMPS | {
+        "Morgana", "Lux", "Karma", "Brand", "Zyra", "Seraphine", "Sona",
+        "Senna", "Ezreal", "Caitlyn", "Ashe", "Varus", "Vel'Koz", "Xerath", "Nami", "Jhin",
+    }
+    bot_poke_enemies = _count_matches(clean_enemies, _BOT_POKE_CHAMPS) if role in ("ADC", "Support") else []
+    vs_poke_lane = (
+        (opp in _BOT_POKE_CHAMPS or len(bot_poke_enemies) >= 2)
+        if role in ("ADC", "Support")
+        else ((opp in POKE_CHAMPS) if opp else (len(poke_enemies) >= 2))
+    )
     vs_allin_lane = (opp in AD_ASSASSIN_DIVE_CHAMPS or opp in HEAVY_CC_CHAMPS) if opp else (len(dive_enemies) >= 2)
     vs_tank_comp = (opp in TANK_CHAMPS) or (len(tank_enemies) >= 2)
     archetype = get_champion_archetype(champ, role)
@@ -1549,10 +1606,10 @@ def get_champ_select_advice(
             ),
             "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
         }
-        if len(cc_enemies) >= 2:
+        if len(cleanseable_cc_enemies) >= 2:
             summoner = {
                 "hechizo": "Destello + Purificación",
-                "razon": f"Mucho CC duro enemigo ({', '.join(cc_enemies[:3])}).",
+                "razon": f"Mucho CC duro limpiable enemigo ({', '.join(cleanseable_cc_enemies[:3])}).",
             }
         elif len(dive_enemies) >= 2 or len(ap_enemies) >= 2:
             summoner = {
@@ -1598,10 +1655,10 @@ def get_champ_select_advice(
             "menores_secundarias": ["Calzado Mágico", "Entrega de Galletas"],
             "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
         }
-        if len(cc_enemies) >= 2:
+        if len(cleanseable_cc_enemies) >= 2:
             summoner = {
                 "hechizo": "Destello + Purificación",
-                "razon": f"Sin movilidad propia ante CC pesado ({', '.join(cc_enemies[:3])}).",
+                "razon": f"Sin movilidad propia ante CC limpiable ({', '.join(cleanseable_cc_enemies[:3])}).",
             }
         else:
             summoner = {
@@ -1681,8 +1738,8 @@ def get_champ_select_advice(
             "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
         }
         summoner = (
-            {"hechizo": "Destello + Purificación", "razon": "Mucho CC enemigo."}
-            if len(cc_enemies) >= 2
+            {"hechizo": "Destello + Purificación", "razon": "Mucho CC duro limpiable enemigo."}
+            if len(cleanseable_cc_enemies) >= 2
             else {"hechizo": "Destello + Barrera", "razon": "Supervivencia segura en línea para escalar a Trinidad + Muramana."}
         )
         plan = [
@@ -1729,8 +1786,8 @@ def get_champ_select_advice(
                 "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
             }
             summoner = (
-                {"hechizo": "Destello + Purificación", "razon": "Mucho CC enemigo."}
-                if len(cc_enemies) >= 2
+                {"hechizo": "Destello + Purificación", "razon": "Mucho CC duro limpiable enemigo."}
+                if len(cleanseable_cc_enemies) >= 2
                 else {"hechizo": "Destello + Barrera", "razon": "Supervivencia estándar de tirador AD."}
             )
             plan = [
@@ -1889,6 +1946,17 @@ def get_champ_select_advice(
                 "Nivel 1–2 en botlane: controla el arbusto de línea y busca llegar primero a nivel 2 para presionar al ADC rival.",
                 "Visión y peel: coloca visión temprana en río/tribush al min 3:00 y guarda tu CC principal para frenar engages sobre tu ADC.",
             ]
+    elif role == "Jungla":
+        if opp:
+            plan = [
+                f"Ruta y Cangrejo: define si buscas limpieza completa a nivel 4 o gank temprano de 3 campamentos según prioridad de líneas; vigila {opp_ka} de {opp} antes de disputar el Cangrejo del Río.",
+                f"Visión y countergank: coloca visión defensiva en las entradas de tu jungla/río y juega hacia el carril con mejor ángulo de gank o CC aliado para responder a {opp}.",
+            ]
+        else:
+            plan = [
+                "Ruta inicial: define si te conviene limpieza completa a nivel 4 (escalado) o presión temprana de 3 campamentos hacia tu carril con mejor CC.",
+                "Cangrejo y entradas: coloca visión defensiva en las entradas de tu jungla y disputa el Cangrejo del Río solo cuando tus carriles adyacentes tengan prioridad.",
+            ]
     else:
         if punish_pair:
             plan = [punish_pair[0], punish_pair[1]]
@@ -1965,13 +2033,13 @@ def get_champ_select_advice(
             runes["menores_secundarias"] = ["Revestimiento de Huesos", "Sobrecrecimiento"]
 
     # Guard universal (los 5 roles): si el rival/línea es poke, sustituir cualquier rastro de Coraza Ósea
-    if is_poke_threat:
+    if is_poke_threat and role != "Jungla":
         mp = list(runes.get("menores_primarias") or [])
         if "Revestimiento de Huesos" in mp:
             runes["menores_primarias"] = ["Segundo Aire" if x == "Revestimiento de Huesos" else x for x in mp]
         ms = list(runes.get("menores_secundarias") or [])
-        if "Revestimiento de Huesos" in ms or (durability == "squishy_carry" and runes.get("secundaria") == "Valor"):
-            if durability == "squishy_carry":
+        if "Revestimiento de Huesos" in ms or (durability in ("squishy_carry", "support_utility") and runes.get("secundaria") == "Valor"):
+            if durability in ("squishy_carry", "support_utility"):
                 if runes.get("primaria") != "Inspiración":
                     runes["secundaria"] = "Inspiración"
                     runes["menores_secundarias"] = ["Entrega de Galletas", "Perspicacia Cósmica"]
@@ -1980,6 +2048,29 @@ def get_champ_select_advice(
                     runes["menores_secundarias"] = ["Banda de Maná", "Trascendencia"]
             else:
                 runes["menores_secundarias"] = ["Segundo Aire" if x == "Revestimiento de Huesos" else x for x in ms]
+
+    # Guard específico para JUNGLA: nunca llevar runas exclusivas de fase de líneas (Galletas, Coraza Ósea, Fuente de Vida)
+    if role == "Jungla":
+        mp = list(runes.get("menores_primarias") or [])
+        if runes.get("primaria") == "Valor":
+            mp = [
+                "Golpe de Escudo" if x in ("Fuente de Vida", "Demoler") else ("Condicionamiento" if x in ("Revestimiento de Huesos", "Segundo Aire") else x)
+                for x in mp
+            ]
+            runes["menores_primarias"] = mp
+        elif runes.get("primaria") == "Inspiración":
+            mp = ["Calzado Mágico" if x == "Entrega de Galletas" else x for x in mp]
+            runes["menores_primarias"] = mp
+        sec_tree = runes.get("secundaria")
+        ms = list(runes.get("menores_secundarias") or [])
+        has_lane_only_sec = any(x in ("Entrega de Galletas", "Revestimiento de Huesos", "Fuente de Vida", "Demoler") for x in ms)
+        if sec_tree in ("Inspiración", "Valor") and (has_lane_only_sec or sec_tree == "Valor"):
+            if runes.get("primaria") != "Inspiración":
+                runes["secundaria"] = "Inspiración"
+                runes["menores_secundarias"] = ["Calzado Mágico", "Perspicacia Cósmica"]
+            else:
+                runes["secundaria"] = "Dominación"
+                runes["menores_secundarias"] = ["Golpe Bajo", "Cazador Definitivo"]
 
     # Lectura 100% coherente con la matriz REAL de runas pintada en pantalla (mecánicas y sinergias 26.24)
     r_prim = str(runes.get("primaria") or "")
@@ -2820,6 +2911,7 @@ def _ensure_reasons_match_build(
     actual_joined = " | ".join(actual_names).lower()
 
     filtered: list[str] = []
+    seen_item_sigs: set[int] = set()
     has_enemy_marksman = any(en in ADC_CHAMPS for en in (threats.get("all_enemy_names") or []))
     for txt in reasons or []:
         t_clean = re.sub(r"\bMalla de Espinas\b", "Cota de Espinas", str(txt or ""), flags=re.IGNORECASE)
@@ -2828,13 +2920,19 @@ def _ensure_reasons_match_build(
             t_clean = _describe_actual_item_reason("Cota de Espinas", threats)
             t_low = t_clean.lower()
         has_ghost_item = False
-        for mention_keys, build_keys in _REASON_ITEM_SIGNATURES:
+        matched_sigs: list[int] = []
+        for sig_idx, (mention_keys, build_keys) in enumerate(_REASON_ITEM_SIGNATURES):
             if any(mk in t_low for mk in mention_keys):
                 if not any(bk in actual_joined for bk in build_keys):
                     has_ghost_item = True
                     break
+                matched_sigs.append(sig_idx)
+        # Evitar dos viñetas hablando del mismo ítem (ej. Zhonya repetido en 2 líneas en Locke)
+        if not has_ghost_item and matched_sigs and any(si in seen_item_sigs for si in matched_sigs):
+            continue
         if not has_ghost_item and t_clean not in filtered:
             filtered.append(t_clean)
+            seen_item_sigs.update(matched_sigs)
 
     # Completar hasta 2 razones coherentes usando los ítems situacionales reales (slots 3, 4, 5)
     sit_candidates = [x.get("name", "") for x in resolved_items[3:] if x and x.get("name")]
@@ -2842,8 +2940,13 @@ def _ensure_reasons_match_build(
         if len(filtered) >= 2:
             break
         gen = _describe_actual_item_reason(cname, threats)
+        gen_low = gen.lower()
+        gen_sigs = [si for si, (mks, _) in enumerate(_REASON_ITEM_SIGNATURES) if any(mk in gen_low for mk in mks)]
+        if gen_sigs and any(si in seen_item_sigs for si in gen_sigs):
+            continue
         if gen not in filtered:
             filtered.append(gen)
+            seen_item_sigs.update(gen_sigs)
 
     if not filtered:
         core_candidates = [x.get("name", "") for x in resolved_items[1:3] if x and x.get("name")]
@@ -3437,9 +3540,10 @@ def get_live_build_advice(
     ep_id = enemy_profile["id"]
 
     # Prohibir ítems de crítico en campeones que NO escalan con crítico (Kai'Sa, Kog'Maw, Vayne, Ezreal)
+    live_crit_ids = get_crit_item_ids(map_id_for_mode(game_mode))
     forbidden_ids: set[str] = set()
     if build_class in ("on_hit_hybrid", "ad_caster"):
-        forbidden_ids |= set(CRIT_ITEM_IDS)
+        forbidden_ids |= set(live_crit_ids)
         if champ in ("Kai'Sa", "Vayne", "Ezreal"):
             forbidden_ids.add("3085")
     build_style = f"Estilo: {archetype}"
@@ -3672,8 +3776,8 @@ def get_live_build_advice(
             "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
         }
         summoner = (
-            {"hechizo": "Destello + Purificación", "razon": "Mucho CC enemigo."}
-            if len(cc_enemies) >= 2
+            {"hechizo": "Destello + Purificación", "razon": "Mucho CC duro limpiable enemigo."}
+            if len(cleanseable_cc_enemies) >= 2
             else {"hechizo": "Destello + Barrera", "razon": "Supervivencia segura en línea para escalar a Trinidad + Muramana."}
         )
         plan = [
@@ -3810,7 +3914,7 @@ def get_live_build_advice(
             core_1 = "Renovador de Piedra Lunar"
             core_2 = "Redención"
             item_3 = "Morellonomicón (Anti-curación)" if need_antiheal else "Báculo de Agua Fluyente"
-            item_4 = "Incensario Ardiente"
+            item_4 = "Pebetero Ardiente"
             item_5 = "Piedra de Visión Vigilante"
         else:
             # Mago AP
@@ -3952,9 +4056,13 @@ def get_live_build_advice(
             ["Llamasombra", "Velo de la Banshee", "Impulso Cósmico", "Sombrero Mortífero de Rabadon"]
             if is_ap_champ
             else (
-                ["Filo de la Noche", "Arco Axiomático", "Ángel Guardián", "Cimitarra Mercurial"]
-                if build_class == "ad_caster"
-                else ["Filo del Infinito", "Ángel Guardián", "Cimitarra Mercurial", "Bailarín Espectral"]
+                ["Ángel Guardián", "Danza de la Muerte", "Rostro Espiritual", "Presagio de Randuin", "Cielo Desgarrado"]
+                if (archetype == "Luchador AD" or build_class == "bruiser")
+                else (
+                    ["Filo de la Noche", "Arco Axiomático", "Ángel Guardián", "Cimitarra Mercurial"]
+                    if build_class == "ad_caster"
+                    else ["Filo del Infinito", "Ángel Guardián", "Cimitarra Mercurial", "Bailarín Espectral"]
+                )
             )
         )
         out_slots = []
@@ -4211,8 +4319,9 @@ def get_live_build_advice(
     quest_item_6 = None
     if role == "ADC" and mode_upper == "CLASSIC":
         used_6 = {str(x.get("id")) for x in final_resolved_6 if x.get("id")}
-        crit_count_in_6 = sum(1 for x in final_resolved_6 if str(x.get("id") or "") in CRIT_ITEM_IDS)
-        extra_crit_excl = set(CRIT_ITEM_IDS) if crit_count_in_6 >= 4 else set()
+        crit_ids_map = get_crit_item_ids(map_id)
+        crit_count_in_6 = sum(1 for x in final_resolved_6 if str(x.get("id") or "") in crit_ids_map)
+        extra_crit_excl = set(crit_ids_map) if crit_count_in_6 >= 4 else set()
         # Si el jugador ya compró un 6º ítem completo real, respetarlo
         extra_owned = [iid for iid in owned_completed_ids if iid not in used_6]
         if extra_owned:

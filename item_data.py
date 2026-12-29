@@ -80,7 +80,9 @@ COMMON_ALIASES_TO_EN = {
     "hidra voraz": "ravenous hydra",
     "hidra profana": "profane hydra",
     "arrogancia": "hubris",
-    "companero de luden": "luden's companion",
+    "companero de luden": "luden's echo",
+    "luden's companion": "luden's echo",
+    "eco de luden": "luden's echo",
     "llamasombria": "shadowflame",
     "reloj de arena de zhonya": "zhonya's hourglass",
     "zhonya": "zhonya's hourglass",
@@ -116,6 +118,7 @@ COMMON_ALIASES_TO_EN = {
     "redencion": "redemption",
     "baculo de agua fluyente": "staff of flowing water",
     "incensario ardiente": "ardent censer",
+    "pebetero ardiente": "ardent censer",
     "bendicion de mikael": "mikael's blessing",
     "piedra de vision vigilante": "vigilant wardstone",
 }
@@ -201,6 +204,7 @@ def load_ddragon_items() -> str:
                 "es_name": es_name,
                 "into": list(obj.get("into", []) or []),
                 "from": [str(x) for x in (obj.get("from", []) or [])],
+                "crit_chance": float((obj.get("stats") or {}).get("FlatCritChanceMod", 0.0) or 0.0),
             }
             for candidate in (es_name, en_name):
                 nk = _norm(candidate)
@@ -215,6 +219,28 @@ def get_ddragon_version() -> str:
     if not _loaded:
         load_ddragon_items()
     return _version
+
+
+_FALLBACK_CRIT_ITEM_IDS: set[str] = {
+    "2512", "2523", "3031", "3032", "3033", "3036",
+    "3046", "3085", "3094", "3095", "3508", "6673", "6675", "6676",
+}
+
+
+def get_crit_item_ids(map_id: str = "11") -> set[str]:
+    """
+    Devuelve dinámicamente todos los ítems completos con probabilidad de golpe crítico
+    (stats.FlatCritChanceMod > 0) desde el caché local de Data Dragon del parche vigente.
+    """
+    if not _loaded:
+        load_ddragon_items()
+    meta_map = _map_item_meta.get(map_id) or _map_item_meta.get("11") or {}
+    dynamic_ids = {
+        iid
+        for iid, meta in meta_map.items()
+        if float(meta.get("crit_chance") or 0.0) > 0.0 and not meta.get("into")
+    }
+    return dynamic_ids | _FALLBACK_CRIT_ITEM_IDS
 
 
 def map_id_for_mode(game_mode: str) -> str:

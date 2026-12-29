@@ -2,7 +2,7 @@
   "schema_version": 1,
   "patch": "26.24",
   "ddragon_version": "16.24.1",
-  "updated_at": "2026-12-28T08:15:00Z",
+  "updated_at": "2026-12-28T22:15:00Z",
   "expert_profiles": {
     "Xayah": {
       "style": "Estilo: Crítico / Plumas (Navori)",
@@ -839,7 +839,8 @@
       "item4": "Death's Dance",
       "item5": "Guardian Angel",
       "forbidden": [
-        "3031"
+        "3031",
+        "3071"
       ],
       "reasons": [
         "Fuerza de la Trinidad convierte el daño de Brillo en daño verdadero con tu segunda Q.",
@@ -1164,7 +1165,7 @@
         "3031"
       ],
       "reasons": [
-        "Incensario Ardiente + Piedra Lunar potencian los escudos de tu E y la velocidad de tu W.",
+        "Pebetero Ardiente + Piedra Lunar potencian los escudos de tu E y la velocidad de tu W.",
         "Mikael + tu R vuelven casi inmortal a tu ADC contra engages enemigos."
       ]
     },
@@ -3539,7 +3540,36 @@
     "Jarvan IV": "su combo E+Q",
     "Viego": "su W (stun)",
     "Nocturne": "su W (escudo de hechizos)",
-    "Elise": "su E (capullo)"
+    "Elise": "su E (capullo)",
+    "Riven": "su Q3 / W (combo corto de trade y stun)",
+    "Briar": "su W (frenesí) / E (grito)",
+    "Malzahar": "su R (supresión) / escudo pasivo",
+    "Gwen": "su W (niebla inmune)",
+    "Ambessa": "su W (escudo) / R (engage)",
+    "Irelia": "su E (stun) / pasiva cargada",
+    "Rumble": "su Q (lanzallamas) / sobrecalentamiento",
+    "Gnar": "su barra de furia (Mega-Gnar)",
+    "Jayce": "su combo E+Q (cañón)",
+    "Kayn": "su W (ralentización/levantamiento)",
+    "Kha'Zix": "su pasiva de Aislamiento / E",
+    "Hecarim": "su E (carga) / R (miedo)",
+    "Graves": "su W (cortina de humo) / E",
+    "Kindred": "su R (zona inmortal)",
+    "Ekko": "su W (campo de stun) / R",
+    "Diana": "su Q (luz lunar) / R",
+    "Zac": "su E (salto desde niebla)",
+    "Wukong": "su W (clon) / R",
+    "Katarina": "sus dagas en el suelo / R",
+    "Talon": "su W (retorno) / salto de muro",
+    "Anivia": "su Q (stun) / muro W",
+    "Cassiopeia": "su Q (veneno) / W (anclaje)",
+    "Taliyah": "su combo W+E (empuje)",
+    "Aurelion Sol": "su E (agujero negro) / Q",
+    "Azir": "su combo E+Q+R (Shurima Shuffle)",
+    "Vladimir": "su W (charco) / Q potenciada",
+    "Ryze": "su W (inmovilización)",
+    "Kassadin": "su R (salto acumulado)",
+    "Locke": "su combo de burst / R"
   },
   "champion_counters": {
     "Ashe": {
