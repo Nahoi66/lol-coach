@@ -607,6 +607,10 @@ async function handleCoachTip(request, env) {
 
   const body = await request.json().catch(() => null);
   const phase = String(body?.phase || "champ_select").trim();
+  // Riot Game Integrity: desactivar consejos tácticos situacionales en vivo (in_game) sin quemar cuota
+  if (phase === "in_game") {
+    return jsonResp({ ok: true, tip: "", disabled_in_game: true }, 200);
+  }
   const champ = String(body?.champ || "").trim().slice(0, 32);
   const role = String(body?.role || "ADC").trim().slice(0, 16);
   const summoner = String(body?.summoner || "").trim().slice(0, 48);

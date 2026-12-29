@@ -402,6 +402,31 @@ class TestTrainingMissions(unittest.TestCase):
         self.assertAlmostEqual(closed["during_avg"], 3.4, places=2)
         self.assertEqual(closed["result"], "completed")
 
+    def test_17_active_mission_immutability_under_history_shrink_and_partial_sync(self):
+        sp = self._store_path("immutability_shrink")
+        base_20 = [_mk_row(i, rol="ADC", champ="Ashe", deaths=8, cs_min=6.2, kp=45, vision=14, pinks=0) for i in range(20)]
+        r0 = missions.sync_training_mission("Solo/Dúo", "ADC", "Oro IV (56 LP)", rows_override=base_20, ignored_ids_override=set(), store_path_override=sp)
+        self.assertEqual(r0["status"], "active")
+        # 1 partida contada (1/5)
+        m1 = _mk_row(30, rol="ADC", champ="Lucian", deaths=4, cs_min=6.3, kp=40, vision=18, pinks=0, match_id="LA2_9701")
+        r1 = missions.sync_training_mission("Solo/Dúo", "ADC", "Oro IV (56 LP)", rows_override=base_20 + [m1], ignored_ids_override=set(), store_path_override=sp)
+        snap = dict(r1["active"])
+        self.assertEqual(snap["progress"], 1)
+        self.assertEqual(snap["baseline_games"], 20)
+
+        # Simular reducción del historial (20 -> 15) + cambio de rol/rango reportado + sync parcial en 1/5
+        shrunk_15 = base_20[5:] + [m1]
+        r2 = missions.sync_training_mission("Solo/Dúo", "Support", "Platino IV (10 LP)", rows_override=shrunk_15, ignored_ids_override=set(), store_path_override=sp)
+        self.assertEqual(r2["status"], "active")
+        act = r2["active"]
+        self.assertEqual(act["id"], snap["id"])
+        self.assertEqual(act["target_value"], snap["target_value"])
+        self.assertEqual(act["baseline_value"], snap["baseline_value"])
+        self.assertEqual(act["baseline_games"], snap["baseline_games"])
+        self.assertEqual(act["baseline_match_ids"], snap["baseline_match_ids"])
+        self.assertEqual(act["rank_at_start"], snap["rank_at_start"])
+        self.assertEqual(act["progress"], 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

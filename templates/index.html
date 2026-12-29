@@ -103,7 +103,8 @@
             </div>
             <div id="dash-rank-hero" class="pa-hero"></div>
             <div id="dash-mission-slot" class="mt-10"></div>
-            <div id="dash-gpi-row" class="dash-gpi-row mt-12"></div>
+            <div class="ctx-diag-divider"><span>Contexto y Diagnóstico</span></div>
+            <div id="dash-gpi-row" class="dash-gpi-row mt-8"></div>
             <div id="dash-style-line" class="mt-12"></div>
             <div style="margin-top:12px;display:flex;justify-content:flex-end;">
               <button type="button" class="btn btn-secondary" style="padding:5px 12px;font-size:0.78rem;" onclick="openProfileAnalysisModal()">📋 Ver diagnóstico completo</button>
@@ -212,6 +213,10 @@
         <div id="cs-cold-warning-text" class="cp-reason">--</div>
       </div>
 
+      <div id="cs-draft-collapsed-bar" class="cs-draft-collapsed-bar hidden">
+        <span class="muted" style="font-size:0.78rem;">⚔️ Campeón fijado — Recomendaciones del Draft compactadas para priorizar tu plan</span>
+        <button type="button" id="btn-cs-expand-draft" class="btn-chip" onclick="toggleCsDraftCard()" aria-expanded="false">▾ Ver Draft</button>
+      </div>
       <div id="cs-counterpick-card" class="counterpick-dual hidden">
         <div class="cp-header-row">
           <span class="pill pill-cyan">Recomendaciones del Draft</span>
@@ -289,12 +294,9 @@
           </div>
           <div id="cs-support-evo" class="sup-evo-pill hidden"></div>
           <div class="plan-box plan-compact">
-            <div class="label">Plan de Línea (Ventanas de Castigo)</div>
+            <div class="label">Plan de Línea · 2 Claves</div>
             <ul id="cs-plan" class="clean-list"></ul>
-          </div>
-          <div id="cs-gemini-box" class="gemini-box coach-tip-box hidden">
-            <div class="label coach-tip-label">⚒️ Consejo del Coach</div>
-            <p id="cs-gemini-text"></p>
+            <div id="cs-plan-coach-note" class="cs-plan-coach-note hidden"></div>
           </div>
         </div>
 
@@ -358,27 +360,41 @@
         <span id="live-last-match-badge" class="last-match-badge">📌 Última partida</span>
         <button type="button" class="btn-chip last-match-clear-btn" onclick="clearLastMatchSnapshot()" data-tip="Borra el resumen guardado y vuelve al estado esperando partida">✕ Limpiar</button>
       </div>
-      <!-- Franja de Lectura en 2 segundos (oculta en PC >900px, siempre visible en móvil <=900px) -->
-      <div id="live-glance-bar" class="glance-bar"></div>
-
-      <!-- Cabecera HUD unificada de 2 líneas compactas (~75px total) -->
-      <div class="live-hud-bar">
-        <div class="live-hud-top">
-          <div class="live-hud-kpis">
-            <span class="lh-kpi"><span class="lh-lbl">Campeón</span> <strong id="live-champ-time">--</strong></span>
-            <span class="lh-sep">·</span>
-            <span class="lh-kpi"><span class="lh-lbl">K/D/A</span> <strong id="live-kda">--</strong></span>
-            <span class="lh-sep">·</span>
-            <span class="lh-kpi"><span id="live-cs-lbl" class="lh-lbl">CS/m</span> <strong id="live-cs">--</strong></span>
-            <span class="lh-sep">·</span>
-            <span class="lh-kpi"><span id="live-kp-lbl" class="lh-lbl">KP%</span> <strong id="live-kp">--</strong></span>
-            <span class="lh-sep">·</span>
-            <span class="lh-kpi"><span class="lh-lbl">Visión / Oro</span> <strong id="live-vision-gold">--</strong></span>
+      <!-- Fila 1 Coach First: Hero 🎯 Misión Prioritaria (60%) + Resumen de partida & ▾ Rendimiento (40%) -->
+      <div class="live-hero-card">
+        <div class="live-hero-top">
+          <div id="live-mission-hero" class="lh-mission-main">
+            <div class="lh-mission-hdr">
+              <span class="lh-mission-kicker">🎯 Misión Prioritaria</span>
+              <span id="live-mission-step" class="pill pill-gold lh-mission-step">--</span>
+            </div>
+            <div id="live-mission-title" class="lh-mission-title">Cargando misión activa...</div>
+            <div class="lh-mission-meta">
+              <div id="live-mission-dots" class="lh-mission-dots"></div>
+              <div class="lh-mission-bar-track"><div id="live-mission-bar-fill" class="lh-mission-bar-fill" style="width:0%"></div></div>
+              <span id="live-mission-live-status" class="lh-mission-live-status">--</span>
+            </div>
+          </div>
+          <div class="lh-match-summary">
+            <div class="lh-summary-line">
+              <img id="live-my-champ-ico" class="lh-my-champ-ico hidden" src="" alt="" />
+              <span class="lh-kpi"><strong id="live-champ-time">--</strong></span>
+              <span class="lh-sep">·</span>
+              <span class="lh-kpi"><span class="lh-lbl">K/D/A</span> <strong id="live-kda">--</strong></span>
+              <span class="lh-sep">·</span>
+              <span class="lh-kpi"><span id="live-cs-lbl" class="lh-lbl">CS/m</span> <strong id="live-cs">--</strong></span>
+              <span class="lh-sep">·</span>
+              <span class="lh-kpi"><span id="live-kp-lbl" class="lh-lbl">KP%</span> <strong id="live-kp">--</strong></span>
+              <span class="lh-sep">·</span>
+              <span class="lh-kpi"><strong id="live-vision-gold">--</strong></span>
+            </div>
+            <div class="lh-summary-actions">
+              <button type="button" id="btn-toggle-live-perf" class="btn-chip lh-toggle-btn" onclick="toggleLivePerformance()" aria-expanded="false">▾ Rendimiento (5)</button>
+            </div>
           </div>
         </div>
-        <div class="live-hud-bottom">
+        <div id="live-perf-drawer" class="lh-perf-drawer hidden">
           <div id="live-checklist-bar" class="live-checklist-bar live-checklist-inline"></div>
-          <span id="live-hud-mission" class="lh-mission hidden"></span>
         </div>
       </div>
 
@@ -406,11 +422,14 @@
             <div id="build-row-5" class="build-row"><span class="slot-tag sit">5º Def.</span> <span id="build-sit-3" class="item-slot">--</span></div>
             <div id="build-row-6" class="build-row hidden"><span class="slot-tag" style="background:rgba(234,179,8,0.18);color:#fde047;border:1px solid rgba(234,179,8,0.4);">6º Misión</span> <span id="build-sit-4" class="item-slot">--</span></div>
           </div>
-          <div id="live-build-reasons-block" class="live-build-reasons-box live-reasons-below">
-            <div class="label">Por qué esta build ahora</div>
+          <div id="live-skill-order-strip" class="live-skill-strip hidden"></div>
+          <div class="lh-reasons-toggle-row">
+            <button type="button" id="btn-toggle-build-reasons" class="btn-chip lh-reasons-toggle" onclick="toggleBuildReasons()" aria-expanded="false">▾ Por qué esta build</button>
+          </div>
+          <div id="live-build-reasons-block" class="live-build-reasons-box live-reasons-below hidden">
+            <div class="label">Por qué esta build</div>
             <ul id="build-reasons" class="clean-list"></ul>
           </div>
-          <div id="live-skill-order-strip" class="live-skill-strip hidden"></div>
         </div>
 
         <div class="card live-right-card">
@@ -419,12 +438,12 @@
             <span id="live-fed-badge" class="pill pill-danger hidden">Amenaza detectada</span>
           </div>
           <div id="enemy-dmg-profile-bar" class="dmg-profile-wrap hidden"></div>
-          <div id="live-gemini-box" class="gemini-box coach-tip-box hidden">
-            <div class="label coach-tip-label">⚒️ Consejo del Coach</div>
-            <p id="live-gemini-text"></p>
-          </div>
           <div id="live-enemies-table" class="mini-table-wrap"></div>
           <div id="live-allies-strip" class="allies-strip hidden"></div>
+          <div id="live-pregame-plan-box" class="pregame-plan-box hidden">
+            <div id="live-pregame-plan-hdr" class="pregame-plan-hdr">📌 Plan Pre-Partida</div>
+            <ul id="live-pregame-plan-list" class="clean-list"></ul>
+          </div>
         </div>
       </div>
     </section>

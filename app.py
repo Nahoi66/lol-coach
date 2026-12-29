@@ -369,8 +369,8 @@ def _build_demo_state(mode: str, demo_role: str = "bottom") -> dict:
 
     if mode == "in_game":
         enemies = [
-            {"name": "RivalTop#LAS", "champion": "Aatrox", "position": "TOP", "kills": 5, "deaths": 1, "assists": 2, "cs": 132, "ward_score": 12.0, "level": 11, "items": ["Sundered Sky", "Plated Steelcaps"], "is_me": False, "scout": {"rank": "Platino IV", "tier": "platinum", "wr": 59, "games": 84, "tag": "🔥 Peligro", "tag_type": "bad"}},
-            {"name": "RivalJg#LAS", "champion": "Amumu", "position": "JUNGLE", "kills": 2, "deaths": 2, "assists": 7, "cs": 95, "ward_score": 18.0, "level": 10, "items": ["Sunfire Aegis", "Thornmail"], "is_me": False, "scout": {"rank": "Oro II", "tier": "gold", "wr": 51, "games": 62, "tag": None, "tag_type": None}},
+            {"name": "RivalTop#LAS", "champion": "Aatrox", "position": "TOP", "kills": 5, "deaths": 1, "assists": 2, "cs": 132, "ward_score": 12.0, "level": 11, "items": ["Sundered Sky", "Plated Steelcaps"], "is_me": False, "scout": {"rank": "Platino IV", "tier": "platinum", "wr": 59, "games": 84, "tag": "🔥 Peligro", "tag_type": "bad", "premade_group": 1, "premade_size": 2, "premade_shared": 6}},
+            {"name": "RivalJg#LAS", "champion": "Amumu", "position": "JUNGLE", "kills": 2, "deaths": 2, "assists": 7, "cs": 95, "ward_score": 18.0, "level": 10, "items": ["Sunfire Aegis", "Thornmail"], "is_me": False, "scout": {"rank": "Oro II", "tier": "gold", "wr": 51, "games": 62, "tag": None, "tag_type": None, "premade_group": 1, "premade_size": 2, "premade_shared": 6}},
             {"name": "RivalMid#LAS", "champion": "Hwei", "position": "MIDDLE", "kills": 6, "deaths": 1, "assists": 4, "cs": 148, "ward_score": 14.0, "level": 11, "items": ["Luden's Companion", "Sorcerer's Shoes"], "is_me": False, "scout": {"rank": "Esmeralda IV", "tier": "emerald", "wr": 61, "games": 53, "tag": "🔥 Peligro", "tag_type": "bad"}},
             {"name": "RivalBot#LAS", "champion": "Kai'Sa", "position": "BOTTOM", "kills": 3, "deaths": 3, "assists": 3, "cs": 128, "ward_score": 11.0, "level": 10, "items": ["Kraken Slayer", "Berserker's Greaves"], "is_me": False, "scout": {"rank": "Oro IV", "tier": "gold", "wr": 44, "games": 91, "tag": "🎯 Punto débil", "tag_type": "good"}},
             {"name": "RivalSup#LAS", "champion": "Leona", "position": "UTILITY", "kills": 0, "deaths": 4, "assists": 8, "cs": 22, "ward_score": 34.0, "level": 8, "items": ["Locket of the Iron Solari"], "is_me": False, "scout": {"rank": "Plata I", "tier": "silver", "wr": 45, "games": 47, "tag": "🎯 Punto débil", "tag_type": "good"}},
@@ -429,6 +429,11 @@ def _build_demo_state(mode: str, demo_role: str = "bottom") -> dict:
             "live_build": build,
             "live_checklist": live_checklist,
             "micro_challenge": micro_ch,
+            "pregame_plan": [
+                "Castigar: pelea cerca de tus súbditos (para dividir los misiles de su Q) y castígala cuando gaste Q en farmear.",
+                "Respetar: nunca te quedes aislado 1v1 contra su Q completa ni comas su W gratis en línea.",
+            ],
+            "pregame_opponent": "Kai'Sa",
         }
 
     return {"phase": "IDLE"}
@@ -1058,6 +1063,15 @@ def api_state():
             snapshot["demo_mode"], snapshot.get("demo_role", "bottom")
         )
         snapshot.update(demo_payload)
+    else:
+        cs_adv = snapshot.get("last_champ_select_advice") or snapshot.get("champ_select_advice")
+        cs_raw = snapshot.get("last_champ_select") or snapshot.get("champ_select") or {}
+        snapshot["pregame_plan"] = list((cs_adv or {}).get("plan_lvl_1_3") or [])[:2]
+        snapshot["pregame_opponent"] = str(
+            (cs_adv or {}).get("direct_opponent")
+            or cs_raw.get("direct_opponent")
+            or ""
+        ).strip()
 
     snapshot["voice"] = {
         "muted": voice_coach.muted,

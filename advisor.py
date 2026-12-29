@@ -2786,8 +2786,15 @@ def _build_deterministic_cs_tip(
     """Fallback determinista corto (1-2 frases) para ⚒️ Consejo del Coach en Fase 1 (5 roles)."""
     vs_txt = f"contra {opp}" if opp else (f"contra {', '.join(clean_enemies[:2])}" if clean_enemies else "en fase de líneas")
     threat_note = ""
+    _immobile_fallback = {
+        "Kog'Maw", "Jinx", "Aphelios", "Varus", "Ashe", "Twitch", "Miss Fortune", "Jhin", "Sivir", "Smolder",
+        "Xerath", "Vel'Koz", "Orianna", "Viktor", "Syndra", "Hwei", "Lux", "Brand",
+    }
     if dive_enemies:
-        threat_note = f" Guarda tu movilidad o CC para frenar la entrada de {dive_enemies[0]}."
+        if normalize_champ_name(champ) in _immobile_fallback:
+            threat_note = f" Guarda tu CC y posicionamiento (Flash) para frenar la entrada de {dive_enemies[0]}."
+        else:
+            threat_note = f" Guarda tu movilidad o CC para frenar la entrada de {dive_enemies[0]}."
     elif cc_enemies:
         threat_note = f" Respeta el rango de control de {cc_enemies[0]} antes de comprometer tu posición."
     if role == "Support":
@@ -3840,13 +3847,13 @@ def get_live_build_advice(
             item_5 = "La Sanguinaria"
         _item3_clean = item_3.split('(')[0].strip()
         if "Recordatorio Mortal" in item_3:
-            _item3_reason = f"{_item3_clean} atraviesa la armadura y curación de su frontline mientras kiteas con W y R."
+            _item3_reason = f"{_item3_clean} aporta penetración de armadura y heridas graves frente a frontline con curación."
         elif "Dominik" in item_3:
-            _item3_reason = f"{_item3_clean} atraviesa la armadura de su frontline mientras kiteas con W y R."
+            _item3_reason = f"{_item3_clean} aporta penetración de armadura frente a composiciones con alta armadura."
         else:
-            _item3_reason = f"{_item3_clean} potencia tu daño crítico sostenido mientras kiteas con W y R."
+            _item3_reason = f"{_item3_clean} aporta daño crítico sostenido y escalado en peleas prolongadas."
         kit_reasons = [
-            f"{core_1} + {core_2} maximizan la cadencia de tu Q y mantienen el slow constante de tu pasiva.",
+            f"{core_1} + {core_2} potencian velocidad de ataque, crítico y alcance de área en tu núcleo principal.",
             _item3_reason,
         ]
 
@@ -4478,102 +4485,9 @@ def get_live_build_advice(
 
     closed_build_names = [str(x.get("name") or "").strip() for x in final_resolved_6 if x and x.get("name")]
 
-    if is_demo:
-        gemini_note = {
-            "tip": (
-                f"Con {champ} en ventaja (4/2/6), completa tu 2º núcleo para potenciar tu DPS en teamfights "
-                "y reserva tu R para frenar el engage de Aatrox o Amumu antes de comprometerte."
-            )
-        }
-    elif (config.GEMINI_API_KEY or config.WORKER_URL) and champ and enemies_data:
-        time_bucket = int(game_time_sec // 300)
-        locked_core_desc = (
-            f"Core YA FIJO (no lo cambies): Botas={locked_core[0]['name']}, 1º={locked_core[1]['name']}, 2º={locked_core[2]['name']}."
-            if locked_core and len(locked_core) >= 3
-            else ""
-        )
-        enemies_sig = ",".join(sorted(normalize_champ_name(e.get("champion", "")) for e in enemies_data[:5] if e.get("champion")))
-        build_sig = ",".join(closed_build_names)
-        if use_gemini_full_build and config.GEMINI_API_KEY:
-            b_key = f"build_json_v5:{patch_ver}:{map_id}:{mode_upper}:{champ}:{role}:{enemies_sig}:{time_bucket}"
-            with _gemini_lock:
-                g_build = _gemini_build_cache.get(b_key)
-            if g_build:
-                gemini_raw_6 = [
-                    g_build["boots"],
-                    g_build["core"][0],
-                    g_build["core"][1],
-                    g_build["situational"][0],
-                    g_build["situational"][1],
-                    g_build["situational"][2],
-                ]
-                fb_names_6 = [x["name"] for x in local_resolved_6]
-                final_resolved_6 = _resolve_6_slots(gemini_raw_6, fb_list=fb_names_6, freeze_core=locked_core)
-                if g_build.get("style"):
-                    st_str = g_build["style"]
-                    build_style = st_str if st_str.lower().startswith("estilo:") else f"Estilo: {st_str}"
-                if g_build.get("reasons"):
-                    reasons = g_build["reasons"]
-                if g_build.get("tip"):
-                    gemini_note = {"tip": g_build["tip"]}
-                build_source = "gemini"
-            else:
-                valid_pool = ", ".join(get_valid_items_for_archetype(archetype, map_id=map_id))
-                prompt = (
-                    f"Eres analista Challenger de League of Legends (Parche {patch_ver}, servidor LAS). "
-                    f"Consulta/aplica la build más jugada y con mayor winrate en Esmeralda+/Maestro+ del parche {patch_ver} para {champ} ({role}, modo {mode_upper}). "
-                    f"Devuelve SOLO un JSON válido con las claves exactas: "
-                    f'"style" (ej. "Brillo / Poke", "On-Hit Anti-Tanques", "Letalidad / Poke", "Crítico / Utilidad"), '
-                    f'"boots", "item1", "item2", "item3", "item4", "item5", "reasons" (lista de 2 frases cortas en español LAS), "tip" (1 frase corta en español LAS). '
-                    f"REGLAS ESTRICTAS DE SINERGIA MECÁNICA: "
-                    f"1) Identifica primero la sinergia real del kit de {champ} (ej. Ezreal = Brillo/Trinidad + Manamune, JAMÁS Filo del Infinito; Kog/Vayne/Varus On-Hit = Rey Arruinado + Guinsoo; Varus Letalidad = Youmuu/Oportunidad). "
-                    f"2) Para boots y item1..item5 elige ÚNICAMENTE ítems en INGLÉS EXACTO de esta lista VIGENTE del parche {patch_ver}: {valid_pool}. "
-                    f"3) PROHIBIDO recomendar ítems que contradigan el kit, ítems eliminados, botas básicas o duplicados. "
-                    f"4) En reasons explica la SINERGIA REAL con el kit de {champ} (Q, W, E, R o pasiva) 100% en español Latinoamérica (nunca nombres de ítems en inglés ni nombres inventados de habilidades). "
-                    f"{locked_core_desc} {player_profile.get('prompt_line', '')} "
-                    f"Minuto: {int(game_time_sec // 60)}. Rival directo: {direct_opponent or 'N/A'}. "
-                    f"Ítems REALES ya comprados por los 5 enemigos (es_MX): {enemy_full_context}."
-                )
-                # Activar Google Search Grounding solo en la consulta inicial (time_bucket == 0) para 1 llamada por partida
-                _request_gemini_build_json_async(b_key, prompt, use_grounding=(time_bucket == 0))
-        else:
-            cache_key = f"live_las_v5:{patch_ver}:{champ}:{role}:{enemies_sig}:{build_sig}:{time_bucket}"
-            with _gemini_lock:
-                gemini_note = _gemini_cache.get(cache_key)
-            if not gemini_note:
-                if config.WORKER_URL and not config.GEMINI_API_KEY:
-                    _request_worker_tip_async(
-                        cache_key,
-                        {
-                            "phase": "in_game",
-                            "champ": champ,
-                            "role": role,
-                            "build_style": build_style,
-                            "build_items": closed_build_names,
-                            "opponent": direct_opponent or "no revelado",
-                            "enemies": [normalize_champ_name(e.get("champion", "")) for e in enemies_data[:5]],
-                            "patch": patch_ver,
-                        },
-                    )
-                elif config.GEMINI_API_KEY:
-                    sup_live_rule = (
-                        "ROL SOPORTE: PROHIBIDO hablar de farmear, CS, súbditos, oleadas o líneas laterales. "
-                        if role == "Support"
-                        else ""
-                    )
-                    prof_role_l = _resolve_draft_role(str(player_profile.get("main_role") or ""), "") if player_profile else ""
-                    prof_line_live = str(player_profile.get("prompt_line") or "") if (player_profile and prof_role_l == role) else ""
-                    prompt = (
-                        f"Eres coach profesional de League of Legends (Parche {patch_ver}) en español Latinoamérica (LAS) natural, tono respetuoso y constructivo (prohibido usar expresiones tóxicas o agresivas). Responde en máximo 2 frases cortas, sin markdown. "
-                        f"REGLAS ESTRICTAS: Prohibido inventar nombres de habilidades o pasivas (refiérete a ellas SIEMPRE como Q, W, E, R o pasiva). "
-                        f"Build ACTUAL recomendada en pantalla ({build_style}): [{', '.join(closed_build_names)}]. PROHIBIDO recomendar o mencionar ítems que NO estén en esa lista cerrada. "
-                        f"JAMÁS recomiendes Fajín de Mercurio/Purificación contra knockups (Malphite, Yasuo, Rell, Alistar) ni ítems AD en campeones AP. "
-                        f"{sup_live_rule}{prof_line_live} "
-                        f"Minuto {int(game_time_sec // 60)}. Rol REAL: {role}. Juego {champ}. "
-                        f"Ítems REALES comprados por los 5 enemigos (es_MX): {enemy_full_context}. "
-                        f"Explica cómo aprovechar la build mostrada y tu posicionamiento en las próximas peleas."
-                    )
-                    _request_gemini_async(cache_key, prompt)
+    # Riot Game Integrity (P0): no generar consejos tácticos situacionales IA en tiempo real (in_game).
+    # El coaching IA se mantiene exclusivamente en pre-partida (Champ Select) y post-partida (Perfil / Revisión).
+    gemini_note = None
 
     # Combinar razones de sinergia real del kit con amenazas enemigas si vienen del motor local
     if build_source == "local" and kit_reasons:
@@ -4925,20 +4839,7 @@ def get_live_build_advice(
         "full_build_advice": full_build_advice,
         "reasons": reasons or ["Comp equilibrada: sigue el núcleo estándar y compra 1 Pink antes de objetivos."],
         "threats": threats,
-        "gemini_tip": (
-            gemini_note["tip"]
-            if (gemini_note and len(str(gemini_note.get("tip", "")).strip()) >= 12)
-            else _build_deterministic_live_tip(
-                champ=champ,
-                role=role,
-                build_style=build_style,
-                ordered_slots=ordered_slots,
-                threats=threats,
-                game_mode=mode_upper,
-                is_full_build=is_full_build,
-                elixir_name=((full_build_advice or {}).get("elixir") or {}).get("name"),
-            )
-        ),
+        "gemini_tip": "",
         "gemini_enabled": bool(config.GEMINI_API_KEY),
     }
 

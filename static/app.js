@@ -588,14 +588,101 @@ function renderMatchNoteEditor(g, matchId) {
   </div>`;
 }
 
+function renderCoachFirstMatchHeader(g) {
+  const queueStr = String(g.Cola || '').trim();
+  const isAram = /aram/i.test(queueStr);
+  const isNormal = /normal/i.test(queueStr);
+  const isRanked = !isAram && !isNormal;
+  const resRaw = String(g.Resultado || '').trim();
+  const isWin = /^(v|victoria|win|true)$/i.test(resRaw);
+  const isLoss = /^(d|derrota|loss|false)$/i.test(resRaw);
+  const resDisplay = isWin ? 'Victoria' : (isLoss ? 'Derrota' : resRaw);
+  const lpDelta = g.LP_delta !== undefined && g.LP_delta !== null && String(g.LP_delta).trim() !== ''
+    ? Number(g.LP_delta)
+    : null;
+  const lpTxt = (lpDelta !== null && !Number.isNaN(lpDelta) && lpDelta !== 0)
+    ? ` (${lpDelta > 0 ? '+' : ''}${lpDelta} PL)`
+    : '';
+  const resIcon = isWin ? '🟢' : (isLoss ? '🔴' : '⚪');
+  const resCls = isWin ? 'cf-ok' : (isLoss ? 'cf-bad' : 'cf-neu');
+  const resLabel = resDisplay ? `${resIcon} ${resDisplay}${lpTxt}` : '⚪ Resultado no registrado';
+  const gradeTag = g.grade ? `<span class="cf-grade-pill">FORGE ${g.grade}</span>` : '';
+
+  // 1) Logro de entrenamiento (separado del resultado; nunca mezclar Misión 5p en ARAM/Normal)
+  let habitHtml = '';
+  const activeM = (window._lastBlockTrainingMission && window._lastBlockTrainingMission.active)
+    ? window._lastBlockTrainingMission.active
+    : null;
+  const normRole = (r) => {
+    const s = String(r || '').trim().toUpperCase();
+    if (s === 'BOTTOM' || s === 'BOT' || s === 'ADC') return 'ADC';
+    if (s === 'UTILITY' || s === 'SUP' || s === 'SUPPORT' || s === 'SOPORTE') return 'SUPPORT';
+    if (s === 'JUNGLE' || s === 'JG' || s === 'JUNGLA') return 'JUNGLE';
+    if (s === 'MIDDLE' || s === 'MID') return 'MID';
+    if (s === 'TOP') return 'TOP';
+    return s;
+  };
+  if (isAram) {
+    const kpV = Number(g.KP || 0);
+    const ok = kpV >= 60;
+    habitHtml = `<span class="${ok ? 'cf-ok' : 'cf-warn'}">${ok ? '🟢' : '🟡'} ${kpV}% KP en ARAM</span> <span class="muted">(ref. ≥ 60%)</span>`;
+  } else if (isNormal) {
+    habitHtml = `<span class="cf-neu">ℹ️ Partida Normal</span> <span class="muted">(${g.D} muertes · ${g.CS_min} CS/m · sin Misión 5p)</span>`;
+  } else if (activeM && normRole(activeM.role) === normRole(g.Rol)) {
+    const mk = activeM.metric_key;
+    const tgt = Number(activeM.target_value);
+    const dir = activeM.direction || '<=';
+    let val = null;
+    let unit = '';
+    if (mk === 'deaths') { val = Number(g.D); unit = 'muertes'; }
+    else if (mk === 'cs_min') { val = Number(g.CS_min); unit = 'CS/m'; }
+    else if (mk === 'kp') { val = Number(g.KP); unit = '% KP'; }
+    else if (mk === 'vspm') {
+      const dur = Math.max(1, Number(g.Duracion_min || 1));
+      val = Math.round((Number(g.Vision || 0) / dur) * 100) / 100;
+      unit = 'VSPM';
+    } else if (mk === 'pinks') { val = Number(g.Pinks || 0); unit = 'pinks'; }
+    if (val !== null && !Number.isNaN(val) && !Number.isNaN(tgt)) {
+      const met = dir === '<=' ? (val <= tgt) : (val >= tgt);
+      const habitNote = (met && isLoss) ? ' · hábito cumplido pese a derrota' : '';
+      habitHtml = `<span class="${met ? 'cf-ok' : 'cf-bad'}">${met ? '🟢' : '🔴'} ${val} ${unit} vs. meta ${dir === '<=' ? '≤' : '≥'} ${tgt}</span><span class="muted">${habitNote}</span>`;
+    } else {
+      habitHtml = `<span class="cf-neu">🎯 Misión ${activeM.title || ''}</span>`;
+    }
+  } else if (isRanked && activeM) {
+    habitHtml = `<span class="cf-neu">ℹ️ Fuera del rol de tu misión</span> <span class="muted">(jugaste ${formatRoleLabel(g.Rol)} · misión en ${activeM.role_es || activeM.role})</span>`;
+  } else {
+    const dNum = Number(g.D || 0);
+    const okD = dNum <= 5;
+    habitHtml = `<span class="${okD ? 'cf-ok' : 'cf-warn'}">${okD ? '🟢' : '🟡'} ${dNum} muertes · ${g.CS_min} CS/m · ${g.KP}% KP</span>`;
+  }
+
+  // 3) Aprendizaje para la próxima (1 frase accionable coherente con la partida y tu rol)
+  const learningTxt = String(g.verdict || '').trim()
+    || (Number(g.D || 0) >= 6
+      ? 'Prioriza posicionamiento seguro y evita intercambios aislados sin información del mapa.'
+      : 'Mantén la consistencia en tu fase de líneas y convierte tus ventajas en presión de objetivos.');
+
+  return `<div class="cf-post-grid">
+    <div class="cf-post-card">
+      <div class="cf-post-lbl">🎯 Logro de entrenamiento</div>
+      <div class="cf-post-val">${habitHtml}</div>
+    </div>
+    <div class="cf-post-card">
+      <div class="cf-post-lbl">🏆 Resultado de partida</div>
+      <div class="cf-post-val"><span class="${resCls}">${resLabel}</span> ${gradeTag}</div>
+    </div>
+    <div class="cf-post-card">
+      <div class="cf-post-lbl">💡 Aprendizaje para la próxima</div>
+      <div class="cf-post-val cf-learning">${learningTxt}</div>
+    </div>
+  </div>`;
+}
+
 function renderMatchDetailHtml(g, matchId) {
   const det = g.detail;
   const noteEditor = renderMatchNoteEditor(g, matchId);
-  const verdictBanner = g.verdict
-    ? `<div style="margin-bottom:10px;padding:8px 12px;border-radius:7px;background:rgba(83,131,232,0.1);border:1px solid rgba(83,131,232,0.3);font-size:0.84rem;">
-        <strong>Revisión Post-Partida (${g.grade || 'B'}):</strong> ${g.verdict}
-       </div>`
-    : '';
+  const verdictBanner = renderCoachFirstMatchHeader(g);
   if (!det || (!det.allies?.length && !det.enemies?.length)) {
     return `<div class="match-detail-box muted">
       ${verdictBanner}
@@ -1073,7 +1160,10 @@ function renderChampSelect(data) {
 
   // Mostrar 3 tarjetas principales (Segura + Counter/Blind + Flex) + botón colapsable (+3) (oculto en ARAM)
   const cpCard = document.getElementById('cs-counterpick-card');
-  if (cpCard && !isAramCs && cp && !cs.my_champ_locked) {
+  const cpBar = document.getElementById('cs-draft-collapsed-bar');
+  const isLockedWithDraft = Boolean(!isAramCs && cp && cs.my_champ_locked);
+  if (cpBar) cpBar.classList.toggle('hidden', !isLockedWithDraft);
+  if (cpCard && !isAramCs && cp && (!cs.my_champ_locked || _csDraftForceOpen)) {
     cpCard.classList.remove('hidden');
     const safe = cp.safe_option || { pick: cp.pick, reason: cp.reason };
     const counter = cp.counter_option || { pick: '--', reason: '', tag: '⚔️ Counter (Anti-Rival)' };
@@ -1243,14 +1333,16 @@ function renderChampSelect(data) {
     // Limpiar cualquier resto de Demo o partida anterior en la columna derecha e izquierda
     const csSupEvoClr = document.getElementById('cs-support-evo');
     if (csSupEvoClr) { csSupEvoClr.classList.add('hidden'); csSupEvoClr.innerHTML = ''; }
-    const csGemClr = document.getElementById('cs-gemini-box');
-    if (csGemClr) csGemClr.classList.add('hidden');
+    const csNoteClr = document.getElementById('cs-plan-coach-note');
+    if (csNoteClr) { csNoteClr.classList.add('hidden'); csNoteClr.textContent = ''; }
     const rvBar = document.getElementById('rune-variant-switcher');
     if (rvBar) { rvBar.classList.add('hidden'); rvBar.innerHTML = ''; }
     const rvSub = document.getElementById('rune-variant-sub');
     if (rvSub) { rvSub.classList.add('hidden'); rvSub.textContent = ''; }
     const rMat = document.getElementById('rune-matrix-wrap');
-    if (rMat) rMat.innerHTML = '<div class="muted" style="padding:18px 12px;text-align:center;font-size:0.82rem;">Pre-selecciona tu campeón en LoL o haz clic en una recomendación del Draft para previsualizar sus runas y orden de habilidades.</div>';
+    if (rMat) {
+      rMat.innerHTML = '<div class="muted" style="padding:18px 12px;text-align:center;font-size:0.82rem;">Pre-selecciona tu campeón en LoL o haz clic en una recomendación del Draft para previsualizar sus runas y orden de habilidades.</div>';
+    }
     const skGrid = document.getElementById('skill-grid');
     if (skGrid) skGrid.innerHTML = '';
     const skMax = document.getElementById('skill-max');
@@ -1365,13 +1457,16 @@ function renderChampSelect(data) {
     setList('rune-shards', r.fragmentos);
   }
 
-  const gBox = document.getElementById('cs-gemini-box');
+  const noteEl = document.getElementById('cs-plan-coach-note');
   const csTip = String(adv.gemini_tip || '').trim();
-  if (csTip.length >= 12) {
-    gBox.classList.remove('hidden');
-    document.getElementById('cs-gemini-text').textContent = csTip;
-  } else {
-    gBox.classList.add('hidden');
+  if (noteEl) {
+    if (csTip.length >= 12) {
+      noteEl.textContent = `⚒️ ${csTip}`;
+      noteEl.classList.remove('hidden');
+    } else {
+      noteEl.textContent = '';
+      noteEl.classList.add('hidden');
+    }
   }
 
   // Panel Visual de Counters Compacto dentro de la columna izquierda (oculto en ARAM)
@@ -1470,7 +1565,7 @@ function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0, extraActio
           })()
           : '');
       const missTxt = bp.missing_gold > 0
-        ? `<span class="missing-gold-tag">Faltan ${bp.missing_gold}g</span>`
+        ? `<span class="missing-gold-tag" data-tip-title="Oro para completar · ${itemObj.name}" data-tip="Oro restante para completar el ítem entero (${itemObj.name}), independiente del precio del componente parcial.">Faltan ${bp.missing_gold}g para completar</span>`
         : '';
       recipeHtml = `<div class="sub-prio-row is-next buy-now-row">${buyNowPart}${missTxt}</div>`;
     }
@@ -1537,6 +1632,24 @@ function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0, extraActio
   el.innerHTML = `<div class="build-item-main">${iconHtml}<span class="build-item-title">${itemObj.name}${tagHtml}</span>${inlineNextCompHtml}${extraActionHtml}<span class="item-status ${stClass}"${statusTip}>${compactStatusLabel}</span></div>${recipeHtml}${goldProgHtml}`;
 }
 
+function toggleLivePerformance() {
+  const dr = document.getElementById('live-perf-drawer');
+  const btn = document.getElementById('btn-toggle-live-perf');
+  if (!dr || !btn) return;
+  const open = dr.classList.toggle('hidden') === false;
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  btn.textContent = open ? '▴ Rendimiento (5)' : '▾ Rendimiento (5)';
+}
+
+function toggleBuildReasons() {
+  const bx = document.getElementById('live-build-reasons-block');
+  const btn = document.getElementById('btn-toggle-build-reasons');
+  if (!bx || !btn) return;
+  const open = bx.classList.toggle('hidden') === false;
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  btn.textContent = open ? '▴ Por qué esta build' : '▾ Por qué esta build';
+}
+
 function renderLiveChecklist(checklist) {
   const bar = document.getElementById('live-checklist-bar');
   if (!bar) return;
@@ -1564,6 +1677,19 @@ function renderLiveGame(data) {
   const me = live.me;
   const myGoldNow = Number(me.gold) || 0;
   document.getElementById('live-champ-time').textContent = `${me.champion} (${formatRoleLabel(me.role)}) · ${live.game_time_str}`;
+  const myChampIcoEl = document.getElementById('live-my-champ-ico');
+  if (myChampIcoEl) {
+    const meAllyObj = Array.isArray(live.allies) ? live.allies.find(a => a && a.is_me) : null;
+    const myIcoUrl = me.champion_icon || (meAllyObj && meAllyObj.champion_icon) || (build && build.champ_icon) || '';
+    if (myIcoUrl) {
+      myChampIcoEl.src = myIcoUrl;
+      myChampIcoEl.alt = me.champion || '';
+      myChampIcoEl.onerror = () => { myChampIcoEl.classList.add('hidden'); };
+      myChampIcoEl.classList.remove('hidden');
+    } else {
+      myChampIcoEl.classList.add('hidden');
+    }
+  }
 
   // Franja de Lectura en 2 segundos (Siguiente compra + Amenaza #1 + Misión activa)
   const glanceEl = document.getElementById('live-glance-bar');
@@ -1596,11 +1722,11 @@ function renderLiveGame(data) {
           subCompTxt = `Completa el ítem ahora (${bp.remaining_total}g)`;
         } else if (bp.affordable_now && bp.affordable_now.length) {
           const names = bp.affordable_now.map(c => `<strong>${c.name}</strong> (${c.gold}g)`).join(' + ');
-          subCompTxt = `${names} · Faltan ${bp.missing_gold}g`;
+          subCompTxt = `${names} · Faltan ${bp.missing_gold}g para completar`;
         } else {
           const nextComp = rec && Array.isArray(rec.components) ? rec.components.find(c => !c.owned) : null;
           subCompTxt = nextComp
-            ? `1º: <strong>${nextComp.name}</strong> (${nextComp.gold}g) · Faltan ${bp.missing_gold}g`
+            ? `1º: <strong>${nextComp.name}</strong> (${nextComp.gold}g) · Faltan ${bp.missing_gold}g para completar`
             : `Faltan ${bp.missing_gold}g para completar`;
         }
         buyHtml = `<div class="glance-cell buy">${nIco}<div class="glance-body"><div class="glance-lbl">🛒 Siguiente compra</div><div class="glance-main">${nextSlot.name} ${goldPill}</div><div class="glance-sub">${subCompTxt}</div></div></div>`;
@@ -1667,30 +1793,58 @@ function renderLiveGame(data) {
 
   document.getElementById('live-vision-gold').textContent = isAramLive ? `${me.gold}g` : `${me.ward_score} vis · ${me.gold}g`;
   renderLiveChecklist(data.live_checklist);
-  const hudMis = document.getElementById('live-hud-mission');
-  if (hudMis) {
-    const mcObj = data.micro_challenge;
-    if (mcObj && mcObj.title) {
-      const rawTitle = String(mcObj.title);
-      let shortGoal = rawTitle
-        .replace(/^(?:🎯|❄️)\s*/u, '')
-        .replace(/^Misi[oó]n(?:\s+de\s+la\s+partida|\s+ARAM)?\s*:\s*/i, '')
-        .replace(/^(?:Terminar\s+con|Mantener|Farmear|Alcanzar|Lograr|Llegar\s+a)\s+/i, '')
-        .trim();
-      const aramKpMatch = rawTitle.match(/(≥\s*\d+%\s*KP)/i);
-      if ((isAramLive || /ARAM/i.test(rawTitle)) && aramKpMatch) {
-        hudMis.textContent = `❄️ ${aramKpMatch[1].replace(/\s+/g, ' ')}`;
-      } else if (/^🎯\s*Misi[oó]n\s+\d+\/5\s*:/u.test(rawTitle)) {
-        hudMis.textContent = rawTitle;
-      } else if (/fuera del rol de tu misi[oó]n/i.test(rawTitle)) {
-        hudMis.textContent = 'ℹ️ Fuera de rol misión';
+
+  // Fila 1 Hero 🎯 Misión Prioritaria (Coach First)
+  const mTitleEl = document.getElementById('live-mission-title');
+  const mStepEl = document.getElementById('live-mission-step');
+  const mDotsEl = document.getElementById('live-mission-dots');
+  const mFillEl = document.getElementById('live-mission-bar-fill');
+  const mLiveEl = document.getElementById('live-mission-live-status');
+  const mcObj = data.micro_challenge || {};
+  const tmObj = (data.block && data.block.training_mission) ? data.block.training_mission : null;
+  const tmAct = (tmObj && tmObj.active) ? tmObj.active : null;
+  if (mTitleEl && mStepEl && mDotsEl && mFillEl && mLiveEl) {
+    if (isAramLive) {
+      mStepEl.textContent = '❄️ ARAM';
+      mTitleEl.textContent = '❄️ Mantener ≥ 60% KP en ARAM';
+      mDotsEl.innerHTML = '';
+      mFillEl.style.width = `${Math.min(100, Math.round((Number(me.kp_pct || 0) / 60) * 100))}%`;
+      mLiveEl.textContent = `Llevas ${me.kp_pct}% KP`;
+    } else if (mcObj && /fuera del rol de tu misi[oó]n/i.test(String(mcObj.title || '') + ' ' + String(mcObj.detail || ''))) {
+      const prog = tmAct ? Number(tmAct.progress || 0) : 0;
+      const tg = tmAct ? Number(tmAct.target_games || 5) : 5;
+      mStepEl.textContent = tmAct ? `${prog}/${tg}` : 'Info';
+      mTitleEl.textContent = tmAct ? tmAct.title : (mcObj.title || 'Fuera del rol de tu misión');
+      mDotsEl.innerHTML = Array.from({ length: tg }, (_, i) => `<span class="lh-dot ${i < prog ? 'done' : ''}"></span>`).join('');
+      mFillEl.style.width = `${Math.round((prog / Math.max(1, tg)) * 100)}%`;
+      mLiveEl.textContent = 'Fuera del rol de tu misión';
+    } else if (tmAct) {
+      const prog = Number(tmAct.progress || 0);
+      const tg = Number(tmAct.target_games || 5);
+      mStepEl.textContent = `${prog}/${tg}`;
+      mTitleEl.textContent = tmAct.title || mcObj.title || 'Misión Prioritaria';
+      mDotsEl.innerHTML = Array.from({ length: tg }, (_, i) => `<span class="lh-dot ${i < prog ? 'done' : ''}"></span>`).join('');
+      mFillEl.style.width = `${Math.round((prog / Math.max(1, tg)) * 100)}%`;
+      const mk = tmAct.metric_key;
+      if (mk === 'pinks') {
+        mLiveEl.textContent = 'Se confirma al terminar vía Match-V5';
+      } else if (mk === 'deaths') {
+        mLiveEl.textContent = `Llevas ${me.deaths} muertes`;
+      } else if (mk === 'cs_min') {
+        mLiveEl.textContent = `Llevas ${me.cs_per_min} CS/m`;
+      } else if (mk === 'kp') {
+        mLiveEl.textContent = `Llevas ${me.kp_pct}% KP`;
+      } else if (mk === 'vspm') {
+        mLiveEl.textContent = `Llevas ${me.ward_score} de visión`;
       } else {
-        hudMis.textContent = `🎯 ${shortGoal}`;
+        mLiveEl.textContent = mcObj.detail || `Llevas ${me.deaths} muertes`;
       }
-      hudMis.setAttribute('data-tip', mcObj.detail ? `${mcObj.title} — ${mcObj.detail}` : mcObj.title);
-      hudMis.classList.remove('hidden');
     } else {
-      hudMis.classList.add('hidden');
+      mStepEl.textContent = mcObj.badge || 'En curso';
+      mTitleEl.textContent = mcObj.title || 'Disciplina de partida';
+      mDotsEl.innerHTML = '';
+      mFillEl.style.width = '20%';
+      mLiveEl.textContent = mcObj.detail || `Llevas ${me.deaths} muertes`;
     }
   }
 
@@ -1864,11 +2018,7 @@ function renderLiveGame(data) {
   setList('build-reasons', build.reasons);
 
   const gBox = document.getElementById('live-gemini-box');
-  const liveTip = String(build.gemini_tip || '').trim();
-  if (liveTip.length >= 12) {
-    gBox.classList.remove('hidden');
-    document.getElementById('live-gemini-text').textContent = liveTip;
-  } else {
+  if (gBox) {
     gBox.classList.add('hidden');
   }
 
@@ -1909,29 +2059,20 @@ function renderLiveGame(data) {
     const dmg = e.damage_type || 'AD';
     const dmgClass = dmg === 'AP' ? 'dmg-ap' : 'dmg-ad';
     const cIcon = e.champion_icon ? `<img class="champ-icon-xs" src="${e.champion_icon}" alt="${e.champion}" />` : '';
-    let scoutHtml = '';
+    let scoutRowHtml = '';
+    let hoverTipAttr = '';
     if (e.is_bot) {
-      scoutHtml = `<div class="scout-row"><span class="scout-bot">🤖 Bot</span></div>`;
+      scoutRowHtml = `<div class="scout-row"><span class="scout-bot">🤖 Bot</span></div>`;
     } else if (e.is_streamer_mode) {
-      scoutHtml = `<div class="scout-row"><span class="scout-streamer" title="Jugador con privacidad activa (Modo Streamer)">🔒 Modo Streamer</span></div>`;
+      scoutRowHtml = `<div class="scout-row"><span class="scout-streamer" title="Jugador con privacidad activa (Modo Streamer)">🔒 Modo Streamer</span></div>`;
     } else if (e.scout && e.scout.rank) {
-      const wrPart = e.scout.wr !== null && e.scout.wr !== undefined ? `<span class="muted">${e.scout.wr}% WR (${e.scout.games}p)</span>` : '';
-      let tagPart = '';
-      if (e.scout.tag) {
-        const isThreat = e.scout.tag_type === 'bad';
-        const tipTitle = isThreat ? `🔥 Peligro · ${e.champion}` : `🎯 Punto débil · ${e.champion}`;
-        const tipStats = isThreat
-          ? `Lleva ${e.scout.wr}% WR en ${e.scout.games} partidas (${e.scout.rank}).`
-          : `Tiene solo ${e.scout.wr}% WR en ${e.scout.games} partidas (${e.scout.rank}).`;
-        const tipMatch = !isThreat && Number(e.deaths) >= 3
-          ? ` En esta partida va ${e.kills}/${e.deaths}/${e.assists} (va por detrás).`
-          : '';
-        const tipAdvice = isThreat
-          ? ' Consejo: respeta sus picos de poder, guarda CC para frenarlo y evita pelearle 1v1.'
-          : ' Consejo: es el eslabón más vulnerable del rival; castiga su línea, pide ganks y saca ventaja por su lado.';
-        const fullTip = `${tipStats}${tipMatch}${tipAdvice}`.replace(/"/g, '&quot;');
-        tagPart = `<span class="${isThreat ? 'scout-tag-bad' : 'scout-tag-good'}" style="cursor:help;" data-tip-title="${tipTitle}" data-tip="${fullTip}">${e.scout.tag}</span>`;
-      }
+      // Rango y 👥 Dúo/Premade visibles directo; WR%, partidas y etiquetas Peligro/Punto débil en #ef-tooltip (cero ruido/tilt)
+      const wrTxt = (e.scout.wr !== null && e.scout.wr !== undefined) ? `${e.scout.wr}% WR (${e.scout.games}p)` : 'Sin WR';
+      const tagTxt = e.scout.tag ? ` · ${e.scout.tag}` : '';
+      const tipTitle = `${e.champion} · ${e.scout.rank}`;
+      const tipBody = `${wrTxt}${tagTxt}. K/D/A actual: ${e.kills}/${e.deaths}/${e.assists} (${e.cs} CS).`.replace(/"/g, '&quot;');
+      hoverTipAttr = ` data-tip-title="${tipTitle.replace(/"/g, '&quot;')}" data-tip="${tipBody}" style="cursor:help;"`;
+      const rankPart = `<span class="scout-rank ${e.scout.tier || ''}">${e.scout.rank}</span>`;
       let premadePart = '';
       if (e.scout.premade_group) {
         const pg = Number(e.scout.premade_group) === 2 ? 2 : 1;
@@ -1940,15 +2081,15 @@ function renderLiveGame(data) {
         const pLbl = pSize >= 3 ? `Premade (${pSize})` : 'Dúo';
         premadePart = `<span class="premade-pill pm-g${pg}" data-tip-title="👥 ${pLbl} detectado" data-tip="Han coincidido en ${pShared} de sus últimas 10 partidas.">👥 ${pLbl}</span>`;
       }
-      scoutHtml = `<div class="scout-row"><span class="scout-rank ${e.scout.tier || ''}">${e.scout.rank}</span>${wrPart}${tagPart}${premadePart}</div>`;
+      scoutRowHtml = `<div class="scout-row">${rankPart}${premadePart}</div>`;
     }
     return `<tr>
       <td>
-        <div style="display:flex;align-items:center;">
+        <div class="enemy-cell-clean"${hoverTipAttr}>
           ${cIcon}
           <div>
             <div><strong class="${isFed ? 'text-bad' : ''}">${isTopFed ? '🔥 ' : ''}${e.champion}</strong> <span class="dmg-tag ${dmgClass}">${dmg}</span></div>
-            ${scoutHtml}
+            ${scoutRowHtml}
           </div>
         </div>
       </td>
@@ -2025,6 +2166,23 @@ function renderLiveGame(data) {
     } else {
       allyStrip.classList.add('hidden');
       allyStrip.innerHTML = '';
+    }
+  }
+
+  // 📌 Plan Pre-Partida (100% estático desde Champ Select, cero IA/recálculo en vivo)
+  const pgBox = document.getElementById('live-pregame-plan-box');
+  const pgHdr = document.getElementById('live-pregame-plan-hdr');
+  const pgList = document.getElementById('live-pregame-plan-list');
+  const pgItems = Array.isArray(data.pregame_plan) ? data.pregame_plan.filter(Boolean).slice(0, 2) : [];
+  const pgOpp = String(data.pregame_opponent || '').trim();
+  if (pgBox && pgList) {
+    if (!isAramLive && pgItems.length > 0) {
+      if (pgHdr) pgHdr.textContent = pgOpp ? `📌 Plan Pre-Partida · vs. ${pgOpp}` : '📌 Plan Pre-Partida';
+      pgList.innerHTML = pgItems.map(txt => `<li>${txt}</li>`).join('');
+      pgBox.classList.remove('hidden');
+    } else {
+      pgBox.classList.add('hidden');
+      pgList.innerHTML = '';
     }
   }
 }
@@ -2218,6 +2376,7 @@ function renderBlock(block) {
   _lastBlockSig = sig;
   const activeQ = block.queue || selectedQueue || 'Solo/Dúo';
   const mHist = block.training_mission;
+  window._lastBlockTrainingMission = mHist || null;
   const mBadgeEl = document.getElementById('mission-hist-badge');
   if (mBadgeEl) {
     if (mHist && mHist.status === 'active' && mHist.active) {
@@ -4117,6 +4276,19 @@ initCompactMode();
 function selectRuneVariant(variantId) {
   selectedRuneVariant = variantId === 'alt' ? 'alt' : 'standard';
   renderRuneVariantBarAndBoard(null);
+}
+
+let _csDraftForceOpen = false;
+
+function toggleCsDraftCard() {
+  _csDraftForceOpen = !_csDraftForceOpen;
+  const cpCard = document.getElementById('cs-counterpick-card');
+  const btn = document.getElementById('btn-cs-expand-draft');
+  if (cpCard) cpCard.classList.toggle('hidden', !_csDraftForceOpen);
+  if (btn) {
+    btn.setAttribute('aria-expanded', _csDraftForceOpen ? 'true' : 'false');
+    btn.textContent = _csDraftForceOpen ? '▴ Ocultar Draft' : '▾ Ver Draft';
+  }
 }
 
 function renderRuneVariantBarAndBoard(fallbackMatrix, synergyNote = '') {
