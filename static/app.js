@@ -1649,6 +1649,10 @@ function renderLiveGame(data) {
       const aramKpMatch = rawTitle.match(/(≥\s*\d+%\s*KP)/i);
       if ((isAramLive || /ARAM/i.test(rawTitle)) && aramKpMatch) {
         hudMis.textContent = `❄️ ${aramKpMatch[1].replace(/\s+/g, ' ')}`;
+      } else if (/^🎯\s*Misi[oó]n\s+\d+\/5\s*:/u.test(rawTitle)) {
+        hudMis.textContent = rawTitle;
+      } else if (/fuera del rol de tu misi[oó]n/i.test(rawTitle)) {
+        hudMis.textContent = 'ℹ️ Fuera de rol misión';
       } else {
         hudMis.textContent = `🎯 ${shortGoal}`;
       }
@@ -1973,21 +1977,202 @@ function renderLiveGame(data) {
 let _lastBlockSig = '';
 let _lastIdleDashSig = '';
 
+function renderTrainingMissionCard(mission, mode = 'perfil') {
+  if (!mission || mission.status === 'unsupported_queue') return '';
+  const esc = (s) => String(s || '').replace(/"/g, '&quot;');
+  const unitFor = (mk) => ({
+    deaths: ' muertes/p',
+    cs_min: ' CS/m',
+    vspm: ' vis/m',
+    pinks: ' pinks/p',
+    kp: '% KP',
+  }[mk] || '');
+  const qName = mission.queue || 'Solo/Dúo';
+  const qArg = esc(qName).replace(/'/g, "\\'");
+
+  if (mission.status === 'collecting_baseline') {
+    const v = Number(mission.valid_games || 0);
+    const minG = Number(mission.min_games || 5);
+    const pct = Math.min(100, Math.round((v / Math.max(1, minG)) * 100));
+    if (mode === 'history') {
+      return `<div class="hm-row">
+        <span class="hm-title">🎯 Misión Prioritaria (5p)</span>
+        <span class="muted">${mission.message || `Recopilando línea base: ${v}/${minG} partidas válidas.`}</span>
+      </div>`;
+    }
+    return `<div class="plan-box mission-card">
+      <div class="mission-top">
+        <span class="label" style="margin:0;color:#fde68a;">🎯 Misión Prioritaria · Línea Base</span>
+        <span class="pill pill-subtle" style="font-size:0.72rem;padding:2px 8px;">${v}/${minG} válidas</span>
+      </div>
+      <div class="mission-bar-track"><div class="mission-bar-fill base" style="width:${pct}%;"></div></div>
+      <div class="muted" style="font-size:0.8rem;margin-top:6px;">${mission.message || `Recopilando línea base en ${mission.role_es || ''} (${qName}): llevas ${v}/${minG} partidas válidas.`}</div>
+    </div>`;
+  }
+
+  if (mission.status === 'completed_cycle' && mission.last_closed) {
+    const cl = mission.last_closed;
+    const resMap = {
+      completed: { cls: 'pill-green', lbl: '✅ Cumplida' },
+      completed_passive_warning: { cls: 'pill-gold', lbl: '⚠️ Cumplida (muy pasivo)' },
+      improved: { cls: 'pill-cyan', lbl: '📈 Mejoraste' },
+      retry: { cls: 'pill-danger', lbl: '🔄 Reintentar' },
+    };
+    const rm = resMap[cl.result] || resMap.retry;
+    const dSign = Number(cl.delta) > 0 ? '+' : '';
+    const histItems = (mission.history || []).slice(1, 6);
+    const histHtml = histItems.length
+      ? `<details class="mission-hist-details"><summary>Ver misiones anteriores (${histItems.length})</summary>
+          <div class="mission-hist-list">${histItems.map(h => {
+            const hm = resMap[h.result] || resMap.retry;
+            return `<div class="mh-item"><span>${h.role_es} · ${h.metric_label}: <strong>${h.before_avg} → ${h.during_avg}</strong></span><span class="pill ${hm.cls}" style="font-size:0.68rem;padding:1px 6px;">${hm.lbl}</span></div>`;
+          }).join('')}</div>
+        </details>`
+      : '';
+    const clUnit = unitFor(cl.metric_key);
+    if (mode === 'history') {
+      return `<div class="hm-row">
+        <span class="hm-title">🎯 Misión 5/5 cerrada (${cl.role_es} · ${cl.metric_label})</span>
+        <span class="hm-metric">Antes <strong>${cl.before_avg}${clUnit}</strong> → Durante <strong>${cl.during_avg}${clUnit}</strong> (${dSign}${cl.delta})</span>
+        <span class="pill ${rm.cls}" style="font-size:0.72rem;padding:2px 8px;">${rm.lbl}</span>
+        <button type="button" class="mission-btn-renew" onclick="renewTrainingMission('${qArg}')">✨ Iniciar nueva misión</button>
+      </div>`;
+    }
+    return `<div class="plan-box mission-card closed">
+      <div class="mission-top">
+        <span class="label" style="margin:0;color:#fde68a;">🎯 Misión 5/5 Completada · ${cl.role_es}</span>
+        <span class="pill ${rm.cls}" style="font-size:0.72rem;padding:2px 8px;">${rm.lbl}</span>
+      </div>
+      <div class="mission-title">${cl.title}</div>
+      <div class="mission-compare">
+        <span>Antes: <strong>${cl.before_avg}${clUnit}</strong></span>
+        <span class="muted">→</span>
+        <span>Durante (5p): <strong>${cl.during_avg}${clUnit}</strong></span>
+        <span class="muted">(${dSign}${cl.delta})</span>
+      </div>
+      ${cl.anti_gaming_note ? `<div class="mission-ag-warn">⚠️ ${cl.anti_gaming_note}</div>` : ''}
+      <div class="mission-actions-row">
+        <button type="button" class="mission-btn-renew" onclick="renewTrainingMission('${qArg}')">✨ Iniciar nueva misión</button>
+      </div>
+      ${histHtml}
+    </div>`;
+  }
+
+  const act = mission.active;
+  if (!act) return '';
+  const prog = Number(act.progress || 0);
+  const tot = Number(act.target_games || 5);
+  const pct = Math.min(100, Math.round((prog / Math.max(1, tot)) * 100));
+  const counted = Array.isArray(act.counted_matches) ? act.counted_matches : [];
+  const dotsHtml = Array.from({ length: tot }, (_, i) => {
+    const m = counted[i];
+    if (m) {
+      const tip = esc(`${m.champ || 'Partida'} (${m.date || ''}) · ${act.metric_label}: ${m.value}`);
+      return `<span class="mission-dot filled" data-tip-title="Partida ${i + 1}/5" data-tip="${tip}"></span>`;
+    }
+    return `<span class="mission-dot empty" data-tip="Partida ${i + 1}/5 pendiente"></span>`;
+  }).join('');
+
+  const pendCount = Number(mission.pending_live_count || act.pending_live_count || 0);
+  const pendHtml = pendCount > 0
+    ? `<div class="mission-pend-note">⏳ ${pendCount} pendiente(s) de confirmar vía Match-V5</div>`
+    : '';
+  const roleBtnHtml = (mission.role_changed && mission.current_primary_role_es)
+    ? `<button type="button" class="mission-btn-role" onclick="renewTrainingMission('${qArg}', '${esc(mission.current_primary_role)}', '${esc(mission.current_primary_role_es)}')">↻ Cambiar a ${mission.current_primary_role_es}</button>`
+    : '';
+  const actUnit = unitFor(act.metric_key);
+  const curAvgTxt = (act.current_avg !== null && act.current_avg !== undefined)
+    ? ` · Prom. actual: <strong>${act.current_avg}${actUnit}</strong>`
+    : '';
+  const stepTip = 'La Misión 5p es tu primer escalón alcanzable hacia la meta de tu siguiente liga (se congela durante las 5 partidas).';
+
+  if (mode === 'history') {
+    return `<div class="hm-row">
+      <span class="hm-title" data-tip-title="Misión escalonada (5 partidas)" data-tip="${stepTip}">🎯 Misión ${prog}/${tot} (${act.role_es})</span>
+      <span class="hm-metric">${act.title}${curAvgTxt}</span>
+      <span class="mission-dots">${dotsHtml}</span>
+      ${pendCount > 0 ? `<span class="mission-row-pill pend">⏳ ${pendCount} pend.</span>` : ''}
+      ${roleBtnHtml}
+    </div>`;
+  }
+
+  return `<div class="plan-box mission-card">
+    <div class="mission-top">
+      <span class="label" style="margin:0;color:#fde68a;">🎯 Misión Prioritaria · ${act.role_es} (${qName})</span>
+      <span class="pill pill-gold" style="font-size:0.72rem;padding:2px 8px;" data-tip-title="Misión escalonada (5 partidas)" data-tip="${stepTip}">${prog}/${tot}</span>
+    </div>
+    <div class="mission-title">${act.title}</div>
+    <div class="mission-sub muted" data-tip-title="Cómo se calcula" data-tip="${stepTip}">Línea base (${act.baseline_games || 5}p): <strong>${act.baseline_value}${actUnit}</strong>${curAvgTxt} · ${act.tier_summary || ''}</div>
+    <div class="mission-bar-track"><div class="mission-bar-fill" style="width:${pct}%;"></div></div>
+    <div class="mission-footer-row">
+      <div class="mission-dots">${dotsHtml}</div>
+      ${roleBtnHtml}
+    </div>
+    ${pendHtml}
+  </div>`;
+}
+
+async function renewTrainingMission(queueName, targetRole = '', targetRoleEs = '') {
+  if (targetRole && targetRoleEs) {
+    const ok = window.confirm(`¿Reiniciar tu Misión Prioritaria de ${queueName} para enfocarte en ${targetRoleEs}? Tu historial de misiones completadas se conservará.`);
+    if (!ok) return;
+  }
+  try {
+    const res = await fetch('/api/mission/renew', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ queue: queueName || 'Solo/Dúo', target_role: targetRole || '' }),
+    });
+    if (res.ok) {
+      _lastBlockSig = '';
+      _lastIdleDashSig = '';
+      await fetchState();
+    }
+  } catch (err) {
+    console.warn('Error renovando misión:', err);
+  }
+}
+
 function renderBlock(block) {
   if (!block) return;
   const sig = JSON.stringify(block);
   if (sig === _lastBlockSig) return;
   _lastBlockSig = sig;
   const activeQ = block.queue || selectedQueue || 'Solo/Dúo';
-  const blockBadgeEl = document.getElementById('block-badge');
-  if (blockBadgeEl) {
-    blockBadgeEl.textContent = `Serie #${block.block_number} (${block.block_label} p)`;
-    blockBadgeEl.setAttribute('data-tip-title', `Serie de 3 partidas (${activeQ})`);
-    blockBadgeEl.setAttribute('data-tip', `Agrupamos tus partidas de ${activeQ} en series de 3 para medir consistencia sin ruido de 1 sola partida.`);
+  const mHist = block.training_mission;
+  const mBadgeEl = document.getElementById('mission-hist-badge');
+  if (mBadgeEl) {
+    if (mHist && mHist.status === 'active' && mHist.active) {
+      mBadgeEl.textContent = `🎯 Misión 5p · ${mHist.active.progress}/5`;
+      mBadgeEl.setAttribute('data-tip-title', `Misión Prioritaria (${mHist.active.role_es})`);
+      mBadgeEl.setAttribute('data-tip', mHist.active.title || '');
+      mBadgeEl.classList.remove('hidden');
+    } else if (mHist && mHist.status === 'completed_cycle' && mHist.last_closed) {
+      mBadgeEl.textContent = '🎯 Misión 5/5 · Lista';
+      mBadgeEl.setAttribute('data-tip-title', 'Ciclo de 5 partidas completado');
+      mBadgeEl.setAttribute('data-tip', `Antes ${mHist.last_closed.before_avg} → Durante ${mHist.last_closed.during_avg}`);
+      mBadgeEl.classList.remove('hidden');
+    } else if (mHist && mHist.status === 'collecting_baseline') {
+      mBadgeEl.textContent = `🎯 Línea base · ${mHist.valid_games || 0}/5`;
+      mBadgeEl.setAttribute('data-tip-title', 'Recopilando línea base');
+      mBadgeEl.setAttribute('data-tip', mHist.message || '');
+      mBadgeEl.classList.remove('hidden');
+    } else {
+      mBadgeEl.classList.add('hidden');
+    }
+  }
+  const histStripEl = document.getElementById('history-mission-strip');
+  if (histStripEl) {
+    const stripHtml = renderTrainingMissionCard(mHist, 'history');
+    if (stripHtml) {
+      histStripEl.innerHTML = stripHtml;
+      histStripEl.classList.remove('hidden');
+    } else {
+      histStripEl.classList.add('hidden');
+      histStripEl.innerHTML = '';
+    }
   }
   document.getElementById('total-games-label').textContent = `${block.total_games} partidas (${activeQ})`;
-  document.getElementById('block-error').textContent = block.error_1;
-  document.getElementById('block-rule').textContent = block.next_rule;
 
   const qc = block.queue_counts || {};
   const tabMap = [
@@ -2036,9 +2221,15 @@ function renderBlock(block) {
         : `Serie actual (últimas ${sn} · ${activeQ})`;
       if (activeQ === 'ARAM') {
         rollBar.textContent = `${scopeTag}: ${avgDs} muertes · ${avgKps}% KP (Meta ARAM: ≤9 D · ≥65% KP)`;
+        rollBar.removeAttribute('data-tip');
+      } else if (avgCss === null) {
+        rollBar.textContent = `${scopeTag}: ${avgDs} muertes · ${avgKps}% KP (Meta liga ${shortTier}: ≤${a.max_deaths} D · ≥${a.min_kp}% KP)`;
+        rollBar.setAttribute('data-tip-title', `Meta de liga (${shortTier}) vs. Misión 5p`);
+        rollBar.setAttribute('data-tip', `La Meta liga (${shortTier}) es la referencia objetivo de tu siguiente rango; tu Misión 5p es el primer escalón alcanzable hacia esa meta.`);
       } else {
-        const csTxt = avgCss !== null ? `${avgCss} CS/m` : 'N/A';
-        rollBar.textContent = `${scopeTag}: ${avgDs} muertes · ${csTxt} · ${avgKps}% KP (Metas ${shortTier}: ≤${a.max_deaths} D · ≥${a.min_cs} CS/m · ≥${a.min_kp}% KP)`;
+        rollBar.textContent = `${scopeTag}: ${avgDs} muertes · ${avgCss} CS/m · ${avgKps}% KP (Meta liga ${shortTier}: ≤${a.max_deaths} D · ≥${a.min_cs} CS/m · ≥${a.min_kp}% KP)`;
+        rollBar.setAttribute('data-tip-title', `Meta de liga (${shortTier}) vs. Misión 5p`);
+        rollBar.setAttribute('data-tip', `La Meta liga (${shortTier}) es la referencia objetivo de tu siguiente rango; tu Misión 5p es el primer escalón alcanzable hacia esa meta.`);
       }
       rollBar.classList.remove('hidden');
     } else if (rollBar) {
@@ -2208,6 +2399,11 @@ function renderBlock(block) {
     const grCls = gr.startsWith('S') ? 'mgrade-s' : (gr === 'A' ? 'mgrade-a' : (gr === 'C' ? 'mgrade-c' : 'mgrade-b'));
     const hasNote = Boolean(g.note && (g.note.text || (Array.isArray(g.note.tags) && g.note.tags.length)));
     const noteBadge = hasNote ? ' <span class="note-badge-ico" title="Partida con nota en tu bitácora">📝</span>' : '';
+    const mRowBadge = g.mission_tag === 'counted'
+      ? ' <span class="mission-row-pill ok" data-tip="Esta partida contó en tu Misión Prioritaria (5p)">✓ Misión</span>'
+      : (g.mission_tag === 'pending'
+        ? ' <span class="mission-row-pill pend" data-tip="Snapshot en vivo esperando confirmación vía Match-V5">⏳ Pend.</span>'
+        : '');
     const isAramRow = String(g.Cola || '').toUpperCase() === 'ARAM';
     const hasVis = !isAramRow && g.Vision !== '' && g.Vision !== null && g.Vision !== undefined;
     const isMatchV5Det = Boolean(g.detail && g.detail.source === 'match_v5');
@@ -2220,7 +2416,7 @@ function renderBlock(block) {
     return `
       <tr class="match-row-click" onclick="toggleMatchDetail('${matchId}')" title="Clic para ver la revisión post-partida, nota y detalle 5v5">
         <td>${g.Fecha}</td>
-        <td><span class="hist-champ-cell">${cIcon}<strong>${g.Champ}</strong>${noteBadge}</span></td>
+        <td><span class="hist-champ-cell">${cIcon}<strong>${g.Champ}</strong>${noteBadge}${mRowBadge}</span></td>
         <td class="num-col"><span class="role-tag">${formatRoleLabel(g.Rol)}</span></td>
         <td class="num-col"><span class="mgrade ${grCls}">${gr}</span></td>
         <td class="num-col">${resCellHtml}</td>
@@ -2642,11 +2838,8 @@ function renderIdleDashboard(prof) {
         ${styleBody}
       </div>`;
     }
-    if (Array.isArray(prof.goals) && prof.goals.length) {
-      inner += `<div class="plan-box" style="margin-bottom:0;padding:12px 14px;">
-        <div class="label" style="margin-bottom:6px;">🎯 Metas activas para subir de rango</div>
-        <ul class="clean-list">${prof.goals.slice(0, 3).map(g => `<li>${g}</li>`).join('')}</ul>
-      </div>`;
+    if (prof.training_mission) {
+      inner += renderTrainingMissionCard(prof.training_mission, 'perfil');
     }
     styleEl.innerHTML = inner;
   }

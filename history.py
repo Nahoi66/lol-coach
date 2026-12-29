@@ -769,10 +769,15 @@ def merge_lcu_analysis_into_memory(analysis: dict, diagnosis: dict) -> dict:
     mem["hot_pool"] = hot_set
     mem["cold_picks"] = sorted(cold_set)
     mem["best_role"] = analysis.get("main_role") or mem.get("best_role", "ADC")
+    pm_role = analysis.get("profile_metrics") or {}
+    role_g_cnt = int(pm_role.get("games") or analysis.get("games_analyzed", 0) or 0)
+    role_lbl_m = mem["best_role"]
+    is_sup_m = str(role_lbl_m).strip().lower() in ("support", "soporte", "sup", "utility")
+    cs_seg = "" if is_sup_m else f" · {analysis.get('avg_cs_min', 0)} CS/m"
     mem["learning_summary"] = (
-        f"Perfil LCU ({analysis.get('rank_label', 'Sin clasificar')}): Rol {mem['best_role']} · "
-        f"{analysis.get('recent_wr', 0)}% WR en últimas {analysis.get('games_analyzed', 0)}p · "
-        f"{analysis.get('avg_deaths', 0)} muertes · {analysis.get('avg_cs_min', 0)} CS/m · {analysis.get('avg_pinks', 0)} Pinks/p."
+        f"Perfil ({analysis.get('rank_label', 'Sin clasificar')}): {role_g_cnt}p en {role_lbl_m} · "
+        f"{analysis.get('recent_wr', 0)}% WR · "
+        f"{analysis.get('avg_deaths', 0)} muertes{cs_seg} · {analysis.get('avg_pinks', 0)} Pinks/p."
     )
     hot_txt = ", ".join(hot_set[:6]) if hot_set else "aprendiendo"
     cold_txt = ", ".join(cold_set) if cold_set else "ninguno"
@@ -913,7 +918,19 @@ def _build_queue_memory_view(queue_rows: list[dict], queue_name: str) -> dict:
             "learning_summary": f"Sin partidas registradas en {queue_name} todavía.",
         }
     if queue_name == "Solo/Dúo":
-        return get_coach_memory()
+        mem_sd = dict(get_coach_memory())
+        role_cnt_sd: dict[str, int] = {}
+        for g in queue_rows:
+            rl = _norm_habit_role(g.get("Rol"))
+            role_cnt_sd[rl] = role_cnt_sd.get(rl, 0) + 1
+        top_r_sd = max(role_cnt_sd.items(), key=lambda x: x[1])[0] if role_cnt_sd else _norm_habit_role(mem_sd.get("best_role"))
+        r_games_sd = role_cnt_sd.get(top_r_sd, len(queue_rows))
+        role_es_sd = {"Top": "TOP", "Jungla": "JUNGLA", "Mid": "MID", "ADC": "ADC", "Support": "SOPORTE"}.get(top_r_sd, top_r_sd.upper())
+        ls = str(mem_sd.get("learning_summary") or "")
+        if "en últimas " in ls:
+            import re as _re_mem
+            mem_sd["learning_summary"] = _re_mem.sub(r"en últimas \d+p", f"({r_games_sd}p en {role_es_sd})", ls)
+        return mem_sd
 
     role_cnt: dict[str, int] = {}
     champ_stats: dict[str, dict] = {}
@@ -1492,6 +1509,74 @@ def build_live_micro_challenge(live_data: dict, pink_bought: bool = False) -> di
             "status": "ok" if ok_aram else "warn",
             "badge": "✅ En ritmo" if ok_aram else "🔥 Súmate a peleas",
         }
+
+    # Unificación con 🎯 Misión Prioritaria (5 Partidas) en Grieta del Invocador Ranked
+    q_lbl = _normalize_queue_name(str(live_data.get("queue_label") or "Solo/Dúo"))
+    is_ranked_sr = game_mode == "CLASSIC" and (
+        bool(live_data.get("is_ranked_eligible")) or q_lbl in ("Solo/Dúo", "Flexible")
+    )
+    if is_ranked_sr and q_lbl in ("Solo/Dúo", "Flexible"):
+        try:
+            import missions as _missions
+            role_now = _norm_habit_role(role)
+            m_state = _missions.sync_training_mission(q_lbl, role_now, auto_create=False)
+            act = m_state.get("active") if isinstance(m_state, dict) else None
+            if isinstance(act, dict):
+                m_role = _norm_habit_role(act.get("role"))
+                prog = int(act.get("progress", 0) or 0)
+                mk = str(act.get("metric_key") or "deaths")
+                t_val = float(act.get("target_value", 0.0) or 0.0)
+                if role_now == m_role:
+                    if mk == "deaths":
+                        ok = deaths <= t_val
+                        return {
+                            "title": f"🎯 Misión {prog}/5: ≤ {t_val:.1f} muertes",
+                            "detail": f"Llevas {deaths} muertes ({live_data.get('game_time_str', '00:00')}) · Misión 5p en {act.get('role_es', role_now)}.",
+                            "status": "ok" if ok else "bad",
+                            "badge": "✅ En meta" if ok else "❌ Superado",
+                        }
+                    if mk == "cs_min":
+                        ok = (cs_min >= t_val) or (game_sec < 180.0)
+                        return {
+                            "title": f"🎯 Misión {prog}/5: ≥ {t_val:.1f} CS/m",
+                            "detail": f"Actual: {cs_min:.1f} CS/m · Misión 5p en {act.get('role_es', role_now)}.",
+                            "status": "ok" if ok else "warn",
+                            "badge": "✅ En meta" if ok else "⏳ Sube farm",
+                        }
+                    if mk == "vspm":
+                        vspm_now = round(float(me.get("ward_score", 0.0) or 0.0) / max(1.0, game_sec / 60.0), 2)
+                        ok = (vspm_now >= t_val) or (game_sec < 240.0)
+                        return {
+                            "title": f"🎯 Misión {prog}/5: ≥ {t_val:.2f} vis/m",
+                            "detail": f"Actual: {vspm_now:.2f} vis/m · Misión 5p en {act.get('role_es', role_now)}.",
+                            "status": "ok" if ok else "warn",
+                            "badge": "✅ En meta" if ok else "⏳ Más visión",
+                        }
+                    if mk == "pinks":
+                        return {
+                            "title": f"🎯 Misión {prog}/5: ≥ {t_val:.1f} Pinks/p",
+                            "detail": f"Misión 5p en {act.get('role_es', role_now)} · Coloca Pinks en accesos útiles (se confirma al terminar vía Match-V5).",
+                            "status": "ok" if pink_bought else "warn",
+                            "badge": "✅ Pink listo" if pink_bought else "⏳ Pendiente",
+                        }
+                    if mk == "kp":
+                        ok = (kp_pct >= t_val) or (game_sec < 300.0)
+                        return {
+                            "title": f"🎯 Misión {prog}/5: ≥ {int(round(t_val))}% KP",
+                            "detail": f"Actual: {kp_pct:.0f}% KP · Misión 5p en {act.get('role_es', role_now)}.",
+                            "status": "ok" if ok else "warn",
+                            "badge": "✅ En meta" if ok else "⏳ Rota más",
+                        }
+                else:
+                    # Autofill (otro rol): no mezclar ni contar la misión activa
+                    return {
+                        "title": f"🎯 Partida fuera del rol de tu misión ({act.get('role_es', m_role)})",
+                        "detail": f"Jugando {role}: esta partida no cuenta para tu misión {prog}/5. Prioriza juego seguro ({deaths} muertes).",
+                        "status": "ok" if deaths <= 4 else "warn",
+                        "badge": "ℹ️ Otro rol",
+                    }
+        except Exception:
+            pass
 
     profile = get_saved_profile_analysis() or {}
     adaptive = compute_adaptive_level(read_history(queue_filter="Solo/Dúo"))

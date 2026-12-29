@@ -54,6 +54,7 @@ from history import (
 )
 from preferences import load_preferences, save_preferences
 from updater import apply_release_update, check_release_update
+from missions import renew_training_mission, sync_training_mission
 import telemetry
 from lcu_client import (
     apply_item_set_to_lcu,
@@ -920,6 +921,32 @@ def api_heartbeat():
     return jsonify({"ok": True, "ui_idle_sec": round(idle, 1), "ui_active": idle < 65.0})
 
 
+def _get_queue_role_and_rank(queue_name: str) -> tuple[str, str]:
+    q_norm = "Flexible" if "flex" in str(queue_name or "").lower() else "Solo/Dúo"
+    q_key = "flex" if q_norm == "Flexible" else "solo"
+    prof = {}
+    p_path = config.get_profile_analysis_path(q_key)
+    if p_path.exists():
+        try:
+            prof = json.loads(p_path.read_text(encoding="utf-8")) or {}
+        except Exception:
+            prof = {}
+    # Nunca cruzar profile_analysis.json de Solo/Dúo hacia Flexible; si falta caché de esa cola,
+    # derivar el rol principal estrictamente desde historial.csv de esa misma cola.
+    pm = (prof.get("profile_metrics") or {}) if isinstance(prof, dict) else {}
+    role = str(pm.get("role") or prof.get("main_role") or "").strip()
+    if not role:
+        q_rows = read_history(queue_filter=q_norm)
+        role_cnt: dict[str, int] = {}
+        for g in q_rows:
+            rl = str(g.get("Rol") or "").strip()
+            if rl:
+                role_cnt[rl] = role_cnt.get(rl, 0) + 1
+        role = max(role_cnt.items(), key=lambda x: x[1])[0] if role_cnt else "ADC"
+    rk = str(prof.get("rank_label") or prof.get("tier") or "")
+    return role, rk
+
+
 @app.route("/api/delete-match", methods=["POST"])
 def api_delete_match():
     """Elimina manualmente una partida del historial local de la cuenta activa y la ignora en auto-sync."""
@@ -929,7 +956,26 @@ def api_delete_match():
         fecha=str(body.get("fecha") or ""),
         champ=str(body.get("champ") or ""),
     )
+    if res.get("ok"):
+        for qn in ("Solo/Dúo", "Flexible"):
+            try:
+                rl, rk = _get_queue_role_and_rank(qn)
+                sync_training_mission(qn, rl, rk)
+            except Exception:
+                pass
     return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/mission/renew", methods=["POST"])
+def api_mission_renew():
+    """Inicia una nueva Misión Prioritaria (5p) para la cuenta y cola indicadas conservando el historial."""
+    body = request.get_json(silent=True) or {}
+    q_raw = str(body.get("queue") or "Solo/Dúo").strip()
+    q_name = "Flexible" if "flex" in q_raw.lower() else "Solo/Dúo"
+    rl, rk = _get_queue_role_and_rank(q_name)
+    target_role = str(body.get("target_role") or "").strip() or rl
+    mission = renew_training_mission(q_name, target_role, rk)
+    return jsonify({"ok": True, "mission": mission})
 
 
 @app.route("/api/state")
@@ -1072,9 +1118,50 @@ def api_state():
                 queue_filter="Flexible" if dash_queue == "flex" else "Solo/Dúo",
                 main_role=pm.get("role", saved_prof.get("main_role", "ADC")),
             ),
+            "training_mission": sync_training_mission(
+                "Flexible" if dash_queue == "flex" else "Solo/Dúo",
+                pm.get("role", saved_prof.get("main_role", "ADC")),
+                saved_prof.get("rank_label") or saved_prof.get("tier") or "",
+            ),
         }
     else:
         snapshot["profile_dashboard"] = None
+    # Exponer también la Misión Prioritaria de la cola seleccionada en 📊 Historial y etiquetar cada fila
+    sel_q_norm = "Flexible" if "flex" in selected_queue.lower() else ("Solo/Dúo" if "solo" in selected_queue.lower() else selected_queue)
+    if sel_q_norm in ("Solo/Dúo", "Flexible"):
+        sel_role, sel_rk = _get_queue_role_and_rank(sel_q_norm)
+        hist_mission = sync_training_mission(sel_q_norm, sel_role, sel_rk)
+    else:
+        hist_mission = None
+    snapshot["training_mission"] = hist_mission
+    if isinstance(snapshot.get("block"), dict) and isinstance(hist_mission, dict):
+        act_m = hist_mission.get("active")
+        closed_m = hist_mission.get("last_closed") if hist_mission.get("status") == "completed_cycle" else None
+        ref_m = act_m or closed_m
+        counted_ids = {
+            str(c.get("match_id") or "").strip()
+            for c in ((ref_m or {}).get("counted_matches") or [])
+            if c.get("match_id")
+        }
+        started_at = str((act_m or {}).get("started_at") or "")
+        act_role = str((act_m or {}).get("role") or "")
+        from history import _norm_habit_role as _nhr
+        for bucket_k in ("all_games", "last_3"):
+            for g in (snapshot["block"].get(bucket_k) or []):
+                mid = str(g.get("Match_ID") or "").strip()
+                if mid and mid in counted_ids:
+                    g["mission_tag"] = "counted"
+                elif (
+                    act_m
+                    and (not mid or "_" not in mid)
+                    and float(g.get("Duracion_min") or 0) >= 10.0
+                    and _nhr(g.get("Rol")) == _nhr(act_role)
+                    and (not started_at or str(g.get("Fecha") or "") >= started_at)
+                ):
+                    g["mission_tag"] = "pending"
+                else:
+                    g["mission_tag"] = None
+        snapshot["block"]["training_mission"] = hist_mission
     snapshot["gemini_enabled"] = bool(config.GEMINI_API_KEY)
     snapshot["discord_enabled"] = bool(config.DISCORD_WEBHOOK_URL)
     snapshot["github_repo"] = config.GITHUB_REPO
