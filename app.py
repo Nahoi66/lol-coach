@@ -11,6 +11,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from advisor import (
     ROLE_QUESTS_2026,
     champ_covers_team_need,
+    clear_live_tip_cache,
     generate_profile_diagnosis,
     get_ban_recommendation,
     get_champ_select_advice,
@@ -98,6 +99,7 @@ app_state = {
     "live_build": None,
     "last_in_game": None,
     "last_saved_game": None,
+    "premade_5": False,
 }
 _snapshot_loaded_for_slug: str | None = None
 _last_snapshot_disk_save_ts: float = 0.0
@@ -452,6 +454,7 @@ def _background_poller():
             _missed_live_polls = 0
             is_new_game = _active_game_snapshot is None
             if is_new_game:
+                clear_live_tip_cache()
                 voice_coach.reset_game_milestones()
                 _last_defensive_item = None
                 _last_defensive_alert_ts = 0.0
@@ -481,6 +484,14 @@ def _background_poller():
                 )
             else:
                 live_data["queue_label"] = _active_game_snapshot.get("queue_label", "Solo/Dúo")
+                # Si LCU aún no había reportado la cola/LP al segundo 0, reintentar durante los primeros 60s
+                if _game_start_lp is None and (time.time() - _game_start_ts) <= 60.0:
+                    q_retry = get_current_queue_label()
+                    if q_retry in ("Solo/Dúo", "Flexible"):
+                        live_data["queue_label"] = q_retry
+                        _game_start_lp = get_current_ranked_state(q_retry)
+                    elif live_data["queue_label"] in ("Solo/Dúo", "Flexible"):
+                        _game_start_lp = get_current_ranked_state(live_data["queue_label"])
             _active_game_snapshot = live_data
 
             me = live_data["me"]
@@ -637,21 +648,20 @@ def _background_poller():
                     if q_lbl in ("Solo/Dúo", "Flexible") and isinstance(_game_start_lp, dict):
                         start_abs = int(_game_start_lp.get("abs_lp", 0))
                         end_state = None
-                        for attempt in range(6):
+                        for attempt in range(8):
                             cand = get_current_ranked_state(q_lbl)
                             if cand is not None:
                                 end_state = cand
                                 if int(cand.get("abs_lp", 0)) != start_abs:
                                     break
-                            if attempt < 5:
+                            if attempt < 7:
                                 time.sleep(3.0)
                         if end_state is not None:
                             diff_lp = int(end_state.get("abs_lp", 0)) - start_abs
                             if -60 <= diff_lp <= 60 and diff_lp != 0:
                                 lp_delta_str = f"+{diff_lp}" if diff_lp > 0 else str(diff_lp)
                         try:
-                            import logging as _log
-                            _log.getLogger("eloforge").info(
+                            logging.info(
                                 "[LP] cola=%s start_abs=%s end_abs=%s delta=%s",
                                 q_lbl,
                                 start_abs,
@@ -741,6 +751,8 @@ def _background_poller():
                 )
             )
             advice = None
+            with state_lock:
+                _premade_5_flag = bool(app_state.get("premade_5", False))
             counterpick = None if is_aram_cs else get_draft_counterpick(
                 cs_data.get("my_role", ""),
                 cs_data.get("enemies", []),
@@ -750,12 +762,24 @@ def _background_poller():
                 direct_opponent=cs_data.get("direct_opponent"),
                 allow_gemini=allow_gemini,
                 queue_id=cs_data.get("queue_id"),
+                premade_5=_premade_5_flag,
             )
+            _personal_ban_cands: list[dict] = []
+            try:
+                _q_for_ban = "flex" if int(cs_data.get("queue_id") or 0) == 440 else "solo"
+                _hc_ban = build_habit_cycle_summary(
+                    queue_filter="Flexible" if _q_for_ban == "flex" else "Solo/Dúo",
+                    primary_role=cs_role_norm,
+                )
+                _personal_ban_cands = list(((_hc_ban.get("matchups") or {}).get("ban_candidates")) or [])
+            except Exception:
+                _personal_ban_cands = []
             ban_rec = None if is_aram_cs else get_ban_recommendation(
                 cs_data.get("my_role", ""),
                 cs_data.get("my_champ", ""),
                 cs_data.get("ally_hovers", []),
                 cs_data.get("banned_champs", []),
+                personal_matchups=_personal_ban_cands,
             )
             if ban_rec and cs_data.get("is_ban_phase") and not cs_data.get("my_ban_completed"):
                 voice_coach.trigger_once(
@@ -782,6 +806,8 @@ def _background_poller():
                     )
             with state_lock:
                 was_new_cs = app_state.get("phase") != "CHAMP_SELECT"
+                if was_new_cs:
+                    clear_live_tip_cache()
                 app_state["phase"] = "CHAMP_SELECT"
                 app_state["champ_select"] = cs_data
                 app_state["champ_select_advice"] = advice
@@ -964,6 +990,31 @@ def api_delete_match():
             except Exception:
                 pass
     return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/draft-premade", methods=["POST"])
+def api_draft_premade():
+    """Activa o desactiva el modo Premade 5 (en voz) para Flexible (440) en Champ Select."""
+    body = request.get_json(silent=True) or {}
+    val = bool(body.get("premade_5", False))
+    with state_lock:
+        app_state["premade_5"] = val
+        cs = app_state.get("champ_select")
+        if cs and app_state.get("phase") == "CHAMP_SELECT":
+            is_aram_cs = str(cs.get("game_mode", "CLASSIC")).upper() in ("ARAM", "KIWI")
+            if not is_aram_cs:
+                app_state["draft_counterpick"] = get_draft_counterpick(
+                    cs.get("my_role", ""),
+                    cs.get("enemies", []),
+                    cs.get("allies", []),
+                    my_champ=cs.get("my_champ", ""),
+                    banned_champs=cs.get("banned_champs", []),
+                    direct_opponent=cs.get("direct_opponent"),
+                    allow_gemini=False,
+                    queue_id=cs.get("queue_id"),
+                    premade_5=val,
+                )
+    return jsonify({"ok": True, "premade_5": val})
 
 
 @app.route("/api/mission/renew", methods=["POST"])

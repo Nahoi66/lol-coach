@@ -660,6 +660,9 @@ function renderMatchDetailHtml(g, matchId) {
       const trinketHtml = p.trinket_icon
         ? `<img class="op-item-ico op-trinket" src="${p.trinket_icon}" alt="trinket" loading="lazy" />`
         : '<span class="op-item-empty op-trinket"></span>';
+      const questBootHtml = p.role_bound_item_icon
+        ? `<img class="op-item-ico op-quest-boot" src="${p.role_bound_item_icon}" alt="Bota misión" data-tip-title="Bota en slot de misión Bot 2026" data-tip="Botas movidas al slot de misión de Bot 2026." loading="lazy" />`
+        : '';
 
       return `<tr class="op-row ${p.is_me ? 'is-me' : ''}">
         <td class="op-col-player">
@@ -694,7 +697,7 @@ function renderMatchDetailHtml(g, matchId) {
           <div class="op-cs-sub">${goldStr}</div>
         </td>
         <td class="op-col-items">
-          <div class="op-items-row">${slotsHtml}<span class="op-item-sep"></span>${trinketHtml}</div>
+          <div class="op-items-row">${slotsHtml}${questBootHtml}<span class="op-item-sep"></span>${trinketHtml}</div>
         </td>
       </tr>`;
     }).join('');
@@ -1091,6 +1094,13 @@ function renderChampSelect(data) {
         qfEl.classList.add('hidden');
       }
     }
+    const pm5Wrap = document.getElementById('cp-premade5-wrap');
+    const pm5Chk = document.getElementById('cp-premade5-chk');
+    if (pm5Wrap && pm5Chk) {
+      const showPm5 = Boolean(cp.is_flex_queue || cp.queue_focus === 'flex');
+      pm5Wrap.classList.toggle('hidden', !showPm5);
+      pm5Chk.checked = Boolean(cp.premade_5);
+    }
 
     const meterEl = document.getElementById('cp-comp-meter');
     if (meterEl && Array.isArray(cp.comp_meter)) {
@@ -1465,8 +1475,8 @@ function renderItemSlot(elId, itemObj, fallbackText, currentGold = 0, extraActio
       recipeHtml = `<div class="sub-prio-row is-next buy-now-row">${buyNowPart}${missTxt}</div>`;
     }
   } else if (rec && Array.isArray(rec.components) && rec.components.length > 0 && st === 'pending') {
-    // Ítems futuros (3º–6º): componente 1º inline en 1 sola línea horizontal
-    const nextComp = rec.components.find(c => !c.owned);
+    // Ítems futuros (3º–6º): componente 1º inline en 1 sola línea horizontal (siempre visible)
+    const nextComp = rec.components.find(c => !c.owned) || rec.components[0];
     if (nextComp) {
       const ico = nextComp.icon ? `<img class="sub-comp-ico-xs" src="${nextComp.icon}" alt="${nextComp.name}" data-item-id="${nextComp.id || ''}" />` : '';
       inlineNextCompHtml = `<span class="sub-comp-inline" data-item-id="${nextComp.id || ''}" data-tip-title="1º componente: ${nextComp.name}" data-tip="Componente inicial recomendado (${nextComp.gold}g) para armar ${itemObj.name}."><span class="muted">1º:</span>${ico}<span class="sub-comp-gold">${nextComp.gold}g</span></span>`;
@@ -1706,6 +1716,28 @@ function renderLiveGame(data) {
     } else {
       liveBootsHint.classList.add('hidden');
       liveBootsHint.innerHTML = '';
+    }
+  }
+
+  // Franja ultra-compacta de 1 sola línea (~26px): Orden de Habilidades (Lvl 1–10) en vivo
+  const liveSkillEl = document.getElementById('live-skill-order-strip');
+  if (liveSkillEl) {
+    const sk = build.skill_order;
+    if (sk && sk.max) {
+      const maxParts = String(sk.max).split('>').map(s => s.trim().toUpperCase()).filter(Boolean);
+      const firstMax = maxParts[0] || 'Q';
+      const secondMax = maxParts[1] || (firstMax === 'Q' ? 'W' : 'Q');
+      const thirdMax = maxParts[2] || (['Q', 'W', 'E'].find(k => k !== firstMax && k !== secondMax) || 'E');
+      const l13 = Array.isArray(sk.lvl13) && sk.lvl13.length >= 3
+        ? sk.lvl13.slice(0, 3).map(x => String(x).trim().toUpperCase())
+        : [firstMax, secondMax, thirdMax];
+      const seq10 = [l13[0], l13[1], l13[2], firstMax, firstMax, 'R', firstMax, secondMax, firstMax, secondMax];
+      const seqStr = seq10.map((k, idx) => `${idx + 1}:${k}`).join(' · ');
+      liveSkillEl.innerHTML = `<strong>Habilidades (${sk.max}):</strong> <span class="sk-seq">${seqStr}</span>`;
+      liveSkillEl.classList.remove('hidden');
+    } else {
+      liveSkillEl.classList.add('hidden');
+      liveSkillEl.innerHTML = '';
     }
   }
 
@@ -2064,14 +2096,24 @@ function renderTrainingMissionCard(mission, mode = 'perfil') {
   const tot = Number(act.target_games || 5);
   const pct = Math.min(100, Math.round((prog / Math.max(1, tot)) * 100));
   const counted = Array.isArray(act.counted_matches) ? act.counted_matches : [];
+  const perGameLbl = String(act.metric_label || '').replace(/\/p$/i, '').trim() || 'Valor';
+  const targetVal = Number(act.target_value);
+  const lowerBetter = String(act.direction || '') === 'lower_better';
   const dotsHtml = Array.from({ length: tot }, (_, i) => {
     const m = counted[i];
     if (m) {
-      const tip = esc(`${m.champ || 'Partida'} (${m.date || ''}) · ${act.metric_label}: ${m.value}`);
-      return `<span class="mission-dot filled" data-tip-title="Partida ${i + 1}/5" data-tip="${tip}"></span>`;
+      const mVal = Number(m.value);
+      const metGoal = Number.isFinite(mVal) && Number.isFinite(targetVal)
+        ? (lowerBetter ? mVal <= targetVal : mVal >= targetVal)
+        : true;
+      const dotCls = metGoal ? 'ok' : 'miss';
+      const statusTxt = metGoal ? '✓ Cumplió' : '✗ No cumplió';
+      const tip = esc(`${m.champ || 'Partida'} (${m.date || ''}) · ${perGameLbl}: ${m.value} · ${statusTxt}`);
+      return `<span class="mission-dot ${dotCls}" data-tip-title="Partida ${i + 1}/5" data-tip="${tip}"></span>`;
     }
     return `<span class="mission-dot empty" data-tip="Partida ${i + 1}/5 pendiente"></span>`;
   }).join('');
+  const helpQHtml = `<span class="mission-help-q" data-tip-title="¿Cómo funciona la Misión 5p?" data-tip="Elige 1 hábito prioritario de tu rol principal y congela la meta durante 5 clasificatorias válidas. Al cerrar 5/5 compara tu Antes vs. Durante.">?</span>`;
 
   const pendCount = Number(mission.pending_live_count || act.pending_live_count || 0);
   const pendHtml = pendCount > 0
@@ -2088,7 +2130,7 @@ function renderTrainingMissionCard(mission, mode = 'perfil') {
 
   if (mode === 'history') {
     return `<div class="hm-row">
-      <span class="hm-title" data-tip-title="Misión escalonada (5 partidas)" data-tip="${stepTip}">🎯 Misión ${prog}/${tot} (${act.role_es})</span>
+      <span class="hm-title" data-tip-title="Misión escalonada (5 partidas)" data-tip="${stepTip}">🎯 Misión ${prog}/${tot} (${act.role_es})${helpQHtml}</span>
       <span class="hm-metric">${act.title}${curAvgTxt}</span>
       <span class="mission-dots">${dotsHtml}</span>
       ${pendCount > 0 ? `<span class="mission-row-pill pend">⏳ ${pendCount} pend.</span>` : ''}
@@ -2098,7 +2140,7 @@ function renderTrainingMissionCard(mission, mode = 'perfil') {
 
   return `<div class="plan-box mission-card">
     <div class="mission-top">
-      <span class="label" style="margin:0;color:#fde68a;">🎯 Misión Prioritaria · ${act.role_es} (${qName})</span>
+      <span class="label" style="margin:0;color:#fde68a;">🎯 Misión Prioritaria · ${act.role_es} (${qName})${helpQHtml}</span>
       <span class="pill pill-gold" style="font-size:0.72rem;padding:2px 8px;" data-tip-title="Misión escalonada (5 partidas)" data-tip="${stepTip}">${prog}/${tot}</span>
     </div>
     <div class="mission-title">${act.title}</div>
@@ -2110,6 +2152,19 @@ function renderTrainingMissionCard(mission, mode = 'perfil') {
     </div>
     ${pendHtml}
   </div>`;
+}
+
+async function toggleDraftPremade5(enabled) {
+  try {
+    await fetch('/api/draft-premade', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ premade_5: Boolean(enabled) }),
+    });
+    await fetchState();
+  } catch (err) {
+    console.warn('Error cambiando Premade 5:', err);
+  }
 }
 
 async function renewTrainingMission(queueName, targetRole = '', targetRoleEs = '') {
@@ -2838,10 +2893,14 @@ function renderIdleDashboard(prof) {
         ${styleBody}
       </div>`;
     }
-    if (prof.training_mission) {
-      inner += renderTrainingMissionCard(prof.training_mission, 'perfil');
-    }
     styleEl.innerHTML = inner;
+  }
+  // Subir 🎯 Misión Prioritaria (X/5) justo debajo del Hero de rango y encima del Radar GPI
+  const missionSlotEl = document.getElementById('dash-mission-slot');
+  if (missionSlotEl) {
+    const mHtml = prof.training_mission ? renderTrainingMissionCard(prof.training_mission, 'perfil') : '';
+    missionSlotEl.innerHTML = mHtml;
+    missionSlotEl.classList.toggle('hidden', !mHtml);
   }
 
   const rolePill = document.getElementById('dash-role-pill');
@@ -3011,9 +3070,9 @@ function renderIdleDashboard(prof) {
           <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="rgba(255,255,255,0.06)" />
           <line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${w - padR}" y2="${zeroY.toFixed(1)}" stroke="rgba(255,255,255,0.22)" stroke-dasharray="4 3" />
           <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="rgba(255,255,255,0.08)" />
-          <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" fill="#9e9eb1" font-size="9">${maxV > 0 ? '+' : ''}${Math.round(maxV)}</text>
+          ${Math.abs(zeroY - (padT + 4)) >= 11 ? `<text x="${padL - 6}" y="${padT + 4}" text-anchor="end" fill="#9e9eb1" font-size="9">${maxV > 0 ? '+' : ''}${Math.round(maxV)}</text>` : ''}
           <text x="${padL - 6}" y="${zeroY.toFixed(1)}" text-anchor="end" fill="#e5c07b" font-size="9" font-weight="700">0 PL</text>
-          <text x="${padL - 6}" y="${h - padB}" text-anchor="end" fill="#9e9eb1" font-size="9">${Math.round(minV)}</text>
+          ${Math.abs((h - padB) - zeroY) >= 11 ? `<text x="${padL - 6}" y="${h - padB}" text-anchor="end" fill="#9e9eb1" font-size="9">${Math.round(minV)}</text>` : ''}
           <text x="${padL}" y="${h - 3}" text-anchor="start" fill="#9e9eb1" font-size="9">Hace ${lpPts.length}p</text>
           <text x="${w - padR}" y="${h - 3}" text-anchor="end" fill="#9e9eb1" font-size="9">Última partida</text>
           <polygon points="${areaPts}" fill="${areaCol}" />

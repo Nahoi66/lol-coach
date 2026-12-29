@@ -1144,7 +1144,19 @@ def get_block_summary(rows: list[dict] | None = None, queue_filter: str = "Solo/
                 verdict = f"Partida sólida en ARAM ({k}/{d}/{a}, {g['KP']}% KP): buen equilibrio entre daño, resets y peleas 5v5."
         else:
             if d >= 8:
-                verdict = f"Demasiadas muertes ({d}): prioriza posicionamiento seguro y evita peleas sin visión."
+                v_score = float(g.get("Vision", 0) or 0)
+                dur_m = max(1.0, float(g.get("Duracion_min", 25) or 25))
+                vspm_g = v_score / dur_m
+                pinks_g = int(g.get("Pinks", 0) or 0)
+                is_sup_g = g.get("Rol") in ("Support", "SUP")
+                good_vision = (
+                    (is_sup_g and (vspm_g >= 1.5 or v_score >= 35 or pinks_g >= 3))
+                    or (not is_sup_g and (v_score >= 60 or vspm_g >= 1.0))
+                )
+                if good_vision:
+                    verdict = f"Demasiadas muertes ({d}): prioriza posicionamiento seguro y evita sobreextenderte sin tu equipo."
+                else:
+                    verdict = f"Demasiadas muertes ({d}): prioriza posicionamiento seguro y evita peleas sin visión."
             elif not g_kp:
                 verdict = f"Participación baja ({g['KP']}% KP): rota 30s antes a objetivos con tu equipo."
             elif not g_cs and g.get("Rol") not in ("Support", "SUP"):

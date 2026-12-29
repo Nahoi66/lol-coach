@@ -605,7 +605,7 @@ async function handleCoachTip(request, env) {
     ? `Hechizos YA elegidos: ${summoner} (PROHIBIDO contradecirlos ni sugerir Purificación/Barrera/Curación si no están ahí). `
     : "";
   const buildRule = buildItems
-    ? `Build ACTUAL recomendada en pantalla (${buildStyle || "Estándar"}): [${buildItems}]. PROHIBIDO mencionar o recomendar cualquier ítem que NO esté en esa lista cerrada. `
+    ? `Build ACTUAL recomendada en pantalla (${buildStyle || "Estándar"}): [${buildItems}]. PROHIBIDO mencionar, atribuirte ("tu ...") o recomendar cualquier ítem propio que NO esté literalmente en esa lista cerrada (jamás menciones Jak'Sho, Banshee, Zhonya, Randuin o Promesa si no aparecen ahí). `
     : "";
   const mechRule =
     "MECÁNICAS REALES: JAMÁS recomiendes Fajín de Mercurio/Purificación contra levantamientos/knockups (Malphite, Yasuo, Rell, Alistar) ni ítems AD en campeones AP. ";

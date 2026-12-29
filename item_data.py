@@ -129,7 +129,7 @@ ARCHETYPE_SAFE_FALLBACKS = {
     "Luchador AD": ["Black Cleaver", "Sterak's Gage", "Death's Dance", "Sundered Sky", "Spear of Shojin", "Eclipse"],
     "Asesino AD": ["Youmuu's Ghostblade", "Edge of Night", "Serylda's Grudge", "Opportunity", "Hubris", "The Collector"],
     "Mago AP": ["Shadowflame", "Zhonya's Hourglass", "Rabadon's Deathcap", "Void Staff", "Morellonomicon", "Banshee's Veil"],
-    "Tanque": ["Thornmail", "Randuin's Omen", "Jak'Sho, The Protean", "Force of Nature", "Kaenic Rookern", "Warmog's Armor"],
+    "Tanque": ["Thornmail", "Frozen Heart", "Kaenic Rookern", "Jak'Sho, The Protean", "Force of Nature", "Randuin's Omen", "Warmog's Armor"],
     "Soporte": ["Redemption", "Moonstone Renewer", "Locket of the Iron Solari", "Knight's Vow", "Ardent Censer", "Staff of Flowing Water"],
 }
 

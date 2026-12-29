@@ -55,7 +55,7 @@ PCT_PEN_IDS = {
 ANTIHEAL_IDS = {
     "3033",  # Recordatorio Mortal
     "3165",  # Morellonomicón
-    "3075",  # Malla de Espinas
+    "3075",  # Cota de Espinas
     "6609",  # Sierraespada Quimopunk
     "3123",  # Llamado del Verdugo
     "3916",  # Orbe del Olvido
@@ -363,7 +363,7 @@ def analyze_post_game_draft(match_row: dict, detail: dict | None) -> dict | None
         if not is_aram and enemy_pinks_total >= 8 and ally_pinks_total <= enemy_pinks_total * 0.55:
             findings.append(
                 f"Brecha fuerte de visión: tu equipo compró {ally_pinks_total} pinks vs {enemy_pinks_total} del rival "
-                f"({zero_pink_allies} aliados con 0 pinks)."
+                f"({zero_pink_allies} {'aliado' if zero_pink_allies == 1 else 'aliados'} con 0 pinks)."
             )
 
         # B) Composición rival de Burst / Pick -> ítems defensivos acordes a la clase real
@@ -406,7 +406,7 @@ def analyze_post_game_draft(match_row: dict, detail: dict | None) -> dict | None
             team_has_ah = bool(ally_items & ANTIHEAL_IDS)
             if not team_has_ah and not is_win:
                 findings.append(
-                    f"Faltó anti-curación en el equipo contra {', '.join(enemy_comp['healer_names'])} (Recordatorio Mortal / Morello / Malla de Espinas)."
+                    f"Faltó anti-curación en el equipo contra {', '.join(enemy_comp['healer_names'])} (Recordatorio Mortal / Morello / Cota de Espinas)."
                 )
             elif team_has_ah and is_win:
                 findings.append(f"El equipo cortó bien la curación de {', '.join(enemy_comp['healer_names'])} con anti-curación.")

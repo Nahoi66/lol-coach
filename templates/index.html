@@ -102,6 +102,7 @@
               </div>
             </div>
             <div id="dash-rank-hero" class="pa-hero"></div>
+            <div id="dash-mission-slot" class="mt-10"></div>
             <div id="dash-gpi-row" class="dash-gpi-row mt-12"></div>
             <div id="dash-style-line" class="mt-12"></div>
             <div style="margin-top:12px;display:flex;justify-content:flex-end;">
@@ -215,6 +216,10 @@
         <div class="cp-header-row">
           <span class="pill pill-cyan">Recomendaciones del Draft</span>
           <span id="cp-queue-focus" class="pill pill-queue-focus hidden"></span>
+          <label id="cp-premade5-wrap" class="premade5-toggle hidden" data-tip-title="Premade 5 (en voz)" data-tip="Actívalo solo si juegas en 5-stack con comunicación por voz para habilitar sinergias de coordinación total (Kalista, Renata, Taric, Kog'Maw, etc.).">
+            <input type="checkbox" id="cp-premade5-chk" onchange="toggleDraftPremade5(this.checked)" />
+            <span>🎙️ Premade 5 (en voz)</span>
+          </label>
           <div id="cp-comp-meter" class="comp-meter"></div>
           <span id="cp-team-needs" class="muted">--</span>
         </div>
@@ -390,11 +395,7 @@
           <div id="live-role-quest" class="muted hidden" style="font-size:0.8rem;margin:-4px 0 10px 0;padding:6px 10px;border-radius:8px;background:rgba(234,179,8,0.08);border:1px solid rgba(234,179,8,0.25);color:#fde68a;"></div>
           <div id="live-early-pathing" class="early-pathing-bar hidden"></div>
           <div id="live-boots-hint" class="muted hidden" style="font-size:0.74rem;margin:-2px 0 6px 0;color:#93c5fd;"></div>
-          <div id="live-build-reasons-block" class="live-build-reasons-box">
-            <div class="label">Por qué esta build ahora</div>
-            <ul id="build-reasons" class="clean-list"></ul>
-          </div>
-          <div id="live-support-evo" class="sup-evo-pill hidden" style="margin:-2px 0 10px 0;"></div>
+          <div id="live-support-evo" class="sup-evo-pill hidden" style="margin:-2px 0 8px 0;"></div>
           <div id="live-full-build-box" class="full-build-box hidden"></div>
           <div class="build-block">
             <div class="build-row"><span class="slot-tag">1º Núcleo</span> <span id="build-core-1" class="item-slot">--</span></div>
@@ -405,6 +406,11 @@
             <div id="build-row-5" class="build-row"><span class="slot-tag sit">5º Def.</span> <span id="build-sit-3" class="item-slot">--</span></div>
             <div id="build-row-6" class="build-row hidden"><span class="slot-tag" style="background:rgba(234,179,8,0.18);color:#fde047;border:1px solid rgba(234,179,8,0.4);">6º Misión</span> <span id="build-sit-4" class="item-slot">--</span></div>
           </div>
+          <div id="live-build-reasons-block" class="live-build-reasons-box live-reasons-below">
+            <div class="label">Por qué esta build ahora</div>
+            <ul id="build-reasons" class="clean-list"></ul>
+          </div>
+          <div id="live-skill-order-strip" class="live-skill-strip hidden"></div>
         </div>
 
         <div class="card live-right-card">

@@ -273,39 +273,55 @@ def _request_gemini_build_json_async(cache_key: str, prompt: str, use_grounding:
 
 BAN_PRIORITY_BY_ROLE = {
     "ADC": [
-        ("Blitzcrank", "Un solo gancho castiga tu falta de movilidad en línea con Ashe y Varus."),
         ("Nautilus", "Su R point-and-click y cadena de CC te neutralizan sin opción de kitear."),
+        ("Blitzcrank", "Un solo gancho castiga errores de posicionamiento en línea y objetivos."),
         ("Draven", "Domina los trades tempranos 2v2 y snowballea la botlane con 1 kill."),
         ("Caitlyn", "Te supera en rango y presión de torre, dificultando tu farmeo limpio."),
         ("Nocturne", "Su R apaga la visión y te borra en mid-game aunque juegues atrás."),
     ],
     "Mid": [
-        ("Syndra", "Te supera en rango y te desgasta fuera de línea antes de entrar con W/R."),
+        ("Syndra", "Te supera en rango y te desgasta fuera de línea antes de poder intercambiar."),
         ("Orianna", "Controla la oleada desde lejos y castiga cada intento de farmear."),
         ("Viktor", "Te out-rangea en línea y escala más fuerte si no logras cazarlo temprano."),
-        ("Hwei", "Te empuja y pokea a distancia sin exponerse a tu pasiva."),
+        ("Hwei", "Te empuja y pokea a distancia sin exponerse en línea."),
+        ("LeBlanc", "Demasiada movilidad y presión de gank en mid-game."),
     ],
     "Support": [
-        ("Morgana", "Su Escudo Negro anula el CC de Neeko y la pasiva de Braum en cada pelea."),
+        ("Morgana", "Su Escudo Negro anula cadenas de CC y frena tus iniciaciones en pelea."),
         ("Milio", "Limpia tu iniciación con su R y mantiene a su ADC fuera de rango."),
-        ("Lux", "Te desgasta desde muy lejos y castiga a Braum antes de acercarse."),
-        ("Zyra", "Sus plantas bloquean skillshots y te ahogan en presión de línea."),
+        ("Lux", "Desgasta desde muy lejos y castiga líneas cuerpo a cuerpo antes de acercarse."),
+        ("Zyra", "Sus plantas bloquean skillshots y generan demasiada presión en línea."),
+        ("Nautilus", "Control de masas constante en línea y teamfights."),
     ],
     "Top": [
-        ("Darius", "Castiga cualquier error de oleada y snowballea Top en autofill si te atrapa."),
+        ("Darius", "Castiga cualquier error de oleada y snowballea Top si te atrapa."),
         ("Illaoi", "Su E te obliga a esquivar todo el tiempo y domina el 1v2 bajo torre."),
         ("Jax", "Anula autoataques con su E y te supera en duelos y splitpush."),
-        ("Aatrox", "Sustain abusivo y demasiado control de línea contra picks seguros de Top."),
-        ("Ambessa", "Demasiada movilidad y daño sostenido para enfrentarla en autofill."),
+        ("Aatrox", "Sustain abusivo y demasiado control de línea en intercambios."),
+        ("Ambessa", "Demasiada movilidad y daño sostenido en peleas largas."),
     ],
     "Jungla": [
         ("Viego", "Snowballea escaramuzas y peleas de equipo con sus resets de pasiva."),
         ("Nocturne", "Presión global con R desde nivel 6 y duelos muy fuertes en río."),
-        ("Shaco", "Invade temprano y castiga rutas de jungla en autofill."),
+        ("Shaco", "Invade temprano y desordena rutas de jungla y líneas."),
         ("Briar", "Cura demasiado en peleas desordenadas y castiga mal posicionamiento."),
         ("Kayn", "Limpia rápido, cruza paredes y escala muy fuerte en mid-game."),
     ],
 }
+
+# Campeones altamente dependientes de voz/coordinación (penalizados en Sinergia sin Premade 5)
+_COORD_DEPENDENT_CHAMPS = {
+    "Kalista", "Renata Glasc", "Renata", "Taric", "Bard", "Bardo",
+    "Ivern", "Kog'Maw", "Aphelios", "Ryze", "Zilean",
+}
+
+
+def clear_live_tip_cache() -> None:
+    """Limpia la caché en memoria de consejos/builds en vivo al iniciar una nueva partida."""
+    with _gemini_lock:
+        _gemini_cache.clear()
+        _gemini_build_cache.clear()
+        _gemini_in_flight.clear()
 
 
 def _resolve_draft_role(my_role: str, my_champ: str = "") -> str:
@@ -336,43 +352,88 @@ def get_ban_recommendation(
     my_champ: str = "",
     ally_hovers: list[str] | None = None,
     banned_champs: list[str] | None = None,
+    personal_matchups: list[dict] | None = None,
 ) -> dict:
     """
-    Recomienda 1 ban principal + 1 alternativa según los 5 roles exactos (incluyendo autofill Top/Jungla),
-    respetando SIEMPRE los hovers aliados y los campeones ya baneados.
+    Recomienda 1 ban principal + 1 alternativa 100% dinámico para los 5 roles:
+    1) Peor rival personal en ese rol (Matchups Personales del Ciclo de Hábito, >= 2p y WR < 45%).
+    2) Counter #1 real del campeón en hover (o de tu mejor campeón activo de ese rol).
+    3) Fallback por rol (excluyendo SIEMPRE hovers/picks aliados y campeones ya baneados).
     """
     role = _resolve_draft_role(my_role, my_champ)
-    if role == "Mid":
-        pool_ref = "Vex"
-    elif role == "Support":
-        pool_ref = "Neeko o Braum"
-    elif role == "Top":
-        pool_ref = "Top"
-    elif role == "Jungla":
-        pool_ref = "Jungla"
-    else:
-        pool_ref = normalize_champ_name(my_champ) if normalize_champ_name(my_champ) in ("Ashe", "Varus") else "Ashe"
-
     blocked = {
         normalize_champ_name(c).lower()
         for c in (ally_hovers or []) + (banned_champs or [])
         if c and c != "Sin elegir"
     }
+    clean_hover = normalize_champ_name(my_champ) if (my_champ and my_champ != "Sin elegir") else ""
 
-    candidates = BAN_PRIORITY_BY_ROLE.get(role, BAN_PRIORITY_BY_ROLE["ADC"])
-    available = [
-        (name, reason) for name, reason in candidates if normalize_champ_name(name).lower() not in blocked
-    ]
-    if not available:
-        available = [candidates[0]]
+    ordered_cands: list[tuple[str, str]] = []
+    seen_low: set[str] = set()
 
-    primary_ban, reason = available[0]
-    alt_ban = available[1][0] if len(available) > 1 else None
+    def _push(cname: str, reason: str) -> None:
+        cn = normalize_champ_name(cname)
+        cl = cn.lower()
+        if not cn or cl in blocked or cl in seen_low or (clean_hover and cl == clean_hover.lower()):
+            return
+        seen_low.add(cl)
+        ordered_cands.append((cn, reason))
 
-    if role in ("Top", "Jungla"):
-        voice_text = f"Fase de ban en {role}: bloquea a {primary_ban}."
-    else:
-        voice_text = f"Fase de ban: bloquea a {primary_ban} para proteger tu línea con {pool_ref}."
+    # 1) Peor rival personal en este rol (>= 2p y bajo WR%)
+    for pm in (personal_matchups or []):
+        if not isinstance(pm, dict):
+            continue
+        opp_name = str(pm.get("champ") or pm.get("enemy") or "").strip()
+        games = int(pm.get("games", 0) or 0)
+        wr = float(pm.get("wr_pct", 50.0) if pm.get("wr_pct") is not None else 50.0)
+        pm_role = str(pm.get("role") or "").strip()
+        if pm_role and _resolve_draft_role(pm_role, "") != role:
+            continue
+        if opp_name and games >= 2 and wr < 45.0:
+            _push(
+                opp_name,
+                f"Tu peor rival personal en {role} ({int(round(wr))}% WR en {games}p): bloquearlo protege tu winrate.",
+            )
+
+    # 2) Counter #1 real del campeón en hover (o de tu mejor pick activo de ese rol)
+    ref_champ = clean_hover
+    if not ref_champ:
+        try:
+            mem = get_coach_memory()
+            for hc in (mem.get("hot_pool") or []):
+                hcn = normalize_champ_name(hc)
+                if hcn and infer_role_from_champ(hcn, "") == role:
+                    ref_champ = hcn
+                    break
+        except Exception:
+            pass
+
+    if ref_champ:
+        try:
+            entry = _lookup_champ_matchups(ref_champ, role)
+            for weak_opp in (entry.get("weak") or [])[:3]:
+                _push(
+                    weak_opp,
+                    f"Counter directo de {ref_champ} en {role}: te complica el intercambio y el control de línea.",
+                )
+        except Exception:
+            pass
+
+    # 3) Respaldo meta del rol
+    for name, reason in BAN_PRIORITY_BY_ROLE.get(role, BAN_PRIORITY_BY_ROLE["ADC"]):
+        _push(name, reason)
+
+    if not ordered_cands:
+        fallback_list = BAN_PRIORITY_BY_ROLE.get(role, BAN_PRIORITY_BY_ROLE["ADC"])
+        ordered_cands = [fallback_list[0]]
+
+    primary_ban, reason = ordered_cands[0]
+    alt_ban = ordered_cands[1][0] if len(ordered_cands) > 1 else None
+    voice_text = (
+        f"Fase de ban en {role}: bloquea a {primary_ban} para proteger tu {ref_champ}."
+        if ref_champ
+        else f"Fase de ban en {role}: bloquea a {primary_ban}."
+    )
 
     return {
         "role": role,
@@ -482,12 +543,35 @@ def champ_covers_team_need(champ: str, allies: list[str] | None) -> tuple[bool, 
     return False, ""
 
 
-def _build_flex_option(role: str, comp: dict, unavailable: set[str], divers: list[str], tanks: list[str]) -> dict:
-    """Genera la Opción Flex (Necesidad del equipo) según el hueco detectado en myTeam y el rol."""
+def _build_flex_option(
+    role: str,
+    comp: dict,
+    unavailable: set[str],
+    divers: list[str],
+    tanks: list[str],
+    premade_5: bool = False,
+    hot_pool: set[str] | None = None,
+) -> dict:
+    """
+    Genera la Opción Flex (Sinergia de Equipo) según el hueco detectado en myTeam y el rol.
+    Sin Premade 5 (SoloQ 420 y Flexible Mixto 440): prioriza sinergia unilateral (sin exigir voz)
+    y penaliza campeones dependientes de coordinación (_COORD_DEPENDENT_CHAMPS) salvo que sean Confort.
+    """
+    hot_set = {normalize_champ_name(h).lower() for h in (hot_pool or set()) if h}
+    coord_low = {normalize_champ_name(c).lower() for c in _COORD_DEPENDENT_CHAMPS}
+
     def _pick(options: list[tuple[str, str]]) -> dict:
         avail = [(p, r) for p, r in options if normalize_champ_name(p).lower() not in unavailable]
         if not avail:
             avail = options
+        if not premade_5:
+            unilateral = [
+                (p, r) for p, r in avail
+                if normalize_champ_name(p).lower() not in coord_low
+                or normalize_champ_name(p).lower() in hot_set
+            ]
+            if unilateral:
+                avail = unilateral
         return {"pick": avail[0][0], "reason": avail[0][1]}
 
     if role == "ADC":
@@ -504,20 +588,36 @@ def _build_flex_option(role: str, comp: dict, unavailable: set[str], divers: lis
                 ("Ezreal", "Máxima seguridad con E y farmeo a distancia contra composiciones de dive."),
             ])
         if len(tanks) >= 2:
+            opts_t = [
+                ("Vayne", "Sinergia unilateral contra doble frontline: daño verdadero con W y autopeel."),
+                ("Varus", "Rompe tanques con W y aporta iniciación propia (R) sin depender de voz."),
+                ("Kai'Sa", "Sinergia unilateral anti-tanques: daño por % de vida (pasiva) y movilidad propia (E/R)."),
+                ("Kog'Maw", "Derrite doble frontline enemiga por % de vida máxima (ideal con peel coordinado)."),
+            ]
+            if premade_5:
+                opts_t = [opts_t[3], opts_t[1], opts_t[0], opts_t[2]]
+            return _pick(opts_t)
+        if premade_5:
             return _pick([
-                ("Kog'Maw", "Derrite doble frontline enemiga por % de vida máxima."),
-                ("Vayne", "Daño verdadero con W para destruir tanques enemigos."),
-                ("Varus", "Rompe tanques con W y corta curaciones con E."),
+                ("Kalista", "Premade 5 en voz: control total de objetivos con E y engage coordinado con R."),
+                ("Aphelios", "Premade 5 en voz: máximo escalado 5v5 protegido por tu equipo."),
+                ("Caitlyn", "Presión de línea, control de objetivos con trampas (W) y rango superior."),
             ])
         return _pick([
             ("Caitlyn", "Presión de línea, control de objetivos con trampas (W) y rango superior."),
-            ("Jhin", "Seguimiento de engage a larga distancia con W y R."),
+            ("Jhin", "Seguimiento unilateral de engage a larga distancia con W y R sin exigir voz."),
         ])
 
     if role == "Support":
+        if premade_5 and not comp["need_ap"]:
+            return _pick([
+                ("Renata Glasc", "Premade 5 en voz: contra-engage decisivo con R y rescates coordinados con W."),
+                ("Taric", "Premade 5 en voz: invulnerabilidad en área (R) sincronizada para ganar teamfights."),
+                ("Nautilus", "Engage confiable con Q y R para iniciar peleas coordinadas."),
+            ])
         if comp["need_frontline"]:
             return _pick([
-                ("Nautilus", "Tu equipo no tiene frontline: aporta engage seguro con Q y R."),
+                ("Nautilus", "Tu equipo no tiene frontline: aporta engage unilateral seguro con Q y R."),
                 ("Braum", "Cubre falta de frontline y bloquea proyectiles/dive con tu E."),
                 ("Leona", "Iniciación dura para abrir peleas donde a tu equipo le falta tanque."),
             ])
@@ -527,8 +627,8 @@ def _build_flex_option(role: str, comp: dict, unavailable: set[str], divers: lis
                 ("Lux", "Equipo Full AD: poke AP, control de zona y burst a distancia."),
             ])
         return _pick([
-            ("Milio", "Hard-counter de peel/limpieza con R y rango extra para tu ADC."),
-            ("Nami", "Sustain, velocidad de movimiento y contra-engage con Q + R."),
+            ("Milio", "Sinergia unilateral: limpieza con R, curación y rango extra para tu ADC sin exigir voz."),
+            ("Nami", "Sustain, velocidad de movimiento y contra-engage confiable con Q + R."),
         ])
 
     if role == "Mid":
@@ -585,14 +685,20 @@ def get_draft_counterpick(
     direct_opponent: str | None = None,
     allow_gemini: bool = True,
     queue_id: int | None = None,
+    premade_5: bool = False,
 ) -> dict:
     """
     FASE 1 (antes de fijar campeón): analiza myTeam + enemigos y devuelve 3 tarjetas principales + 3 extras,
-    calibrando pesos y prioridades según cola: Solo/Dúo (420) vs Flexible (440).
+    calibrando pesos y prioridades según cola: Solo/Dúo (420) vs Flexible (440) + toggle Premade 5 (en voz).
     """
     is_flex_queue = int(queue_id or 0) == 440
+    use_premade_5 = bool(is_flex_queue and premade_5)
     queue_focus = "flex" if is_flex_queue else "solo"
-    queue_focus_label = "Flexible · Enfoque de equipo" if is_flex_queue else "SoloQ · Enfoque individual"
+    queue_focus_label = (
+        "Flexible · Premade 5 (en voz)"
+        if use_premade_5
+        else ("Flexible · Sinergia unilateral" if is_flex_queue else "SoloQ · Enfoque individual")
+    )
     clean_enemies = [normalize_champ_name(e) for e in enemies if e and e != "Sin elegir"]
     clean_allies = [normalize_champ_name(a) for a in (allies or []) if a and a != "Sin elegir"]
     unavailable = {
@@ -633,7 +739,7 @@ def get_draft_counterpick(
         alt = ordered[1][0] if len(ordered) > 1 else None
         return {"role": role_label, "pick": primary, "alt": alt, "reason": reason}
 
-    flex_opt = _build_flex_option(role, comp, unavailable, divers, tanks)
+    flex_opt = _build_flex_option(role, comp, unavailable, divers, tanks, premade_5=use_premade_5, hot_pool=hot_pool)
 
     if role == "Top":
         ad_count = max(0, len(clean_enemies) - len(ap_enemies))
@@ -1049,7 +1155,7 @@ def get_draft_counterpick(
     # 3) Tarjeta 🤝 Sinergia de Equipo — potencia a tus aliados y cubre huecos de comp (excluye Evitar)
     used_main_2 = unavailable | avoid_names_lower | {safe_lower, counter_lower}
     if normalize_champ_name(flex_opt["pick"]).lower() in used_main_2:
-        flex_opt = _build_flex_option(role, comp, used_main_2, divers, tanks)
+        flex_opt = _build_flex_option(role, comp, used_main_2, divers, tanks, premade_5=use_premade_5, hot_pool=hot_pool)
     # Si _build_flex_option agotó sus 2 opciones por bans/colisión, tomar del pool del rol sin repetir
     if normalize_champ_name(flex_opt["pick"]).lower() in used_main_2:
         for cn_raw, ctag, creason in role_meta_pools.get(role, role_meta_pools["ADC"]):
@@ -1118,6 +1224,10 @@ def get_draft_counterpick(
                 synergy = min(98, synergy + 8)
             elif pn in self_suff_set:
                 synergy = max(62, synergy - 5)
+            if (not use_premade_5) and (pn in _COORD_DEPENDENT_CHAMPS) and (not in_hot):
+                synergy = max(55, synergy - 14)
+            elif use_premade_5 and (pn in _COORD_DEPENDENT_CHAMPS):
+                synergy = min(98, synergy + 10)
             if kind == "flex":
                 total = int(round(synergy * 0.60 + counter * 0.22 + mastery * 0.18))
             elif kind == "counter":
@@ -1128,6 +1238,8 @@ def get_draft_counterpick(
             if pn in self_suff_set and pn not in _IMMOBILE_PEEL_DEPENDENT:
                 counter = min(97, counter + 5)
                 mastery = min(96, mastery + 5)
+            if (pn in _COORD_DEPENDENT_CHAMPS) and (not in_hot):
+                synergy = max(52, synergy - 16)
             if kind == "counter":
                 total = int(round(counter * 0.50 + mastery * 0.36 + synergy * 0.14))
             elif kind == "flex":
@@ -1223,6 +1335,8 @@ def get_draft_counterpick(
         "role": safe["role"],
         "queue_focus": queue_focus,
         "queue_focus_label": queue_focus_label,
+        "premade_5": use_premade_5,
+        "is_flex_queue": is_flex_queue,
         "pick": safe["pick"],
         "alt": safe["alt"],
         "reason": safe_reason,
@@ -1484,15 +1598,25 @@ def _clean_gemini_text(raw: str) -> str:
         return ""
     fixes = (
         (r"\bRel\s+oj\b", "Reloj"),
+        (r"\bBot\s+as\b", "Botas"),
         (r"\bZ\s+honya\b", "Zhonya"),
+        (r"\bZhon\s+ya\b", "Zhonya"),
         (r"\bB\s+anshee\b", "Banshee"),
+        (r"\bBans\s+hee\b", "Banshee"),
         (r"\bM\s+ikael\b", "Mikael"),
+        (r"\bMika\s+el\b", "Mikael"),
         (r"\bR\s+unaan\b", "Runaan"),
         (r"\bD\s+ominik\b", "Dominik"),
+        (r"\bDomi\s+nik\b", "Dominik"),
         (r"\bS\s+erylda\b", "Serylda"),
         (r"\bY\s+oumuu\b", "Youmuu"),
         (r"\bM\s+orello\b", "Morello"),
         (r"\bL\s+iche\b", "Liche"),
+        (r"\bRuker\s+no\b", "Rukerno"),
+        (r"\bSol\s+ari\b", "Solari"),
+        (r"\bMer\s+curio\b", "Mercurio"),
+        (r"\bCimitar\s+ra\b", "Cimitarra"),
+        (r"\bJak'\s+Sho\b", "Jak'Sho"),
         (r"\boleajes\b", "oleadas"),
         (r"\boleaje\b", "oleada"),
     )
@@ -2734,16 +2858,22 @@ def _validate_gemini_tip(
     build_style: str = "",
     recommended_spell: str = "",
     archetype: str = "",
+    enemy_names: list[str] | None = None,
 ) -> str | None:
     """
-    Filtro de seguridad post-respuesta para NOTA GEMINI (Fase 1 y Fase 2).
-    Descarta consejos que violen reglas de rol o recomienden comprar ítems fuera de la build,
-    permitiendo menciones a ítems del equipo rival (ej. 'cuidado con la Cuchilla Oscura de Aatrox').
+    Filtro de seguridad post-respuesta para ⚒️ CONSEJO DEL COACH (Fase 1 y Fase 2).
+    Descarta consejos que violen reglas de rol o mencionen ítems de _STRICT_GHOST_ITEMS
+    que NO estén en build_items (sin depender solo de verbos de compra), permitiendo únicamente
+    menciones explícitamente ligadas a un campeón rival (ej. 'el Velo de la Banshee de Ahri').
     """
     raw = str(tip or "").strip()
     if len(raw) < 12:
         return None
-    low = raw.lower()
+    # Normalizar apóstrofes tipográficos y comas para atrapar variantes ("Jak’Sho", "Jak'Sho, el Proteico", etc.)
+    def _norm_txt(s: str) -> str:
+        return re.sub(r"[’`´]", "'", str(s or "").lower())
+
+    low = _norm_txt(raw)
     role_l = str(role or "").strip().lower()
     is_sup = role_l in ("support", "soporte", "utility", "sup")
     style_l = str(build_style or "").lower()
@@ -2760,23 +2890,32 @@ def _validate_gemini_tip(
     if ("purific" in low or "cleanse" in low) and ("purific" not in spell_l):
         return None
 
-    def _recommends_buying_item(text_low: str, item_kw: str) -> bool:
-        # Permitir menciones explícitas a ítems del rival (ej. "cuidado con la Cuchilla Oscura de Aatrox")
-        if re.search(
-            r"(?:cuidado con|respeta|contra)\s+(?:el\s+|la\s+|los\s+|las\s+)?" + re.escape(item_kw) + r"\s+(?:de\s+\w+|del\s+rival|enemig)",
-            text_low,
-        ):
-            return False
-        pat = (
-            r"(?:compra\w*|arma\w*|ármate|armate|hazte|prioriza\w*|rushea\w*|saca\w*|busca\w*|"
-            r"completa\w*|construy\w*|equipa\w*|lleva\w*|usa\w*|optar por|asegura\w*|combina\w*|junto\s+con)\s+"
-            r"(?:el\s+|la\s+|los\s+|las\s+|un\s+|una\s+|tu\s+)?"
-            + r"[^.;,]{0,64}"
-            + re.escape(item_kw)
-        )
-        return bool(re.search(pat, text_low))
+    enemy_lows = [_norm_txt(normalize_champ_name(e)) for e in (enemy_names or []) if e]
 
-    build_joined = " | ".join(str(x or "").lower() for x in (build_items or []))
+    def _is_explicitly_enemy_item(text_low: str, item_kw: str) -> bool:
+        # Si el ítem va precedido por "tu / tus / su" ("tu Jak'Sho"), SIEMPRE es atribución propia -> rechazar
+        if re.search(r"\b(?:tu|tus|su)\s+" + re.escape(item_kw), text_low):
+            return False
+        # Permitir únicamente si en una ventana local de ±35 caracteres alrededor de la mención aparece ligado a un rival real
+        for m in re.finditer(re.escape(item_kw), text_low):
+            start_w = max(0, m.start() - 35)
+            end_w = min(len(text_low), m.end() + 35)
+            win = text_low[start_w:end_w]
+            if re.search(re.escape(item_kw) + r"[^.;,]{0,16}\b(?:del\s+rival|de\s+los\s+rivales|enemig\w*)", win):
+                continue
+            linked_to_enemy = False
+            for en in enemy_lows:
+                if re.search(re.escape(item_kw) + r"[^.;,]{0,14}\bde\s+" + re.escape(en) + r"\b", win):
+                    linked_to_enemy = True
+                    break
+                if re.search(r"\b" + re.escape(en) + r"\b[^.;,]{0,24}\b(?:tiene|lleva|arm[óo]|compr[óo])\b[^.;,]{0,24}" + re.escape(item_kw), win):
+                    linked_to_enemy = True
+                    break
+            if not linked_to_enemy:
+                return False
+        return True
+
+    build_joined = _norm_txt(" | ".join(str(x or "") for x in (build_items or [])))
     if build_items:
         _STRICT_GHOST_ITEMS = [
             (("lord dominik", "recuerdos de lord dominik"), ("dominik",)),
@@ -2790,6 +2929,14 @@ def _validate_gemini_tip(
             (("bendición de mikael", "bendicion de mikael", "mikael"), ("mikael",)),
             (("grebas glotonas",), ("glotonas",)),
             (("filo del infinito", "filo infinito"), ("infinito",)),
+            # Defensivos / AP / Botas / Soporte que NO deben aparecer si no están en build_items
+            (("velo de la banshee", "banshee"), ("banshee",)),
+            (("reloj de arena de zhonya", "zhonya"), ("zhonya",)),
+            (("promesa del caballero",), ("promesa del caballero",)),
+            (("botas de mercurio",), ("botas de mercurio",)),
+            (("punteras de acero",), ("punteras de acero",)),
+            (("relicario de los solari", "solari"), ("solari",)),
+            (("convergencia de zeke", "zeke"), ("zeke",)),
             # Ítems de tanque / frontline / luchador
             (("jak'sho", "jaksho"), ("jak'sho", "jaksho")),
             (("corazón de acero", "corazon de acero"), ("corazón de acero", "corazon de acero")),
@@ -2805,18 +2952,20 @@ def _validate_gemini_tip(
             (("desesperanza eterna", "desesperación infinita", "desesperacion infinita"), ("desesper",)),
         ]
         for mention_keys, allowed_keys in _STRICT_GHOST_ITEMS:
-            if any(_recommends_buying_item(low, mk) for mk in mention_keys):
-                if not any(ak in build_joined for ak in allowed_keys):
-                    return None
+            for mk in mention_keys:
+                if mk in low and not _is_explicitly_enemy_item(low, mk):
+                    if not any(ak in build_joined for ak in allowed_keys):
+                        return None
 
     if is_ap_or_tank_or_sup:
         _FORBIDDEN_AD_FOR_AP = (
             "lord dominik", "recordatorio mortal", "serylda", "matakrakens",
             "rey arruinado", "cuchilla oscura", "grebas glotonas", "fajín de mercurio", "fajin de mercurio",
         )
-        if any(_recommends_buying_item(low, mk) for mk in _FORBIDDEN_AD_FOR_AP):
-            if not build_items or not any(k in build_joined for k in ("dominik", "recordatorio", "serylda", "kraken", "arruinado", "cuchilla oscura", "glotonas")):
-                return None
+        for mk in _FORBIDDEN_AD_FOR_AP:
+            if mk in low and not _is_explicitly_enemy_item(low, mk):
+                if not build_items or not any(k in build_joined for k in ("dominik", "recordatorio", "serylda", "kraken", "arruinado", "cuchilla oscura", "glotonas")):
+                    return None
 
     return raw
 
@@ -3872,20 +4021,66 @@ def get_live_build_advice(
 
     elif champ == "Braum":
         build_style = "Estilo: Peel / Frontline"
-        boots = "Botas Blindadas" if fed_ad else ("Botas de Mercurio" if heavy_cc or fed_ap else "Botas de Rapidez")
+        _dp_braum = threats.get("damage_profile") or {}
+        _ap_pct_b = int(_dp_braum.get("ap_pct", 50) or 50)
+        _ad_pct_b = int(_dp_braum.get("ad_pct", 50) or 50)
+        _crit_ids_b = get_crit_item_ids(map_id_for_mode(game_mode))
+        _CRIT_CARRIES_PURE = {
+            "Jinx", "Caitlyn", "Jhin", "Draven", "Lucian", "Tristana", "Xayah",
+            "Aphelios", "Sivir", "Miss Fortune", "Samira", "Nilah", "Twitch",
+            "Yasuo", "Yone", "Tryndamere", "Graves", "Kindred", "Gangplank",
+        }
+        _crit_enemies_cnt = 0
+        _has_50pct_crit_carry = False
+        for _e in (enemies_data or []):
+            _en = normalize_champ_name(_e.get("champion", ""))
+            _e_iids = [str(x).strip() for x in (_e.get("item_ids") or []) if str(x).strip()]
+            _e_crit_cnt = sum(1 for iid in _e_iids if iid in _crit_ids_b)
+            if _e_crit_cnt >= 2:
+                _has_50pct_crit_carry = True
+                _crit_enemies_cnt += 1
+            elif _en in _CRIT_CARRIES_PURE and (_e_crit_cnt >= 1 or not _e_iids):
+                _crit_enemies_cnt += 1
+        _need_randuin = (_crit_enemies_cnt >= 2) or _has_50pct_crit_carry
+        _ARMOR_TANK_IDS = {"3109", "3075", "3110", "3143", "3742", "3068", "3025"}
+        _owned_armor_cnt = sum(1 for iid in (my_item_ids or []) if str(iid).strip() in _ARMOR_TANK_IDS)
+
+        boots = (
+            "Botas de Mercurio"
+            if (heavy_cc or (_ap_pct_b >= 50 and not (_ad_pct_b >= 65 and len(live_ap) <= 1)))
+            else ("Botas Blindadas" if fed_ad else "Botas de Rapidez")
+        )
         core_1 = "Relicario de los Solari de Hierro"
         core_2 = "Promesa del Caballero"
-        if need_antiheal:
+        _owned_str_b = {str(x).strip() for x in (my_item_ids or [])}
+        if need_antiheal and "3075" not in _owned_str_b:
             item_3 = "Cota de Espinas (Anti-curación)"
-        elif fed_ap:
-            item_3 = "Rookern Kaénico"
+        elif _ap_pct_b >= 45 or (fed_ap and not (_ad_pct_b >= 65 and len(live_ap) <= 1)):
+            item_3 = "Rukerno Kaénico (Anti-AP)"
         else:
             item_3 = "Convergencia de Zeke"
-        item_4 = "Presagio de Randuin" if fed_ad else "Corazón de Hielo"
+
+        # Si ya compró >= 2 ítems de Armadura frente a >= 45% daño Mágico -> priorizar MR (Rukerno / Máscara Abisal)
+        if _owned_armor_cnt >= 2 and _ap_pct_b >= 45 and "Rukerno" not in item_3:
+            item_4 = "Rukerno Kaénico (Anti-AP)"
+        elif _ap_pct_b >= 50 and "Rukerno" not in item_3:
+            item_4 = "Rukerno Kaénico (Anti-AP)"
+        elif _need_randuin:
+            item_4 = "Presagio de Randuin"
+        else:
+            item_4 = "Corazón de Hielo"
         item_5 = "Piedra de Visión Vigilante"
         kit_reasons = [
             "Solari + Promesa del Caballero potencian tu W + E para salvar a tu ADC del burst.",
-            "Cota de Espinas / Randuin castigan a quienes te golpean mientras aplicas tu pasiva.",
+            (
+                "Rukerno Kaénico equilibra tu Resistencia Mágica frente a su alto daño AP tras armar armadura."
+                if "Rukerno" in (item_3 + " " + item_4)
+                else (
+                    "Presagio de Randuin mitiga el crítico enemigo mientras aplicas tu pasiva."
+                    if "Randuin" in item_4
+                    else "Corazón de Hielo frena la velocidad de ataque rival mientras aplicas tu pasiva."
+                )
+            ),
         ]
 
     elif get_expert_profile(champ):
@@ -3944,7 +4139,14 @@ def get_live_build_advice(
         elif archetype == "Tanque":
             if need_antiheal and "Thornmail" not in (core_1, core_2):
                 item_3 = "Thornmail (Anti-curación)"
-            if fed_ap:
+            # No forzar Rukerno Kaénico ante >= 65% daño físico con 1 solo campeón AP;
+            # pero si ya compró >= 2 ítems de Armadura frente a >= 45% Mágico, sí priorizar MR
+            _dp_tk = threats.get("damage_profile") or {}
+            _ad_pct_live = int(_dp_tk.get("ad_pct", 50) or 50)
+            _ap_pct_live = int(_dp_tk.get("ap_pct", 50) or 50)
+            _ARMOR_TANK_IDS_G = {"3109", "3075", "3110", "3143", "3742", "3068", "3025"}
+            _owned_armor_g = sum(1 for iid in (my_item_ids or []) if str(iid).strip() in _ARMOR_TANK_IDS_G)
+            if (_owned_armor_g >= 2 and _ap_pct_live >= 45) or (fed_ap and not (_ad_pct_live >= 65 and len(live_ap) <= 1)):
                 item_4 = "Kaenic Rookern (Anti-AP)"
         elif archetype == "Soporte":
             if need_antiheal:
@@ -3994,7 +4196,16 @@ def get_live_build_advice(
         elif archetype == "Tanque":
             boots = "Botas de Mercurio" if (heavy_cc or fed_ap) else "Punteras de Acero Revestidas"
             core_1 = "Égida de Fuego Solar" if role != "Support" else "Relicario de los Solari de Hierro"
-            core_2 = "Cota de Espinas (Anti-curación)" if need_antiheal else ("Rukerno Kaénico" if fed_ap else "Corazón de Hielo")
+            _ad_pct_fb = int((threats.get("damage_profile") or {}).get("ad_pct", 50) or 50)
+            core_2 = (
+                "Cota de Espinas (Anti-curación)"
+                if need_antiheal
+                else (
+                    "Rukerno Kaénico"
+                    if (fed_ap and not (_ad_pct_fb >= 65 and len(live_ap) <= 1))
+                    else "Corazón de Hielo"
+                )
+            )
             item_3 = "Jak'Sho, el Proteico"
             item_4 = "Fuerza de la Naturaleza" if fed_ap else "Presagio de Randuin"
             item_5 = "Armadura de Warmog"
@@ -4104,8 +4315,8 @@ def get_live_build_advice(
     my_k_live = int(me.get("kills", 0) or 0)
     my_d_live = int(me.get("deaths", 0) or 0)
     severely_behind = (my_d_live >= 6) or (my_d_live >= 4 and (my_k_live / max(1, my_d_live)) <= 0.35)
-    magic_pct_live = int(threats.get("magic_pct", 0) or 0)
-    phys_pct_live = int(threats.get("phys_pct", 0) or 0)
+    magic_pct_live = int((threats.get("damage_profile") or {}).get("ap_pct", 0) or 0)
+    phys_pct_live = int((threats.get("damage_profile") or {}).get("ad_pct", 0) or 0)
     is_ap_champ = (build_class in ("ap_burst", "ap_dps")) or (archetype == "Mago AP")
     if severely_behind and (fed_ap or magic_pct_live >= 55) and is_ap_champ:
         # Asegurar Zhonya + Velo de la Banshee en los primeros slots libres antes de ítems puramente ofensivos
@@ -4281,8 +4492,10 @@ def get_live_build_advice(
             if locked_core and len(locked_core) >= 3
             else ""
         )
+        enemies_sig = ",".join(sorted(normalize_champ_name(e.get("champion", "")) for e in enemies_data[:5] if e.get("champion")))
+        build_sig = ",".join(closed_build_names)
         if use_gemini_full_build and config.GEMINI_API_KEY:
-            b_key = f"build_json_v4:{patch_ver}:{map_id}:{mode_upper}:{champ}:{time_bucket}"
+            b_key = f"build_json_v5:{patch_ver}:{map_id}:{mode_upper}:{champ}:{role}:{enemies_sig}:{time_bucket}"
             with _gemini_lock:
                 g_build = _gemini_build_cache.get(b_key)
             if g_build:
@@ -4324,7 +4537,7 @@ def get_live_build_advice(
                 # Activar Google Search Grounding solo en la consulta inicial (time_bucket == 0) para 1 llamada por partida
                 _request_gemini_build_json_async(b_key, prompt, use_grounding=(time_bucket == 0))
         else:
-            cache_key = f"live_las_v4:{patch_ver}:{champ}:{role}:{time_bucket}"
+            cache_key = f"live_las_v5:{patch_ver}:{champ}:{role}:{enemies_sig}:{build_sig}:{time_bucket}"
             with _gemini_lock:
                 gemini_note = _gemini_cache.get(cache_key)
             if not gemini_note:
@@ -4391,6 +4604,7 @@ def get_live_build_advice(
             build_items=[str(x.get("name") or "") for x in final_resolved_6 if x and x.get("name")],
             build_style=build_style,
             archetype=archetype,
+            enemy_names=[normalize_champ_name(e.get("champion", "")) for e in (enemies_data or []) if e.get("champion")],
         )
         gemini_note = {"tip": _clean_gemini_text(validated_tip)} if validated_tip else None
 
@@ -4546,7 +4760,9 @@ def get_live_build_advice(
         else:
             slot["status"] = "pending"
             slot["status_label"] = "⏳ Pendiente"
-            slot["recipe"] = get_item_components(sid, map_id=map_id, owned_ids=my_item_ids)
+            # No pasar owned_ids en slots futuros para que componentes del ítem 'Siguiente' (ej. Solari)
+            # no oculten el 1º sub-ítem de otro ítem con receta compartida (ej. Zeke)
+            slot["recipe"] = get_item_components(sid, map_id=map_id, owned_ids=None)
             slot["buy_plan"] = None
 
     show_boots_mission_btn = (
@@ -4703,6 +4919,7 @@ def get_live_build_advice(
         "boots_before_core1": boots_before_core1,
         "show_boots_mission_btn": show_boots_mission_btn,
         "early_pathing": early_pathing,
+        "skill_order": get_skill_and_runes(champ, role),
         "role_quest": get_role_quest_2026(role, game_mode),
         "support_evolution": support_evo,
         "full_build_advice": full_build_advice,
