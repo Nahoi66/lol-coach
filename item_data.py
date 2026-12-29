@@ -125,7 +125,7 @@ COMMON_ALIASES_TO_EN = {
 
 # Reemplazos garantizados por arquetipo si un ítem fue eliminado o no existe en ese mapa (ej. ARAM)
 ARCHETYPE_SAFE_FALLBACKS = {
-    "Tirador AD": ["Infinity Edge", "Bloodthirster", "Phantom Dancer", "Mortal Reminder", "Rapid Firecannon", "Runaan's Hurricane"],
+    "Tirador AD": ["Infinity Edge", "Bloodthirster", "Phantom Dancer", "Mortal Reminder", "Rapid Firecannon", "Runaan's Hurricane", "Blade of the Ruined King", "Wit's End", "Terminus", "Guardian Angel", "Maw of Malmortius"],
     "Luchador AD": ["Black Cleaver", "Sterak's Gage", "Death's Dance", "Sundered Sky", "Spear of Shojin", "Eclipse"],
     "Asesino AD": ["Youmuu's Ghostblade", "Edge of Night", "Serylda's Grudge", "Opportunity", "Hubris", "The Collector"],
     "Mago AP": ["Shadowflame", "Zhonya's Hourglass", "Rabadon's Deathcap", "Void Staff", "Morellonomicon", "Banshee's Veil"],
@@ -135,7 +135,7 @@ ARCHETYPE_SAFE_FALLBACKS = {
 
 # Reemplazos estrictamente DEFENSIVOS para el 5º slot (ej. cuando Ángel Guardián no existe en ARAM)
 ARCHETYPE_DEFENSIVE_FALLBACKS = {
-    "Tirador AD": ["Immortal Shieldbow", "Maw of Malmortius", "Mercurial Scimitar", "Bloodthirster", "Death's Dance", "Guardian Angel"],
+    "Tirador AD": ["Immortal Shieldbow", "Maw of Malmortius", "Mercurial Scimitar", "Bloodthirster", "Death's Dance", "Guardian Angel", "Wit's End", "Terminus"],
     "Luchador AD": ["Sterak's Gage", "Death's Dance", "Maw of Malmortius", "Spirit Visage", "Randuin's Omen", "Guardian Angel"],
     "Asesino AD": ["Edge of Night", "Maw of Malmortius", "Death's Dance", "Sterak's Gage", "Guardian Angel"],
     "Mago AP": ["Zhonya's Hourglass", "Banshee's Veil", "Cosmic Drive", "Rylai's Crystal Scepter", "Morellonomicon"],
@@ -205,6 +205,7 @@ def load_ddragon_items() -> str:
                 "into": list(obj.get("into", []) or []),
                 "from": [str(x) for x in (obj.get("from", []) or [])],
                 "crit_chance": float((obj.get("stats") or {}).get("FlatCritChanceMod", 0.0) or 0.0),
+                "mana_pool": float((obj.get("stats") or {}).get("FlatMPPoolMod", 0.0) or 0.0),
             }
             for candidate in (es_name, en_name):
                 nk = _norm(candidate)
@@ -241,6 +242,21 @@ def get_crit_item_ids(map_id: str = "11") -> set[str]:
         if float(meta.get("crit_chance") or 0.0) > 0.0 and not meta.get("into")
     }
     return dynamic_ids | _FALLBACK_CRIT_ITEM_IDS
+
+
+def get_mana_item_ids(map_id: str = "11") -> set[str]:
+    """
+    Devuelve dinámicamente todos los ítems con Maná (stats.FlatMPPoolMod > 0)
+    desde el caché local de Data Dragon del parche vigente.
+    """
+    if not _loaded:
+        load_ddragon_items()
+    meta_map = _map_item_meta.get(map_id) or _map_item_meta.get("11") or {}
+    return {
+        iid
+        for iid, meta in meta_map.items()
+        if float(meta.get("mana_pool") or 0.0) > 0.0
+    } | {"3070", "3004", "3042", "3802", "6655", "3003", "3040", "6657", "2503", "3118", "3110", "3119", "3121"}
 
 
 def map_id_for_mode(game_mode: str) -> str:

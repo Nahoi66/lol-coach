@@ -336,6 +336,72 @@ class TestTrainingMissions(unittest.TestCase):
         self.assertEqual(parsed["Solo/Dúo"]["active"]["progress"], 2)
         self.assertEqual(list(sp.parent.glob("*.tmp")), [])
 
+    def test_15_out_of_order_5th_and_6th_match_with_disk_restart(self):
+        import json
+        # Sub-caso A: En 4/5 llega primero la 6ª (más reciente) -> cierra en 5/5 inmutable;
+        # luego tras reinicio/relectura de disco llega tardía la 5ª (más antigua) -> jamás cuenta 6 ni altera el cierre.
+        sp_a = self._store_path("out_of_order_split")
+        base = [_mk_row(i, rol="ADC", deaths=8) for i in range(5)]
+        missions.sync_training_mission("Solo/Dúo", "ADC", "Oro IV", rows_override=base, ignored_ids_override=set(), store_path_override=sp_a)
+
+        m1_to_4 = [_mk_row(20 + i, rol="ADC", deaths=3, match_id=f"LA2_900{i+1}") for i in range(4)]
+        m5_older = _mk_row(24, rol="ADC", deaths=4, match_id="LA2_9005")
+        m6_newer = _mk_row(25, rol="ADC", deaths=2, match_id="LA2_9006")
+
+        r4 = missions.sync_training_mission("Solo/Dúo", "ADC", "Oro IV", rows_override=base + m1_to_4, ignored_ids_override=set(), store_path_override=sp_a)
+        self.assertEqual(r4["active"]["progress"], 4)
+
+        # Llega primero la 6ª (más reciente) antes que la 5ª -> cierra exactamente en 5/5
+        r_close = missions.sync_training_mission("Solo/Dúo", "ADC", "Oro IV", rows_override=base + m1_to_4 + [m6_newer], ignored_ids_override=set(), store_path_override=sp_a)
+        self.assertEqual(r_close["status"], "completed_cycle")
+        self.assertEqual(len(r_close["last_closed"]["counted_matches"]), 5)
+        self.assertEqual([m["match_id"] for m in r_close["last_closed"]["counted_matches"]], ["LA2_9001", "LA2_9002", "LA2_9003", "LA2_9004", "LA2_9006"])
+
+        # Simular reinicio / relectura directa de disco + llegada tardía de la 5ª
+        disk_state = json.loads(sp_a.read_text(encoding="utf-8"))
+        self.assertTrue(disk_state["Solo/Dúo"]["awaiting_renewal"])
+        r_after_late = missions.sync_training_mission("Solo/Dúo", "ADC", "Oro IV", rows_override=base + m1_to_4 + [m6_newer, m5_older], ignored_ids_override=set(), store_path_override=sp_a)
+        self.assertEqual(r_after_late["status"], "completed_cycle")
+        self.assertEqual(len(r_after_late["last_closed"]["counted_matches"]), 5)
+        self.assertEqual(len(r_after_late["history"]), 1)
+
+        # Sub-caso B: En 4/5 llegan 6ª y 5ª en el mismo lote desordenadas (6ª primero en la lista)
+        # -> orden cronológico ascendente elige exactamente las 5 cronológicas [M1..M5], nunca 6.
+        sp_b = self._store_path("out_of_order_batch")
+        missions.sync_training_mission("Solo/Dúo", "ADC", "Oro IV", rows_override=base, ignored_ids_override=set(), store_path_override=sp_b)
+        missions.sync_training_mission("Solo/Dúo", "ADC", "Oro IV", rows_override=base + m1_to_4, ignored_ids_override=set(), store_path_override=sp_b)
+        r_batch = missions.sync_training_mission("Solo/Dúo", "ADC", "Oro IV", rows_override=base + m1_to_4 + [m6_newer, m5_older], ignored_ids_override=set(), store_path_override=sp_b)
+        self.assertEqual(r_batch["status"], "completed_cycle")
+        self.assertEqual([m["match_id"] for m in r_batch["last_closed"]["counted_matches"]], ["LA2_9001", "LA2_9002", "LA2_9003", "LA2_9004", "LA2_9005"])
+
+    def test_16_champ_swap_within_same_role_stays_coherent(self):
+        sp = self._store_path("champ_swap_top")
+        # Baseline en TOP jugando Ornn (muertes altas para activar misión de muertes en TOP)
+        base = [_mk_row(i, rol="TOP", champ="Ornn", deaths=8, cs_min=6.5, kp=55, vision=18, pinks=1) for i in range(5)]
+        r0 = missions.sync_training_mission("Solo/Dúo", "TOP", "Oro IV", rows_override=base, ignored_ids_override=set(), store_path_override=sp)
+        self.assertEqual(r0["status"], "active")
+        self.assertEqual(r0["active"]["role"], "Top")
+        self.assertEqual(r0["active"]["metric_key"], "deaths")
+        orig_target = r0["active"]["target_value"]
+
+        # Ciclo de 5 partidas en TOP mezclando 3p Ornn + 2p Camille (mismo rol TOP)
+        cycle_rows = [
+            _mk_row(20, rol="TOP", champ="Ornn", deaths=3, cs_min=6.6, kp=58, match_id="LA2_9501"),
+            _mk_row(21, rol="TOP", champ="Ornn", deaths=4, cs_min=6.4, kp=54, match_id="LA2_9502"),
+            _mk_row(22, rol="TOP", champ="Ornn", deaths=3, cs_min=6.8, kp=60, match_id="LA2_9503"),
+            _mk_row(23, rol="TOP", champ="Camille", deaths=4, cs_min=7.1, kp=52, match_id="LA2_9504"),
+            _mk_row(24, rol="TOP", champ="Camille", deaths=3, cs_min=7.3, kp=56, match_id="LA2_9505"),
+        ]
+        r_end = missions.sync_training_mission("Solo/Dúo", "TOP", "Oro IV", rows_override=base + cycle_rows, ignored_ids_override=set(), store_path_override=sp)
+        self.assertEqual(r_end["status"], "completed_cycle")
+        closed = r_end["last_closed"]
+        self.assertEqual(closed["role"], "Top")
+        self.assertEqual(closed["target_value"], orig_target)
+        self.assertEqual(len(closed["counted_matches"]), 5)
+        self.assertEqual([m["champ"] for m in closed["counted_matches"]], ["Ornn", "Ornn", "Ornn", "Camille", "Camille"])
+        self.assertAlmostEqual(closed["during_avg"], 3.4, places=2)
+        self.assertEqual(closed["result"], "completed")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

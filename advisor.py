@@ -26,6 +26,7 @@ from item_data import (
     get_item_components,
     get_item_icon_url,
     get_item_total_gold,
+    get_mana_item_ids,
     get_owned_completed_item_ids,
     get_owned_tier2_boot_id,
     get_valid_items_for_archetype,
@@ -1371,6 +1372,80 @@ CRIT_ITEM_IDS = {
     "3046", "3085", "3094", "3095", "3508", "6673", "6675", "6676",
 }
 
+# Campeones con escudo propio real en su kit (elegibles para Golpe de Escudo / Shield Bash)
+_SHIELD_KIT_CHAMPS = {
+    "Ambessa", "Annie", "Blitzcrank", "Camille", "Diana", "Ekko", "Fiora", "Galio",
+    "Garen", "Ivern", "Janna", "Jarvan IV", "K'Sante", "Kai'Sa", "Karma", "Kled",
+    "Lee Sin", "Lulu", "Lux", "Malphite", "Mel", "Milio", "Mordekaiser", "Morgana",
+    "Nautilus", "Neeko", "Nilah", "Orianna", "Poppy", "Rakan", "Rell", "Renata Glasc",
+    "Riven", "Rumble", "Seraphine", "Sett", "Shen", "Sion", "Skarner", "Sona",
+    "Tahm Kench", "Taric", "Thresh", "Udyr", "Urgot", "Vex", "Vi", "Viktor",
+    "Volibear", "Yasuo", "Yone", "Yuumi",
+}
+_AD_SUPPORT_CHAMPS = {"Pyke", "Senna", "Pantheon", "Camille", "Ashe"}
+_NON_MANA_CHAMPS_CACHE: set[str] | None = None
+
+
+def _is_non_mana_champ(champ: str) -> bool:
+    """Detecta desde el caché local Data Dragon (partype) si un campeón NO usa Maná."""
+    global _NON_MANA_CHAMPS_CACHE
+    if _NON_MANA_CHAMPS_CACHE is None:
+        non_mana: set[str] = {
+            "Aatrox", "Akali", "Ambessa", "Bel'Veth", "Briar", "Dr. Mundo", "Garen", "Gnar",
+            "Katarina", "Kennen", "Kled", "Lee Sin", "Mordekaiser", "Rek'Sai", "Renekton",
+            "Rengar", "Riven", "Rumble", "Sett", "Shen", "Shyvana", "Tryndamere", "Viego",
+            "Vladimir", "Yasuo", "Yone", "Zac", "Zed",
+        }
+        try:
+            from ddragon_sync import CHAMPION_ES_MX_PATH, read_json_cache
+            raw = read_json_cache(CHAMPION_ES_MX_PATH)
+            for obj in (raw.get("data", {}) if isinstance(raw, dict) else {}).values():
+                pt = str(obj.get("partype", "") or "").strip().lower()
+                if pt and pt not in ("maná", "mana"):
+                    nm = str(obj.get("name", "") or "").strip()
+                    if nm:
+                        non_mana.add(nm)
+                        non_mana.add(normalize_champ_name(nm))
+        except Exception:
+            pass
+        _NON_MANA_CHAMPS_CACHE = {x.lower() for x in non_mana}
+    cn = normalize_champ_name(champ)
+    return bool(cn and cn.lower() in _NON_MANA_CHAMPS_CACHE)
+
+
+def _sanitize_impossible_runes(runes_dict: dict, champ: str, role: str) -> dict:
+    """
+    Validador automático de sinergias imposibles en runas:
+    1) Campeones sin maná (partype != Mana): jamás Banda de Maná / Anillo de Flujo / Presencia de Mente.
+    2) Golpe de Escudo: jamás en campeones sin escudo propio en su kit (ej. Amumu, Rammus, Sejuani, Zac).
+    """
+    if not isinstance(runes_dict, dict):
+        return runes_dict
+    cn = normalize_champ_name(champ)
+    non_mana = _is_non_mana_champ(cn)
+    has_shield = cn in _SHIELD_KIT_CHAMPS
+
+    def _fix_list(items: list[str]) -> list[str]:
+        out: list[str] = []
+        for x in items or []:
+            nx = x
+            if non_mana:
+                if nx in ("Banda de Maná", "Anillo de Flujo de Maná"):
+                    nx = "Capa del Nimbo"
+                elif nx in ("Presencia de Mente", "Concentración Profunda"):
+                    nx = "Triunfo"
+            if nx == "Golpe de Escudo" and not has_shield:
+                nx = "Fuente de Vida" if role in ("Jungla", "Support") else "Demoler"
+            if nx not in out:
+                out.append(nx)
+        return out
+
+    if "menores_primarias" in runes_dict:
+        runes_dict["menores_primarias"] = _fix_list(list(runes_dict.get("menores_primarias") or []))
+    if "menores_secundarias" in runes_dict:
+        runes_dict["menores_secundarias"] = _fix_list(list(runes_dict.get("menores_secundarias") or []))
+    return runes_dict
+
 
 def get_durability_class(champ: str, archetype: str) -> str:
     """Clasifica al campeón en squishy_carry vs bruiser_tank_frontline vs support_utility."""
@@ -2049,12 +2124,13 @@ def get_champ_select_advice(
             else:
                 runes["menores_secundarias"] = ["Segundo Aire" if x == "Revestimiento de Huesos" else x for x in ms]
 
-    # Guard específico para JUNGLA: nunca llevar runas exclusivas de fase de líneas (Galletas, Coraza Ósea, Fuente de Vida)
+    # Guard específico para JUNGLA: nunca llevar runas exclusivas de fase de líneas (Galletas, Coraza Ósea)
     if role == "Jungla":
         mp = list(runes.get("menores_primarias") or [])
         if runes.get("primaria") == "Valor":
+            row1_jg = "Golpe de Escudo" if champ in _SHIELD_KIT_CHAMPS else "Fuente de Vida"
             mp = [
-                "Golpe de Escudo" if x in ("Fuente de Vida", "Demoler") else ("Condicionamiento" if x in ("Revestimiento de Huesos", "Segundo Aire") else x)
+                row1_jg if x in ("Fuente de Vida", "Demoler", "Golpe de Escudo") else ("Condicionamiento" if x in ("Revestimiento de Huesos", "Segundo Aire") else x)
                 for x in mp
             ]
             runes["menores_primarias"] = mp
@@ -2071,6 +2147,9 @@ def get_champ_select_advice(
             else:
                 runes["secundaria"] = "Dominación"
                 runes["menores_secundarias"] = ["Golpe Bajo", "Cazador Definitivo"]
+
+    # Validador universal de sinergias imposibles (sin maná / sin escudo)
+    runes = _sanitize_impossible_runes(runes, champ, role)
 
     # Lectura 100% coherente con la matriz REAL de runas pintada en pantalla (mecánicas y sinergias 26.24)
     r_prim = str(runes.get("primaria") or "")
@@ -2300,6 +2379,7 @@ def get_champ_select_advice(
                 "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Fija"],
             }
             sub = "Estilo seguro con mayor durabilidad en intercambios"
+        alt_r = _sanitize_impossible_runes(alt_r, cn, rl)
         return {
             "id": "alt",
             "label": "🔀 Alternativa / Situacional",
@@ -3540,10 +3620,15 @@ def get_live_build_advice(
     ep_id = enemy_profile["id"]
 
     # Prohibir ítems de crítico en campeones que NO escalan con crítico (Kai'Sa, Kog'Maw, Vayne, Ezreal)
+    # y prohibir ítems de Maná en campeones sin maná (partype != Mana en Data Dragon)
     live_crit_ids = get_crit_item_ids(map_id_for_mode(game_mode))
     forbidden_ids: set[str] = set()
+    if _is_non_mana_champ(champ):
+        forbidden_ids |= get_mana_item_ids(map_id_for_mode(game_mode))
     if build_class in ("on_hit_hybrid", "ad_caster"):
         forbidden_ids |= set(live_crit_ids)
+        if champ in ("Kalista", "Kog'Maw", "Varus"):
+            forbidden_ids.discard("3085")
         if champ in ("Kai'Sa", "Vayne", "Ezreal"):
             forbidden_ids.add("3085")
     build_style = f"Estilo: {archetype}"
@@ -3863,7 +3948,11 @@ def get_live_build_advice(
                 item_4 = "Kaenic Rookern (Anti-AP)"
         elif archetype == "Soporte":
             if need_antiheal:
-                item_4 = "Morellonomicon (Anti-curación)"
+                item_4 = (
+                    "Chempunk Chainsword (Anti-curación)"
+                    if champ in _AD_SUPPORT_CHAMPS
+                    else "Morellonomicon (Anti-curación)"
+                )
 
     else:
         # 6 plantillas de respaldo separadas por arquetipo real (Data Dragon es_MX)
