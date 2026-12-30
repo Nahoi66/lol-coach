@@ -1314,22 +1314,36 @@ function renderChampSelect(data) {
       showEfToast(data.auto_apply_toast.msg, false);
     }
 
-    // Barra visual compacta de reparto de daño aliado (% Físico · % Mágico · % Verdadero)
+    // Barra visual compacta: «Distribución estimada de daño» (coherencia 100% entre barra y texto, sin inventar datos)
     const allyDmgEl = document.getElementById('cp-ally-dmg-bar');
     const adm = cp.ally_damage_mix;
     if (allyDmgEl && adm && adm.count > 0) {
-      const tipBody = `Reparto estimado de tus ${adm.count} aliado(s): ${adm.phys_pct}% Físico · ${adm.magic_pct}% Mágico · ${adm.true_pct}% Verdadero.${adm.warning ? ' ' + adm.warning + '.' : ''}`;
+      const unkPct = Number(adm.unknown_pct) || 0;
+      const numParts = [];
+      if (adm.phys_pct > 0) numParts.push(`<span class="adm-n-phys">${adm.phys_pct}% Fís</span>`);
+      if (adm.magic_pct > 0) numParts.push(`<span class="adm-n-magic">${adm.magic_pct}% Mág</span>`);
+      if (adm.true_pct > 0) numParts.push(`<span class="adm-n-true">${adm.true_pct}% Verd</span>`);
+      if (unkPct > 0) numParts.push(`<span class="adm-n-unk">${unkPct}% Sin datos</span>`);
+      const tipParts = [];
+      if (adm.phys_pct > 0) tipParts.push(`${adm.phys_pct}% Físico`);
+      if (adm.magic_pct > 0) tipParts.push(`${adm.magic_pct}% Mágico`);
+      if (adm.true_pct > 0) tipParts.push(`${adm.true_pct}% Verdadero`);
+      if (unkPct > 0) tipParts.push(`${unkPct}% Sin perfil`);
+      const warnNote = adm.warning ? ` ${adm.warning}.` : '';
+      const modelNote = adm.model_note ? ` ${adm.model_note}` : '';
+      const tipBody = `Distribución estimada (${adm.known_count || adm.count}/${adm.count} aliados): ${tipParts.join(' · ')}.${warnNote}${modelNote}`;
       allyDmgEl.classList.remove('hidden');
-      allyDmgEl.setAttribute('data-tip-title', 'Daño de tu equipo');
+      allyDmgEl.setAttribute('data-tip-title', 'Distribución estimada de daño');
       allyDmgEl.setAttribute('data-tip', tipBody);
       allyDmgEl.innerHTML = `
-        <span class="adm-lbl">Daño:</span>
+        <span class="adm-lbl">Daño est.:</span>
         <span class="adm-track">
           <span class="adm-seg adm-phys" style="width:${adm.phys_pct}%"></span>
           <span class="adm-seg adm-magic" style="width:${adm.magic_pct}%"></span>
           <span class="adm-seg adm-true" style="width:${adm.true_pct}%"></span>
+          ${unkPct > 0 ? `<span class="adm-seg adm-unk" style="width:${unkPct}%"></span>` : ''}
         </span>
-        <span class="adm-nums"><span class="adm-n-phys">${adm.phys_pct}% Fís</span> · <span class="adm-n-magic">${adm.magic_pct}% Mág</span>${adm.true_pct >= 10 ? ` · <span class="adm-n-true">${adm.true_pct}% Verd</span>` : ''}</span>
+        <span class="adm-nums">${numParts.join(' · ')}</span>
       `;
     } else if (allyDmgEl) {
       allyDmgEl.classList.add('hidden');
@@ -1352,8 +1366,8 @@ function renderChampSelect(data) {
         const g = opt.grade || 'A';
         sEl.textContent = `${g} · ${opt.score}`;
         sEl.className = 'draft-grade ' + (g.startsWith('S') ? 'grade-s' : (g === 'A' ? 'grade-a' : 'grade-b'));
-        sEl.setAttribute('data-tip-title', `Nota global de Draft (${g} · ${opt.score}/100)`);
-        sEl.setAttribute('data-tip', 'Combina Counter, Sinergia y Dominio ponderados según la cola actual (SoloQ o Flexible).');
+        sEl.setAttribute('data-tip-title', `Nota de encaje en el draft (${g} · ${opt.score}/100)`);
+        sEl.setAttribute('data-tip', 'Evalúa qué tan bien encaja el pick por Counter y Sinergia (separado de tu Dominio personal).');
       }
       const bEl = document.getElementById(barsId);
       if (bEl && opt && Array.isArray(opt.factors)) {
@@ -1366,8 +1380,18 @@ function renderChampSelect(data) {
           const v = Math.max(0, Math.min(100, Number(f.val) || 0));
           const col = v >= 85 ? '#2ecc71' : (v >= 70 ? '#5383e8' : '#e84057');
           const fk = String(f.label || '').trim().toLowerCase();
-          const fDesc = factorDesc[fk] || `Puntuación de ${f.label} para este campeón en el draft actual.`;
-          return `<div class="dbar-item" data-tip-title="${f.label} · ${v}/100" data-tip="${fDesc}">
+          const confTxt = f.confidence ? String(f.confidence) : '';
+          const gNum = Number(f.games || 0);
+          const gSuffix = gNum > 0 ? ` · ${gNum}p` : '';
+          const tipTitle = confTxt ? `${f.label} · ${v}/100 (${confTxt}${gSuffix})` : `${f.label} · ${v}/100`;
+          const fDesc = fk === 'dominio' && confTxt
+            ? (f.verified
+              ? `Estimación respaldada por historial sólido (${gNum} partidas recientes en este rol).`
+              : (f.proven
+                ? `Estimación con muestra media (${gNum} partidas recientes en este rol).`
+                : `Estimación conservadora (${confTxt}): requiere más partidas recientes en este rol para ganar confianza.`))
+            : (factorDesc[fk] || `Puntuación de ${f.label} para este campeón en el draft actual.`);
+          return `<div class="dbar-item" data-tip-title="${tipTitle}" data-tip="${fDesc}">
             <div class="dbar-top"><span>${f.label}</span><span>${v}</span></div>
             <div class="dbar-track"><div class="dbar-fill" style="width:${v}%;background:${col};"></div></div>
           </div>`;
@@ -1433,12 +1457,20 @@ function renderChampSelect(data) {
         }
         const statEl = document.getElementById(statId);
         if (statEl) {
-          const stTxt = showMainsTab ? String(slotObj.stat_line || '').trim() : '';
+          const stTxt = String(slotObj.stat_line || '').trim();
+          const dc = slotObj.dominion_confidence || null;
+          let confHtml = '';
+          if (dc && dc.label) {
+            const tierCls = dc.verified ? 'conf-high' : (dc.tier === 'medium' ? 'conf-med' : 'conf-low');
+            const pref = dc.verified ? '✓ ' : '';
+            confHtml = `<span class="cp-conf-pill ${tierCls}">${pref}${dc.label}</span>`;
+          }
           const coldHtml = (showMainsTab && slotObj.is_cold)
             ? ' <span class="cp-cold-pill" data-tip-title="Pick frío" data-tip="Bajo rendimiento reciente en este rol; conviene priorizar tus opciones mejor posicionadas.">⚠️ Pick frío</span>'
             : '';
-          statEl.innerHTML = `${stTxt}${coldHtml}`;
-          statEl.classList.toggle('hidden', !stTxt && !coldHtml);
+          const sep = stTxt && confHtml ? ' · ' : '';
+          statEl.innerHTML = `${stTxt}${sep}${confHtml}${coldHtml}`;
+          statEl.classList.toggle('hidden', !stTxt && !confHtml && !coldHtml);
         }
         const rsnEl = document.getElementById(reasonId);
         if (rsnEl) rsnEl.textContent = slotObj.reason || '';

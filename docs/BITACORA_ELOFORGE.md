@@ -1,12 +1,12 @@
 # Bitácora Técnica de EloForge
 
-**Versión actual:** `v1.8.1`  
+**Versión actual:** `v1.8.2` *(candidata interna de pruebas)*  
 **Parche objetivo:** Temporada 2026 (`26.24` / Data Dragon `16.24.1`, es_MX) · Listo para Temporada 2027 (`27.01`)  
 **Última actualización:** 2026-12-29
 
 ---
 
-## 1. Estado actual (`v1.8.1`)
+## 1. Estado actual (`v1.8.2` — Candidata interna)
 
 EloForge es un asistente de entrenamiento y análisis para League of Legends (escritorio Windows + segunda pantalla móvil por Wi-Fi), diseñado bajo el enfoque **Coach First**, universal para los **5 roles** (`TOP`, `JUNGLA`, `MID`, `ADC`, `SOPORTE`) y 100% alineado con **Riot Game Integrity** (cero lectura de memoria, cero timers de enfriamiento enemigos, cero shotcalling IA en partida y respeto estricto al Modo Streamer).
 
@@ -31,7 +31,7 @@ EloForge es un asistente de entrenamiento y análisis para League of Legends (es
   - Tabla unificada con nota **FORGE**, resultado/PL capturado en vivo (espera LCU 15s + preservación en deduplicación Match-V5), Tickets calibrados por rol y borrado manual.
   - Desplegable **Coach First** (3 tarjetas: `🎯 Logro de entrenamiento`, `🏆 Resultado de partida`, `💡 Aprendizaje para la próxima`), franja **⚔️ Tu duelo directo**, tabla 5v5 completa y notas personales.
 - **UX y Sistema de Temas:**
-  - 2 temas completos: **Obsidiana & Oro** (predeterminado) y **Clásico**, con logo oficial transparente y sistema global único `#ef-tooltip` (anti-parpadeo `120 ms`, clamping en los 4 bordes, sin duplicados).
+  - **UX y Sistema de Temas (`v1.8.2`):** **Obsidiana & Oro V2** (`#08090B` / `#141414` / `#0D0E10` / `#D6B574` / `#8D7145` / `#F5F0E6` / `#B5B0A7`, contraste WCAG `≥ 8.5:1`), **Clásico** 100% intacto, ítems comprados neutros en 2 cols móvil (`next_top = 546 px`), `1366×768` optimizado (`819 px`), confianza de muestra visible (`Sin historial reciente`, `Muestra baja`, `Muestra media`, `✓ Historial sólido` solo `≥ 10p`), y «Distribución estimada de daño» sin pesos ficticios de daño verdadero.
   - Auto-actualización en 1 clic desde GitHub Releases y diagnóstico anónimo opt-out (sin Riot ID ni datos de partida).
 
 ---

@@ -687,47 +687,99 @@ _HYBRID_DAMAGE_CHAMPS = {
 }
 
 
+def _get_known_champ_set() -> set[str]:
+    """Conjunto de campeones reconocidos por EloForge (Data Dragon + perfiles locales de kit)."""
+    from champion_data import FALLBACK_CHAMPION_ID_TO_NAME, load_ddragon_champions
+    known = set(FALLBACK_CHAMPION_ID_TO_NAME.values())
+    try:
+        known |= set((load_ddragon_champions() or {}).values())
+    except Exception:
+        pass
+    known |= AP_THREAT_CHAMPS | AP_TANK_SUPPORT_CHAMPS | AD_ASSASSIN_DIVE_CHAMPS
+    known |= ADC_CHAMPS | TANK_CHAMPS | HEAVY_CC_CHAMPS | HEALING_CHAMPS | POKE_CHAMPS
+    known |= _TRUE_DAMAGE_CHAMPS | _HYBRID_DAMAGE_CHAMPS
+    return {normalize_champ_name(c).lower() for c in known if c}
+
+
 def compute_ally_damage_mix(allies: list[str]) -> dict:
     """
-    Calcula el reparto estimado de daño del equipo aliado (% Físico, % Mágico, % Verdadero)
-    para la barra visual compacta en ⚔️ Champ Select (100% local, universal para los 5 roles).
+    Calcula la «Distribución estimada de daño» del equipo aliado (% Físico, % Mágico, % Verdadero)
+    basada en los kits base de cada campeón (sin pesos ficticios de daño verdadero).
+    Si algún campeón no tiene perfil reconocido, lo marca como dato incompleto sin inventar porcentajes.
     """
     clean = [normalize_champ_name(a) for a in (allies or []) if a and a != "Sin elegir"]
     if not clean:
-        return {"phys_pct": 0, "magic_pct": 0, "true_pct": 0, "count": 0, "warning": ""}
+        return {
+            "phys_pct": 0,
+            "magic_pct": 0,
+            "true_pct": 0,
+            "unknown_pct": 0,
+            "count": 0,
+            "known_count": 0,
+            "incomplete": False,
+            "unknown_champs": [],
+            "warning": "",
+            "model_note": "Estimación basada en kits base (puede variar según builds en partida).",
+        }
 
+    known_set = _get_known_champ_set()
     phys_w = 0.0
     magic_w = 0.0
     true_w = 0.0
+    unknown_champs: list[str] = []
+
     for ch in clean:
+        if ch.lower() not in known_set:
+            unknown_champs.append(ch)
+            continue
         is_ap = (ch in AP_THREAT_CHAMPS) or (ch in AP_TANK_SUPPORT_CHAMPS)
         is_true = ch in _TRUE_DAMAGE_CHAMPS
         is_hyb = ch in _HYBRID_DAMAGE_CHAMPS
         if is_hyb:
-            p, m, t = 0.55, 0.38, 0.07
+            p, m, t = 0.58, 0.42, 0.0
         elif is_ap:
-            p, m, t = 0.12, 0.82, 0.06
+            p, m, t = 0.10, 0.90, 0.0
         else:
-            p, m, t = 0.84, 0.11, 0.05
+            p, m, t = 0.92, 0.08, 0.0
         if is_true:
-            t += 0.22
-            if p >= m:
-                p = max(0.05, p - 0.18)
-                m = max(0.03, m - 0.04)
-            else:
-                m = max(0.05, m - 0.18)
-                p = max(0.03, p - 0.04)
+            t = 0.25
+            scale = 0.75
+            p = round(p * scale, 4)
+            m = round(m * scale, 4)
         phys_w += p
         magic_w += m
         true_w += t
 
-    tot = max(0.001, phys_w + magic_w + true_w)
-    phys_pct = int(round((phys_w / tot) * 100))
-    magic_pct = int(round((magic_w / tot) * 100))
-    true_pct = max(0, 100 - phys_pct - magic_pct)
+    total_n = len(clean)
+    known_n = total_n - len(unknown_champs)
+    incomplete = len(unknown_champs) > 0
+
+    if known_n == 0:
+        return {
+            "phys_pct": 0,
+            "magic_pct": 0,
+            "true_pct": 0,
+            "unknown_pct": 100,
+            "count": total_n,
+            "known_count": 0,
+            "incomplete": True,
+            "unknown_champs": unknown_champs,
+            "warning": f"Sin perfil de daño para {', '.join(unknown_champs)}",
+            "model_note": "Estimación basada en kits base (puede variar según builds en partida).",
+        }
+
+    # Reparto sobre el total de aliados: si hay desconocidos, reservan su fracción sin inventar Fís/Mág/Verd
+    unknown_pct = int(round((len(unknown_champs) / total_n) * 100)) if incomplete else 0
+    known_budget = 100 - unknown_pct
+    known_tot = max(0.001, phys_w + magic_w + true_w)
+    phys_pct = int(round((phys_w / known_tot) * known_budget))
+    true_pct = int(round((true_w / known_tot) * known_budget)) if true_w > 0 else 0
+    magic_pct = max(0, known_budget - phys_pct - true_pct)
 
     warning = ""
-    if len(clean) >= 2:
+    if incomplete:
+        warning = f"Datos incompletos: sin perfil reconocido para {', '.join(unknown_champs)}"
+    elif known_n >= 2:
         if phys_pct >= 74:
             warning = "Mucho daño físico — conviene sumar daño mágico"
         elif magic_pct >= 74:
@@ -737,8 +789,79 @@ def compute_ally_damage_mix(allies: list[str]) -> dict:
         "phys_pct": phys_pct,
         "magic_pct": magic_pct,
         "true_pct": true_pct,
-        "count": len(clean),
+        "unknown_pct": unknown_pct,
+        "count": total_n,
+        "known_count": known_n,
+        "incomplete": incomplete,
+        "unknown_champs": unknown_champs,
         "warning": warning,
+        "model_note": "Estimación basada en kits base (puede variar según builds en partida).",
+    }
+
+
+def compute_dominion_with_confidence(
+    games: int,
+    wr_pct: float | None,
+    is_manual_main: bool = False,
+) -> dict:
+    """
+    Separa la puntuación estimada de Dominio de la confianza de la muestra (universal para los 5 roles y ambas colas).
+    - 0 partidas: base neutra (55, o 60 si es main manual); techo 60 (no comprobado).
+    - 1–2 partidas: ponderación progresiva (25% / 40%), techo estrictamente creciente (68 / 74); nunca S/A comprobado.
+    - 3–9 partidas: ponderación media (55%–85%), techo 88.
+    - ≥10 partidas: historial sólido (92%), techo 96.
+    Jugar la primera partida jamás reduce el techo respecto a 0 partidas.
+    """
+    g = max(0, int(games or 0))
+    prior = 60.0 if is_manual_main else 55.0
+
+    if g == 0 or wr_pct is None:
+        score = int(round(prior))
+        return {
+            "score": score,
+            "tier": "none",
+            "label": "Sin historial reciente",
+            "games": 0,
+            "proven": False,
+            "verified": False,
+            "ceiling": 60,
+        }
+
+    wr = max(0.0, min(100.0, float(wr_pct)))
+    raw_perf = max(38.0, min(96.0, 70.0 + (wr - 50.0) * 1.5))
+
+    if g <= 2:
+        weight = 0.25 if g == 1 else 0.40
+        ceiling = 68 if g == 1 else 74
+        tier = "low"
+        label = "Muestra baja"
+        proven = False
+        verified = False
+    elif g <= 9:
+        weight = 0.55 + (g - 3) * 0.05
+        ceiling = 88
+        tier = "medium"
+        label = "Muestra media"
+        proven = True
+        verified = False
+    else:
+        weight = 0.92
+        ceiling = 96
+        tier = "high"
+        label = "Historial sólido"
+        proven = True
+        verified = True
+
+    blended = prior * (1.0 - weight) + raw_perf * weight
+    score = int(round(max(38.0, min(float(ceiling), blended))))
+    return {
+        "score": score,
+        "tier": tier,
+        "label": label,
+        "games": g,
+        "proven": proven,
+        "verified": verified,
+        "ceiling": ceiling,
     }
 
 
@@ -1293,11 +1416,22 @@ def get_draft_counterpick(
         "milio": "limpia control con su R, cura y da alcance extra a tu tirador",
     }
 
+    # Leer historial del jugador estrictamente aislado al rol actual (usado tanto en Ideales como en Tus Mains)
+    from history import get_player_role_champion_stats
+    role_champ_stats = get_player_role_champion_stats(role, valid_role_champs=valid_role_champs)
+    role_stats_by_low = {normalize_champ_name(k).lower(): v for k, v in role_champ_stats.items()}
+
     def _score_draft_pick(pick_name: str, kind: str = "safe") -> dict:
         pn = normalize_champ_name(pick_name)
+        pl = pn.lower()
         in_hot = pn in set(memory.get("hot_pool", []))
-        in_cold = pn in set(memory.get("cold_picks", []))
-        mastery = 88 if in_hot else (42 if in_cold else (78 if kind == "safe" else (72 if kind == "counter" else 69)))
+        st_rec = role_stats_by_low.get(pl) or {}
+        dom = compute_dominion_with_confidence(
+            games=int(st_rec.get("games") or 0),
+            wr_pct=st_rec.get("wr_pct"),
+            is_manual_main=bool(st_rec.get("is_manual_main")),
+        )
+        mastery = dom["score"]
 
         # Fórmula única de Counter (basada en el matchup real contra opp + perfil del equipo rival)
         mu_sc = _lookup_champ_matchups(pn, role)
@@ -1324,6 +1458,9 @@ def get_draft_counterpick(
         elif comp.get("need_frontline") and (pn in TANK_CHAMPS or pn in SUPPORT_TANK_CHAMPS):
             synergy = 95
 
+        # Diferenciar Nota de encaje en el draft (Counter + Sinergia) del Dominio personal:
+        # Un campeón ideal sin historial (0p) puede obtener nota A/S por encaje de draft aunque su Dominio sea 55.
+        has_history = dom["games"] > 0
         if is_flex_queue:
             if pn in _TEAMFIGHT_WOMBO_PEEL:
                 synergy = min(98, synergy + 8)
@@ -1333,7 +1470,9 @@ def get_draft_counterpick(
                 synergy = max(55, synergy - 14)
             elif use_premade_5 and (pn in _COORD_DEPENDENT_CHAMPS):
                 synergy = min(98, synergy + 10)
-            if kind == "flex":
+            if not has_history:
+                total = int(round(synergy * 0.60 + counter * 0.40)) if kind == "flex" else int(round(counter * 0.50 + synergy * 0.50))
+            elif kind == "flex":
                 total = int(round(synergy * 0.60 + counter * 0.22 + mastery * 0.18))
             elif kind == "counter":
                 total = int(round(counter * 0.42 + synergy * 0.40 + mastery * 0.18))
@@ -1342,10 +1481,16 @@ def get_draft_counterpick(
         else:
             if pn in self_suff_set and pn not in _IMMOBILE_PEEL_DEPENDENT:
                 counter = min(96, counter + 4)
-                mastery = min(96, mastery + 5)
             if (pn in _COORD_DEPENDENT_CHAMPS) and (not in_hot):
                 synergy = max(52, synergy - 16)
-            if kind == "counter":
+            if not has_history:
+                if kind == "counter":
+                    total = int(round(counter * 0.62 + synergy * 0.38))
+                elif kind == "flex":
+                    total = int(round(synergy * 0.58 + counter * 0.42))
+                else:
+                    total = int(round(counter * 0.54 + synergy * 0.46))
+            elif kind == "counter":
                 total = int(round(counter * 0.50 + mastery * 0.36 + synergy * 0.14))
             elif kind == "flex":
                 total = int(round(synergy * 0.38 + counter * 0.32 + mastery * 0.30))
@@ -1353,15 +1498,23 @@ def get_draft_counterpick(
                 total = int(round(mastery * 0.46 + counter * 0.34 + synergy * 0.20))
 
         grade = "S+" if total >= 90 else ("S" if total >= 84 else ("A" if total >= 76 else "B"))
+        stat_line_sc = st_rec.get("stat_line") or ""
+        if dom["games"] == 0:
+            stat_line_sc = ""
+        elif dom["games"] == 1:
+            stat_line_sc = "1p reciente"
         return {
             "score": total,
             "grade": grade,
             "is_counter_win": is_c_win,
             "is_counter_bad": is_c_bad,
+            "dominion_confidence": dom,
+            "stat_line": stat_line_sc,
+            "games": dom["games"],
             "factors": [
                 {"label": "Counter", "val": counter},
                 {"label": "Sinergia", "val": synergy},
-                {"label": "Dominio", "val": mastery},
+                {"label": "Dominio", "val": mastery, "confidence": dom["label"], "proven": dom["proven"], "verified": dom["verified"], "games": dom["games"]},
             ],
         }
 
@@ -1451,8 +1604,6 @@ def get_draft_counterpick(
     ally_damage_mix = compute_ally_damage_mix(clean_allies)
 
     # 5) Pestaña 1 estilo iTero: ⭐ Tus Mains (#1 → #N) estrictamente aislados al rol actual
-    from history import get_player_role_champion_stats
-    role_champ_stats = get_player_role_champion_stats(role, valid_role_champs=valid_role_champs)
     mains_candidates: list[dict] = []
     seen_mains: set[str] = set()
     for cname, st in role_champ_stats.items():
@@ -1464,11 +1615,12 @@ def get_draft_counterpick(
             continue
         seen_mains.add(cl)
 
-        # Usar la misma fórmula unificada de Counter que ✨ Ideales del Rol (cero discrepancias entre pestañas)
+        # Usar la misma fórmula unificada de Counter y Dominio con confianza de muestra que ✨ Ideales del Rol
         kind = "flex" if (comp.get("need_ap") and cn in AP_THREAT_CHAMPS) else "safe"
         sc = _score_draft_pick(cn, kind)
         is_counter_win = bool(sc.get("is_counter_win"))
         is_counter_bad = bool(sc.get("is_counter_bad"))
+        dom_info = sc.get("dominion_confidence") or {}
         c_val = sc["factors"][0]["val"]
         s_val = sc["factors"][1]["val"]
         m_val = sc["factors"][2]["val"]
@@ -1480,15 +1632,6 @@ def get_draft_counterpick(
             or (st.get("tier") == "cold")
             or (g_cnt >= 3 and wr_v is not None and wr_v <= 42.0)
         )
-        if g_cnt >= 3 and wr_v is not None:
-            if wr_v >= 58:
-                m_val = min(96, max(m_val, 88) + 4)
-            elif wr_v >= 52:
-                m_val = min(92, max(m_val, 82))
-            elif wr_v <= 42:
-                m_val = max(44, min(m_val, 52))
-        elif st.get("is_manual_main"):
-            m_val = max(m_val, 84)
 
         if is_flex_queue:
             total = int(round(s_val * 0.44 + c_val * 0.28 + m_val * 0.28))
@@ -1497,9 +1640,15 @@ def get_draft_counterpick(
         total = max(45, min(98, total))
         grade = "S+" if total >= 90 else ("S" if total >= 84 else ("A" if total >= 76 else "B"))
 
+        stat_line = st.get("stat_line") or ""
+        if g_cnt == 0 and st.get("is_manual_main"):
+            stat_line = "Pool manual"
+        elif g_cnt == 1:
+            stat_line = "1p reciente"
+
         # Razón natural diferenciada por campeón/arquetipo (cero frases literales repetidas)
         flav = _champ_flavor_map.get(cl)
-        if is_cold and wr_v is not None and g_cnt >= 2:
+        if is_cold and wr_v is not None and g_cnt >= 3:
             m_reason = f"Vienes con {int(round(wr_v))}% WR ({g_cnt}p) aquí; hoy conviene priorizar tus opciones de arriba."
         elif is_counter_bad and opp:
             m_reason = f"Cuidado en línea contra {opp}; prioriza jugar seguro con tu rango y esperar apoyo."
@@ -1529,12 +1678,13 @@ def get_draft_counterpick(
             "icon": get_champion_icon(cn),
             "score": total,
             "grade": grade,
+            "dominion_confidence": dom_info,
             "factors": [
                 {"label": "Counter", "val": c_val},
                 {"label": "Sinergia", "val": s_val},
-                {"label": "Dominio", "val": m_val},
+                {"label": "Dominio", "val": m_val, "confidence": dom_info.get("label", ""), "proven": bool(dom_info.get("proven")), "verified": bool(dom_info.get("verified")), "games": g_cnt},
             ],
-            "stat_line": st.get("stat_line") or "",
+            "stat_line": stat_line,
             "games": g_cnt,
             "wr_pct": wr_v,
             "reason": m_reason,

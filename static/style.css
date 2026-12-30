@@ -4980,60 +4980,102 @@ body::before {
    Cero blur pesado, cero texturas sucias, hairlines 1px, dorado champán #D4AF63
    ============================================================================ */
 [data-theme="obsidian"] {
-  --bg: #07080C;
-  --surface: #11141C;
-  --surface-2: #161A24;
-  --surface-inner: #0C0F16;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-subtle: rgba(255, 255, 255, 0.06);
-  --text: #F5F3EE;
-  --muted: #A8B0BE;
-  --cyan: #60A5FA;
-  --copper: #B8934A;
-  --gold: #D4AF63;
-  --green: #34D399;
-  --red: #F87171;
+  --bg: #08090B;
+  --surface: #141414;
+  --surface-2: #0D0E10;
+  --surface-inner: #0D0E10;
+  --border: rgba(255, 255, 255, 0.075);
+  --border-subtle: rgba(255, 255, 255, 0.055);
+  --border-aged: rgba(141, 113, 69, 0.38);
+  --text: #F5F0E6;
+  --text-2: #B5B0A7;
+  --muted: #B5B0A7;
+  --ok: #34B889;
+  --danger: #D96565;
+  --magic: #7AA0DC;
+  --cyan: #7AA0DC;
+  --copper: #8D7145;
+  --gold: #D6B574;
+  --gold-hi: #E8D3A0;
+  --green: #34B889;
+  --red: #D96565;
   --font-display: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --bg-img: none;
   --bg-veil: linear-gradient(transparent, transparent);
   --bg-ambient:
-    radial-gradient(ellipse 72% 36% at 50% -10%, rgba(212, 175, 99, 0.055), transparent 64%),
-    radial-gradient(ellipse 60% 34% at 15% 0%, rgba(148, 155, 168, 0.045), transparent 60%);
+    radial-gradient(ellipse 70% 34% at 50% -8%, rgba(214, 181, 116, 0.055), transparent 62%),
+    linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
   --surface-tex: none;
-  --topbar-bg: #0B0D13;
-  --topbar-border: rgba(255, 255, 255, 0.08);
-  --card-bg: linear-gradient(180deg, #11141C 0%, #0F1219 100%);
-  --card-border: rgba(255, 255, 255, 0.08);
-  --card-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
-  --card-hdr-border: rgba(255, 255, 255, 0.08);
-  --card-hdr-accent: linear-gradient(90deg, #D4AF63 0%, rgba(212, 175, 99, 0.18) 100%);
-  --hero-card-border: rgba(212, 175, 99, 0.34);
-  --hero-card-shadow: 0 6px 22px rgba(0, 0, 0, 0.52);
-  --hero-card-top-line: linear-gradient(90deg, transparent 0%, rgba(212, 175, 99, 0.65) 20%, #D4AF63 50%, rgba(212, 175, 99, 0.65) 80%, transparent 100%);
+  --topbar-bg: #0B0C0E;
+  --topbar-border: rgba(141, 113, 69, 0.34);
+  --card-bg: #141414;
+  --card-border: rgba(255, 255, 255, 0.075);
+  --card-shadow: 0 6px 20px rgba(0, 0, 0, 0.52);
+  --card-hdr-border: rgba(255, 255, 255, 0.065);
+  --card-hdr-accent: linear-gradient(90deg, #D6B574 0%, rgba(141, 113, 69, 0.32) 48%, transparent 100%);
+  --hero-card-border: rgba(214, 181, 116, 0.52);
+  --hero-card-shadow: 0 8px 26px rgba(0, 0, 0, 0.58);
+  --hero-card-top-line: linear-gradient(90deg, transparent 0%, rgba(141, 113, 69, 0.65) 18%, #E8D3A0 50%, rgba(141, 113, 69, 0.65) 82%, transparent 100%);
   --hero-corners: none;
   --texture-opacity: 0;
   --texture-bg: none;
-  --mission-bg: linear-gradient(135deg, rgba(212, 175, 99, 0.08) 0%, #0C0F16 68%);
-  --mission-border: rgba(212, 175, 99, 0.36);
-  --nav-active-border: #D4AF63;
-  --nav-active-shadow: inset 0 -2px 0 #D4AF63;
+  --mission-bg: linear-gradient(135deg, rgba(214, 181, 116, 0.095) 0%, #141414 56%, #0D0E10 100%);
+  --mission-border: rgba(214, 181, 116, 0.56);
+  --nav-active-border: transparent;
+  --nav-active-shadow: inset 0 -2px 0 #D6B574;
+}
+[data-theme="obsidian"] body {
+  background-color: #08090B;
+  background-image:
+    radial-gradient(ellipse 72% 32% at 50% -6%, rgba(214, 181, 116, 0.048), transparent 60%),
+    linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 100% 100%, 40px 40px, 40px 40px;
+  color: #F5F0E6;
 }
 
 [data-theme="obsidian"] .topbar {
+  background: #0B0C0E;
+  border-bottom: 1px solid rgba(141, 113, 69, 0.34);
   backdrop-filter: none;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.62);
 }
+[data-theme="obsidian"] .card,
 [data-theme="obsidian"] .main-nav-bar,
 [data-theme="obsidian"] .role-detected-bar,
 [data-theme="obsidian"] .ban-banner,
+[data-theme="obsidian"] .counterpick-dual,
 [data-theme="obsidian"] .live-hud-bar {
-  background: #11141C;
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow: none;
+  background: #141414;
+  border-color: rgba(255, 255, 255, 0.075);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.48);
 }
+[data-theme="obsidian"] .ban-banner {
+  border-left: 3px solid rgba(217, 101, 101, 0.65);
+}
+[data-theme="obsidian"] .card > .card-header {
+  position: relative;
+  border-bottom-color: rgba(255, 255, 255, 0.06);
+}
+[data-theme="obsidian"] .card > .card-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(214, 181, 116, 0.62) 0%, rgba(141, 113, 69, 0.28) 45%, transparent 100%);
+  pointer-events: none;
+}
+
+/* Superficies interiores #0D0E10 — cero tintes azulados heredados de Clásico */
 [data-theme="obsidian"] .plan-box,
 [data-theme="obsidian"] .cp-opt-box,
 [data-theme="obsidian"] .cs-counters-inline,
+[data-theme="obsidian"] .summoner-box,
+[data-theme="obsidian"] .rune-board,
+[data-theme="obsidian"] .skill-matrix,
 [data-theme="obsidian"] .dash-gpi-row,
 [data-theme="obsidian"] .mm-box,
 [data-theme="obsidian"] .habit-col,
@@ -5052,114 +5094,233 @@ body::before {
 [data-theme="obsidian"] .hm-profile-wrap,
 [data-theme="obsidian"] .hm-phase-strip,
 [data-theme="obsidian"] .dr-stage-item,
-[data-theme="obsidian"] .settings-advanced {
-  background: #0C0F16;
+[data-theme="obsidian"] .settings-advanced,
+[data-theme="obsidian"] .pregame-plan-box,
+[data-theme="obsidian"] .cf-post-card,
+[data-theme="obsidian"] .ef-duel-strip,
+[data-theme="obsidian"] .kpi-tile,
+[data-theme="obsidian"] .champ-bar-row,
+[data-theme="obsidian"] .trend-card,
+[data-theme="obsidian"] .memory-box,
+[data-theme="obsidian"] .early-pathing-bar,
+[data-theme="obsidian"] .op-team-block,
+[data-theme="obsidian"] .cp-mains-empty,
+[data-theme="obsidian"] .build-row,
+[data-theme="obsidian"] .build-row.row-pending {
+  background: #0D0E10;
   border-color: rgba(255, 255, 255, 0.07);
 }
+[data-theme="obsidian"] .rb-col {
+  background: rgba(255, 255, 255, 0.018);
+  border: 1px solid rgba(141, 113, 69, 0.22);
+  border-radius: 8px;
+  padding: 2px 5px;
+}
 
-/* Botón primario, pestaña activa y controles protagonistas en Dorado Champán #D4AF63 + texto oscuro #07080C */
+/* Champ Select: destacar campeón recomendado #1 con marco champán #D6B574 + fondo cálido mineral */
+[data-theme="obsidian"] #cp-card-safe {
+  background: linear-gradient(155deg, rgba(214, 181, 116, 0.11) 0%, #141414 54%, #0D0E10 100%);
+  border: 1px solid rgba(214, 181, 116, 0.62);
+  border-left: 3px solid #D6B574;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(232, 211, 160, 0.22);
+}
+[data-theme="obsidian"] #cp-card-counter {
+  border-left: 3px solid rgba(217, 101, 101, 0.58);
+}
+[data-theme="obsidian"] #cp-card-flex {
+  border-left: 3px solid rgba(141, 113, 69, 0.68);
+}
+[data-theme="obsidian"] .cp-opt-box.is-previewing {
+  border-color: #E8D3A0;
+  box-shadow: 0 0 0 1px rgba(232, 211, 160, 0.35), 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+/* Insignias sobrias y unificadas (sin saturación azul/roja/verde decorativa) */
+[data-theme="obsidian"] .pill-cyan {
+  background: rgba(141, 113, 69, 0.16);
+  border-color: rgba(214, 181, 116, 0.38);
+  color: #E8D3A0;
+}
+[data-theme="obsidian"] .pill-gold {
+  background: rgba(214, 181, 116, 0.13);
+  border-color: rgba(214, 181, 116, 0.42);
+  color: #E8D3A0;
+}
+[data-theme="obsidian"] .pill-danger {
+  background: rgba(217, 101, 101, 0.12);
+  border-color: rgba(217, 101, 101, 0.36);
+  color: #F0A3A3;
+}
+[data-theme="obsidian"] .pill-green {
+  background: rgba(52, 184, 137, 0.11);
+  border-color: rgba(52, 184, 137, 0.34);
+  color: #6CD4AD;
+}
+[data-theme="obsidian"] .pill-subtle,
+[data-theme="obsidian"] .pill-queue-focus {
+  background: #0D0E10;
+  border-color: rgba(141, 113, 69, 0.34);
+  color: #F5F0E6;
+}
+[data-theme="obsidian"] .role-tag {
+  background: #0D0E10;
+  border-color: rgba(141, 113, 69, 0.42);
+  color: #E8D3A0;
+}
+
+/* Botón primario champán mate #D6B574 + texto #08090B; pestaña activa con hairline inferior 2px */
 [data-theme="obsidian"] .btn-primary {
-  background: #D4AF63;
-  color: #07080C;
-  border: 1px solid #D4AF63;
+  background: linear-gradient(180deg, #E2C589 0%, #D6B574 100%);
+  color: #08090B;
+  border: 1px solid #D6B574;
   font-weight: 700;
-  box-shadow: none;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 [data-theme="obsidian"] .btn-primary:hover {
-  background: #DFBE78;
-  border-color: #DFBE78;
-  color: #07080C;
+  background: linear-gradient(180deg, #E8D3A0 0%, #DEC082 100%);
+  border-color: #E8D3A0;
+  color: #08090B;
 }
 [data-theme="obsidian"] .btn-secondary,
 [data-theme="obsidian"] .btn-chip {
-  background: #161A24;
-  color: #F5F3EE;
-  border-color: rgba(255, 255, 255, 0.10);
+  background: #0D0E10;
+  color: #F5F0E6;
+  border-color: rgba(255, 255, 255, 0.09);
 }
 [data-theme="obsidian"] .btn-secondary:hover,
 [data-theme="obsidian"] .btn-chip:hover {
-  background: #1C212E;
-  border-color: rgba(212, 175, 99, 0.45);
+  background: #1A1A1C;
+  border-color: rgba(214, 181, 116, 0.48);
 }
 [data-theme="obsidian"] .ntab-btn {
-  color: #949BA8;
+  color: #B5B0A7;
+  border-color: transparent;
+  background: transparent;
 }
 [data-theme="obsidian"] .ntab-btn:hover {
-  color: #F5F3EE;
+  color: #F5F0E6;
 }
 [data-theme="obsidian"] .ntab-btn.active {
-  background: rgba(212, 175, 99, 0.12);
-  color: #F5F3EE;
-  border-color: rgba(212, 175, 99, 0.48);
-  box-shadow: inset 0 -2px 0 #D4AF63;
+  background: transparent;
+  color: #F5F0E6;
+  border-color: transparent;
+  border-radius: 6px 6px 0 0;
+  box-shadow: inset 0 -2px 0 #D6B574;
 }
 [data-theme="obsidian"] .dq-btn.active,
 [data-theme="obsidian"] .rvar-pill.active,
 [data-theme="obsidian"] .btn-chip.active,
-[data-theme="obsidian"] .hm-filter-btn.active {
-  background: #D4AF63;
-  color: #07080C;
-  border-color: #D4AF63;
+[data-theme="obsidian"] .hm-filter-btn.active,
+[data-theme="obsidian"] .cp-tab-btn.active {
+  background: #D6B574;
+  color: #08090B;
+  border-color: #D6B574;
   font-weight: 700;
 }
 
-/* Ítem activo ➡️ Siguiente + barra de progreso en dorado champán */
-[data-theme="obsidian"] .build-row.row-next {
-  background: linear-gradient(135deg, rgba(212, 175, 99, 0.09) 0%, #0C0F16 70%);
-  border-color: rgba(212, 175, 99, 0.55);
+/* En Partida: máxima jerarquía a 🎯 Misión Prioritaria y ➡️ Siguiente Ítem */
+[data-theme="obsidian"] .live-hero-card {
+  background: linear-gradient(135deg, rgba(214, 181, 116, 0.105) 0%, #141414 54%, #0D0E10 100%);
+  border: 1px solid rgba(214, 181, 116, 0.58);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(232, 211, 160, 0.24);
+}
+[data-theme="obsidian"] .build-row.row-next,
+[data-theme="obsidian"] #section-live-game .build-row.row-next {
+  background: linear-gradient(135deg, rgba(214, 181, 116, 0.115) 0%, #141414 58%, #0D0E10 100%);
+  border: 1.5px solid rgba(214, 181, 116, 0.68);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(232, 211, 160, 0.26);
+}
+/* Ítems comprados: fondo neutro #0D0E10 + confirmación verde pequeña (sin wash verde) */
+[data-theme="obsidian"] .build-row.row-bought,
+[data-theme="obsidian"] #section-live-game .build-row.row-bought {
+  background: #0D0E10;
+  border-color: rgba(255, 255, 255, 0.075);
+  box-shadow: none;
 }
 [data-theme="obsidian"] .item-status.status-next {
-  background: #D4AF63;
-  color: #07080C;
-  border-color: #D4AF63;
+  background: #D6B574;
+  color: #08090B;
+  border-color: #D6B574;
   font-weight: 800;
 }
 [data-theme="obsidian"] .next-gold-track {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.07);
 }
 [data-theme="obsidian"] .next-gold-fill {
-  background: #D4AF63;
+  background: linear-gradient(90deg, #B8934A 0%, #E8D3A0 100%);
 }
 [data-theme="obsidian"] .next-gold-pct {
-  color: #D4AF63;
+  color: #E8D3A0;
 }
 [data-theme="obsidian"] .sk-r-pill {
-  background: #D4AF63;
-  color: #07080C;
-  border-color: #D4AF63;
+  background: #D6B574;
+  color: #08090B;
+  border-color: #D6B574;
 }
 
-/* Colores semánticos discretos (cero neón) */
+/* Colores semánticos sobrios (cero neón, contraste ≥ 4.5:1) */
 [data-theme="obsidian"] .status-bought,
 [data-theme="obsidian"] .live-chk-pill.ok {
-  background: rgba(52, 211, 153, 0.11);
-  color: #34D399;
-  border-color: rgba(52, 211, 153, 0.30);
+  background: rgba(52, 184, 137, 0.11);
+  color: #54CFA1;
+  border-color: rgba(52, 184, 137, 0.30);
 }
 [data-theme="obsidian"] .scout-tag-bad,
 [data-theme="obsidian"] .d-num,
 [data-theme="obsidian"] .ptag-warn {
-  color: #F87171;
+  color: #E88282;
 }
 [data-theme="obsidian"] .dmg-ap-lbl,
 [data-theme="obsidian"] .dmg-ap {
-  color: #60A5FA;
+  color: #8FB4EE;
 }
 [data-theme="obsidian"] .dmg-prof-ap {
-  background: #60A5FA;
+  background: #7AA0DC;
 }
 [data-theme="obsidian"] .dmg-prof-ad {
-  background: #D4AF63;
+  background: #D6B574;
 }
-[data-theme="obsidian"] .ally-strip {
-  background: #0C0F16;
-  border-top-color: rgba(255, 255, 255, 0.08);
+[data-theme="obsidian"] .ally-strip,
+[data-theme="obsidian"] .allies-strip {
+  background: #0D0E10;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-top-color: rgba(141, 113, 69, 0.38);
+}
+[data-theme="obsidian"] #live-enemies-table th {
+  color: #B5B0A7;
+  border-bottom-color: rgba(141, 113, 69, 0.28);
+}
+[data-theme="obsidian"] #live-enemies-table td {
+  border-bottom-color: rgba(255, 255, 255, 0.055);
+}
+[data-theme="obsidian"] #live-role-quest {
+  background: rgba(214, 181, 116, 0.075) !important;
+  border-color: rgba(141, 113, 69, 0.42) !important;
+  color: #E8D3A0 !important;
+}
+[data-theme="obsidian"] .history-table thead th {
+  color: #B5B0A7;
+  border-bottom-color: rgba(141, 113, 69, 0.32);
+}
+[data-theme="obsidian"] .history-table tbody tr.match-row-click:hover {
+  background: rgba(214, 181, 116, 0.045);
+}
+[data-theme="obsidian"] .mission-card {
+  background: linear-gradient(135deg, rgba(214, 181, 116, 0.09) 0%, #141414 58%, #0D0E10 100%);
+  border-color: rgba(214, 181, 116, 0.48);
 }
 [data-theme="obsidian"] .card-header h2,
 [data-theme="obsidian"] .brand h1 {
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   letter-spacing: -0.015em;
-  color: #F5F3EE;
+  color: #F5F0E6;
+}
+[data-theme="obsidian"] .muted {
+  color: #B5B0A7;
+}
+[data-theme="obsidian"] .cp-reason,
+[data-theme="obsidian"] .pregame-plan-box .clean-list li {
+  color: #D8D3CA;
 }
 [data-theme="obsidian"] .theme-card-btn.active {
   border-color: #D4AF63;
@@ -5245,10 +5406,12 @@ body::before {
 .adm-phys { background: #f59e0b; }
 .adm-magic { background: #818cf8; }
 .adm-true { background: #e2e8f0; }
+.adm-unk { background: rgba(148, 163, 184, 0.35); }
 .adm-nums { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--muted); }
 .adm-n-phys { color: #fbbf24; }
 .adm-n-magic { color: #a5b4fc; }
 .adm-n-true { color: #f8fafc; }
+.adm-n-unk { color: var(--muted); }
 
 .cp-ideals-note {
   font-size: 0.7rem;
@@ -5272,12 +5435,12 @@ body::before {
   color: var(--muted);
 }
 .cp-stat-line {
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 600;
   color: #6ee7b7;
   font-variant-numeric: tabular-nums;
-  margin: -1px 0 2px 0;
-  line-height: 1.15;
+  margin: -2px 0 1px 0;
+  line-height: 1.08;
 }
 [data-theme="obsidian"] .cp-stat-line { color: #D4AF63; }
 .cp-cold-pill {
@@ -5291,6 +5454,23 @@ body::before {
   background: rgba(239, 68, 68, 0.16);
   border: 1px solid rgba(239, 68, 68, 0.35);
   cursor: help;
+}
+.cp-conf-pill {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.cp-conf-pill.conf-high {
+  color: #6ee7b7;
+}
+[data-theme="obsidian"] .cp-conf-pill.conf-high {
+  color: #E8D3A0;
+}
+[data-theme="obsidian"] .cp-conf-pill.conf-med {
+  color: #D8D3CA;
+}
+[data-theme="obsidian"] .cp-conf-pill.conf-low {
+  color: #B5B0A7;
 }
 .cp-extra-stat {
   font-size: 0.71rem;
@@ -5424,9 +5604,12 @@ body::before {
 #section-champ-select .ban-banner { padding: 2px 10px !important; margin-top: 3px !important; }
 #section-champ-select #cs-counterpick-card { padding: 2px 10px !important; margin-top: 1px !important; }
 #section-champ-select .grid-2 { margin-top: 3px !important; margin-bottom: 0 !important; }
-#section-champ-select .cp-reason { line-height: 1.14 !important; margin-top: 2px !important; }
+#section-champ-select .grid-2 > .card { padding-top: 4px !important; padding-bottom: 4px !important; }
+#section-champ-select .cp-reason { line-height: 1.14 !important; margin-top: 2px !important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #section-champ-select .cs-counters-inline { padding: 2px 6px !important; margin-bottom: 2px !important; }
 #section-champ-select .cp-opt-box { padding: 3px 9px !important; }
+#section-champ-select .cp-header-row { margin-bottom: 2px !important; }
+#section-champ-select .cp-more-bar { margin-top: 2px !important; padding: 0 !important; }
 #cs-counterpick-card .cp-opt-box img,
 #cs-counterpick-card .cp-opt-box .champ-icon-sm {
   width: 38px !important;
@@ -5815,4 +5998,139 @@ body::before {
 }
 #idle-dashboard-grid .dash-gpi-row {
   border-color: var(--border-subtle);
+}
+
+/* ============================================================================
+   LAYOUT STRUCTURAL (ambos temas): Móvil ≤ 640px (ítems comprados en 2 cols)
+   y Notebook 1366×768 (ritmo vertical compacto sin reducir íconos ni contraste)
+   ============================================================================ */
+@media (max-width: 640px) {
+  #section-live-game .live-hero-card {
+    padding: 6px 10px;
+    margin-top: 4px;
+  }
+  #section-live-game .live-main-grid {
+    margin-top: 6px !important;
+    gap: 8px;
+  }
+  #section-live-game .live-main-grid > .card {
+    padding: 10px;
+  }
+  #section-live-game .live-main-grid > .card > .card-header {
+    margin-bottom: 6px;
+    padding-bottom: 5px;
+  }
+  #section-live-game #live-role-quest {
+    margin: 0 0 5px 0 !important;
+    padding: 4px 8px !important;
+    font-size: 0.74rem !important;
+  }
+  #section-live-game .early-pathing-bar {
+    margin-bottom: 6px;
+    padding: 4px 7px;
+  }
+  /* Compactar ítems ya comprados en grid de 2 columnas para subir ➡️ Siguiente */
+  #section-live-game .build-block {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  #section-live-game .build-block > .build-row {
+    grid-column: 1 / -1;
+    margin-bottom: 0;
+  }
+  #section-live-game .build-block > .build-row.row-bought {
+    grid-column: span 1;
+    padding: 4px 6px;
+    min-width: 0;
+  }
+  #section-live-game .build-block > .build-row.row-bought .slot-tag {
+    display: none;
+  }
+  #section-live-game .build-block > .build-row.row-bought .build-item-main {
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  #section-live-game .build-block > .build-row.row-bought .build-item-title {
+    font-size: 0.74rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  #section-live-game .build-block > .build-row.row-bought .item-status.status-bought {
+    font-size: 0.66rem;
+    padding: 1px 5px;
+    flex-shrink: 0;
+  }
+}
+
+@media (min-width: 901px) and (max-height: 820px) {
+  .topbar {
+    padding: 6px 16px;
+  }
+  .container {
+    padding-top: 4px;
+    padding-bottom: 8px;
+  }
+  .main-nav-bar {
+    padding: 3px 10px;
+    margin-bottom: 4px;
+  }
+  .ntab-btn {
+    padding: 4px 10px;
+  }
+  #section-live-game .live-hero-card {
+    padding: 6px 12px;
+    margin-top: 4px;
+  }
+  #section-live-game .live-main-grid {
+    margin-top: 6px !important;
+    gap: 10px;
+  }
+  #section-live-game .live-main-grid > .card {
+    padding: 9px 12px;
+  }
+  #section-live-game .live-main-grid > .card > .card-header {
+    margin-bottom: 6px;
+    padding-bottom: 5px;
+  }
+  #section-live-game #live-role-quest {
+    margin: 0 0 5px 0 !important;
+    padding: 4px 8px !important;
+  }
+  #section-live-game .early-pathing-bar {
+    padding: 4px 8px;
+    margin-bottom: 5px;
+  }
+  #section-live-game .build-row {
+    padding: 3px 8px;
+    margin-bottom: 3px;
+  }
+  #section-live-game .build-row.row-next {
+    padding: 5px 9px;
+  }
+  #section-live-game .live-skill-strip {
+    margin-top: 5px;
+    padding: 3px 8px;
+  }
+  #section-live-game .lh-reasons-toggle-row {
+    margin-top: 4px;
+  }
+  #section-live-game .dmg-profile-wrap {
+    padding: 5px 8px;
+    margin-bottom: 5px;
+  }
+  #section-live-game #live-enemies-table td,
+  #section-live-game #live-enemies-table th {
+    padding: 4px 6px;
+  }
+  #section-live-game .allies-strip {
+    margin-top: 5px;
+    padding: 4px 7px;
+  }
+  #section-live-game .pregame-plan-box {
+    margin-top: 5px;
+    padding: 6px 9px;
+  }
 }
