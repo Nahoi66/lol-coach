@@ -1530,6 +1530,89 @@ def get_recent_loss_streak(queue_filter: str | None = None) -> int:
     return compute_loss_streak(rows)
 
 
+def resolve_live_mission_context(live_data: dict | None, fallback_queue: str = "Solo/Dúo") -> dict | None:
+    """
+    Compara estrictamente el rol y la cola REALES de la partida en vivo contra la Misión Prioritaria activa.
+    100% solo lectura sobre training_mission.json: jamás cuenta la partida ni muta el objetivo congelado.
+    Si difiere el rol o la cola, devuelve paused=True con 'Misión pausada · rol/cola diferente'.
+    """
+    if not isinstance(live_data, dict):
+        return None
+    game_mode = str(live_data.get("game_mode", "CLASSIC")).upper()
+    if game_mode in ("ARAM", "KIWI"):
+        return None
+    try:
+        import missions as _missions
+        store = _missions._load_mission_store()
+    except Exception:
+        return None
+
+    me = live_data.get("me", {}) or {}
+    role_now = _norm_habit_role(str(me.get("role") or ""))
+    raw_q = str(live_data.get("queue_label") or "").strip()
+    q_now = _normalize_queue_name(raw_q) if raw_q else ""
+
+    fb_q = _normalize_queue_name(fallback_queue) if fallback_queue else "Solo/Dúo"
+    if fb_q not in ("Solo/Dúo", "Flexible"):
+        fb_q = "Solo/Dúo"
+    other_q = "Flexible" if fb_q == "Solo/Dúo" else "Solo/Dúo"
+
+    # Prioridad de búsqueda solo lectura: 1) cola real si es ranked, 2) cola seleccionada, 3) la otra cola ranked
+    search_order: list[str] = []
+    if q_now in ("Solo/Dúo", "Flexible"):
+        search_order.append(q_now)
+    for cand_q in (fb_q, other_q):
+        if cand_q not in search_order:
+            search_order.append(cand_q)
+
+    act = None
+    act_q = ""
+    for cand_q in search_order:
+        q_bucket = store.get(cand_q) if isinstance(store, dict) else None
+        cand_act = q_bucket.get("active") if isinstance(q_bucket, dict) else None
+        if isinstance(cand_act, dict):
+            act = dict(cand_act)
+            act_q = cand_q
+            break
+
+    if not act:
+        return None
+
+    act_role = _norm_habit_role(act.get("role"))
+    act_role_es = str(act.get("role_es") or act_role)
+    prog = int(act.get("progress", 0) or 0)
+    tg = int(act.get("target_games", 5) or 5)
+
+    matches_queue = bool(q_now and q_now == act_q)
+    matches_role = bool(role_now and role_now == act_role)
+    paused = not (matches_queue and matches_role)
+
+    pause_label = "Misión pausada · rol/cola diferente" if paused else ""
+    if paused:
+        q_disp = q_now or "otra cola"
+        r_disp = role_now or "otro rol"
+        pause_detail = (
+            f"Partida actual: {q_disp} ({r_disp}). "
+            f"Tu misión activa es en {act_q} ({act_role_es}) y sigue intacta ({prog}/{tg})."
+        )
+    else:
+        pause_detail = ""
+
+    return {
+        "status": "paused" if paused else "active",
+        "paused": paused,
+        "matches_queue": matches_queue,
+        "matches_role": matches_role,
+        "live_queue": q_now,
+        "live_role": role_now,
+        "mission_queue": act_q,
+        "mission_role": act_role,
+        "pause_label": pause_label,
+        "pause_detail": pause_detail,
+        "active": act,
+    }
+
+
 def build_live_micro_challenge(live_data: dict, pink_bought: bool = False) -> dict:
     """
     Genera 1 solo Micro-Reto personalizado para esta partida basado en el punto débil real
@@ -1553,73 +1636,63 @@ def build_live_micro_challenge(live_data: dict, pink_bought: bool = False) -> di
             "badge": "✅ En ritmo" if ok_aram else "🔥 Súmate a peleas",
         }
 
-    # Unificación con 🎯 Misión Prioritaria (5 Partidas) en Grieta del Invocador Ranked
-    q_lbl = _normalize_queue_name(str(live_data.get("queue_label") or "Solo/Dúo"))
-    is_ranked_sr = game_mode == "CLASSIC" and (
-        bool(live_data.get("is_ranked_eligible")) or q_lbl in ("Solo/Dúo", "Flexible")
-    )
-    if is_ranked_sr and q_lbl in ("Solo/Dúo", "Flexible"):
-        try:
-            import missions as _missions
-            role_now = _norm_habit_role(role)
-            m_state = _missions.sync_training_mission(q_lbl, role_now, auto_create=False)
-            act = m_state.get("active") if isinstance(m_state, dict) else None
-            if isinstance(act, dict):
-                m_role = _norm_habit_role(act.get("role"))
-                prog = int(act.get("progress", 0) or 0)
-                mk = str(act.get("metric_key") or "deaths")
-                t_val = float(act.get("target_value", 0.0) or 0.0)
-                if role_now == m_role:
-                    if mk == "deaths":
-                        ok = deaths <= t_val
-                        return {
-                            "title": f"🎯 Misión {prog}/5: ≤ {t_val:.1f} muertes",
-                            "detail": f"Llevas {deaths} muertes ({live_data.get('game_time_str', '00:00')}) · Misión 5p en {act.get('role_es', role_now)}.",
-                            "status": "ok" if ok else "bad",
-                            "badge": "✅ En meta" if ok else "❌ Superado",
-                        }
-                    if mk == "cs_min":
-                        ok = (cs_min >= t_val) or (game_sec < 180.0)
-                        return {
-                            "title": f"🎯 Misión {prog}/5: ≥ {t_val:.1f} CS/m",
-                            "detail": f"Actual: {cs_min:.1f} CS/m · Misión 5p en {act.get('role_es', role_now)}.",
-                            "status": "ok" if ok else "warn",
-                            "badge": "✅ En meta" if ok else "⏳ Sube farm",
-                        }
-                    if mk == "vspm":
-                        vspm_now = round(float(me.get("ward_score", 0.0) or 0.0) / max(1.0, game_sec / 60.0), 2)
-                        ok = (vspm_now >= t_val) or (game_sec < 240.0)
-                        return {
-                            "title": f"🎯 Misión {prog}/5: ≥ {t_val:.2f} vis/m",
-                            "detail": f"Actual: {vspm_now:.2f} vis/m · Misión 5p en {act.get('role_es', role_now)}.",
-                            "status": "ok" if ok else "warn",
-                            "badge": "✅ En meta" if ok else "⏳ Más visión",
-                        }
-                    if mk == "pinks":
-                        return {
-                            "title": f"🎯 Misión {prog}/5: ≥ {t_val:.1f} Pinks/p",
-                            "detail": f"Misión 5p en {act.get('role_es', role_now)} · Coloca Pinks en accesos útiles (se confirma al terminar vía Match-V5).",
-                            "status": "ok" if pink_bought else "warn",
-                            "badge": "✅ Pink listo" if pink_bought else "⏳ Pendiente",
-                        }
-                    if mk == "kp":
-                        ok = (kp_pct >= t_val) or (game_sec < 300.0)
-                        return {
-                            "title": f"🎯 Misión {prog}/5: ≥ {int(round(t_val))}% KP",
-                            "detail": f"Actual: {kp_pct:.0f}% KP · Misión 5p en {act.get('role_es', role_now)}.",
-                            "status": "ok" if ok else "warn",
-                            "badge": "✅ En meta" if ok else "⏳ Rota más",
-                        }
-                else:
-                    # Autofill (otro rol): no mezclar ni contar la misión activa
-                    return {
-                        "title": f"🎯 Partida fuera del rol de tu misión ({act.get('role_es', m_role)})",
-                        "detail": f"Jugando {role}: esta partida no cuenta para tu misión {prog}/5. Prioriza juego seguro ({deaths} muertes).",
-                        "status": "ok" if deaths <= 4 else "warn",
-                        "badge": "ℹ️ Otro rol",
-                    }
-        except Exception:
-            pass
+    # Unificación con 🎯 Misión Prioritaria (5 Partidas): comparar estrictamente rol y cola reales
+    lm = resolve_live_mission_context(live_data)
+    if isinstance(lm, dict) and isinstance(lm.get("active"), dict):
+        act = lm["active"]
+        prog = int(act.get("progress", 0) or 0)
+        tg = int(act.get("target_games", 5) or 5)
+        mk = str(act.get("metric_key") or "deaths")
+        t_val = float(act.get("target_value", 0.0) or 0.0)
+        if lm.get("paused"):
+            return {
+                "title": "⏸ Misión pausada · rol/cola diferente",
+                "detail": lm.get("pause_detail") or f"Esta partida no cuenta para tu misión {prog}/{tg}.",
+                "status": "warn",
+                "badge": "⏸ Pausada",
+                "paused": True,
+            }
+        role_es = str(act.get("role_es") or lm.get("mission_role") or role)
+        if mk == "deaths":
+            ok = deaths <= t_val
+            return {
+                "title": f"🎯 Misión {prog}/{tg}: ≤ {t_val:.1f} muertes",
+                "detail": f"Llevas {deaths} muertes ({live_data.get('game_time_str', '00:00')}) · Misión 5p en {role_es}.",
+                "status": "ok" if ok else "bad",
+                "badge": "✅ En meta" if ok else "❌ Superado",
+            }
+        if mk == "cs_min":
+            ok = (cs_min >= t_val) or (game_sec < 180.0)
+            return {
+                "title": f"🎯 Misión {prog}/{tg}: ≥ {t_val:.1f} CS/m",
+                "detail": f"Actual: {cs_min:.1f} CS/m · Misión 5p en {role_es}.",
+                "status": "ok" if ok else "warn",
+                "badge": "✅ En meta" if ok else "⏳ Sube farm",
+            }
+        if mk == "vspm":
+            vspm_now = round(float(me.get("ward_score", 0.0) or 0.0) / max(1.0, game_sec / 60.0), 2)
+            ok = (vspm_now >= t_val) or (game_sec < 240.0)
+            return {
+                "title": f"🎯 Misión {prog}/{tg}: ≥ {t_val:.2f} vis/m",
+                "detail": f"Actual: {vspm_now:.2f} vis/m · Misión 5p en {role_es}.",
+                "status": "ok" if ok else "warn",
+                "badge": "✅ En meta" if ok else "⏳ Más visión",
+            }
+        if mk == "pinks":
+            return {
+                "title": f"🎯 Misión {prog}/{tg}: ≥ {t_val:.1f} Pinks/p",
+                "detail": f"Misión 5p en {role_es} · Coloca Pinks en accesos útiles (se confirma al terminar vía Match-V5).",
+                "status": "ok" if pink_bought else "warn",
+                "badge": "✅ Pink listo" if pink_bought else "⏳ Pendiente",
+            }
+        if mk == "kp":
+            ok = (kp_pct >= t_val) or (game_sec < 300.0)
+            return {
+                "title": f"🎯 Misión {prog}/{tg}: ≥ {int(round(t_val))}% KP",
+                "detail": f"Actual: {kp_pct:.0f}% KP · Misión 5p en {role_es}.",
+                "status": "ok" if ok else "warn",
+                "badge": "✅ En meta" if ok else "⏳ Rota más",
+            }
 
     profile = get_saved_profile_analysis() or {}
     adaptive = compute_adaptive_level(read_history(queue_filter="Solo/Dúo"))

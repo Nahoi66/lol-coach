@@ -38,6 +38,7 @@ from feedback import save_and_send_feedback
 from history import (
     build_habit_cycle_summary,
     build_live_micro_challenge,
+    resolve_live_mission_context,
     delete_history_match,
     compute_adaptive_level,
     ensure_history_file,
@@ -1248,11 +1249,20 @@ def api_state():
     else:
         hist_mission = None
     snapshot["training_mission"] = hist_mission
-    # En Demo Fase 2 (Ashe ADC), mostrar siempre una Misión de ADC coherente (nunca la misión de Soporte de Flexible)
+    # Misión en vivo: comparar rol y cola REALES de la partida contra la Misión Prioritaria (solo lectura)
     if snapshot.get("demo_mode") == "in_game":
-        snapshot["training_mission"] = {
+        demo_m = {
             "status": "active",
             "queue": "Solo/Dúo",
+            "paused": False,
+            "matches_queue": True,
+            "matches_role": True,
+            "live_queue": "Solo/Dúo",
+            "live_role": "ADC",
+            "mission_queue": "Solo/Dúo",
+            "mission_role": "ADC",
+            "pause_label": "",
+            "pause_detail": "",
             "active": {
                 "id": "demo_adc_deaths",
                 "queue": "Solo/Dúo",
@@ -1265,6 +1275,7 @@ def api_state():
                 "baseline_value": 6.4,
                 "baseline_games": 15,
                 "target_games": 5,
+                "progress": 2,
                 "current_games": 2,
                 "progress_pct": 40,
                 "direction": "lower",
@@ -1273,6 +1284,15 @@ def api_state():
             },
             "role_changed": False,
         }
+        snapshot["training_mission"] = demo_m
+        snapshot["live_mission"] = demo_m
+    elif isinstance(snapshot.get("live_game"), dict):
+        snapshot["live_mission"] = resolve_live_mission_context(
+            snapshot["live_game"],
+            fallback_queue=sel_q_norm if sel_q_norm in ("Solo/Dúo", "Flexible") else "Solo/Dúo",
+        )
+    else:
+        snapshot["live_mission"] = None
     if isinstance(snapshot.get("block"), dict) and isinstance(hist_mission, dict):
         act_m = hist_mission.get("active")
         closed_m = hist_mission.get("last_closed") if hist_mission.get("status") == "completed_cycle" else None

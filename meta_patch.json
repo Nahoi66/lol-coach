@@ -2,7 +2,7 @@
   "schema_version": 1,
   "patch": "26.24",
   "ddragon_version": "16.24.1",
-  "updated_at": "2026-12-29T21:45:00Z",
+  "updated_at": "2026-12-30T03:25:00Z",
   "expert_profiles": {
     "Xayah": {
       "style": "Estilo: Crítico / Plumas (Navori)",
@@ -3399,6 +3399,276 @@
       ],
       "tree": "Dominación",
       "key": "Electrocutar"
+    },
+    "Rakan": {
+      "max": "W > E > Q",
+      "lvl13": [
+        "W",
+        "E",
+        "Q"
+      ],
+      "tree": "Valor",
+      "key": "Guardián"
+    },
+    "Rell": {
+      "max": "W > Q > E",
+      "lvl13": [
+        "W",
+        "Q",
+        "E"
+      ],
+      "tree": "Valor",
+      "key": "Réplica"
+    },
+    "Bard": {
+      "max": "Q > W > E",
+      "lvl13": [
+        "Q",
+        "W",
+        "E"
+      ],
+      "tree": "Dominación",
+      "key": "Electrocutar"
+    },
+    "Senna": {
+      "max": "Q > W > E",
+      "lvl13": [
+        "Q",
+        "W",
+        "E"
+      ],
+      "tree": "Precisión",
+      "key": "Pies Veloces"
+    },
+    "Pyke": {
+      "max": "Q > E > W",
+      "lvl13": [
+        "Q",
+        "E",
+        "W"
+      ],
+      "tree": "Dominación",
+      "key": "Lluvia de Cuchillas"
+    },
+    "Alistar": {
+      "max": "Q > W > E",
+      "lvl13": [
+        "Q",
+        "W",
+        "E"
+      ],
+      "tree": "Valor",
+      "key": "Réplica"
+    },
+    "Blitzcrank": {
+      "max": "Q > E > W",
+      "lvl13": [
+        "Q",
+        "E",
+        "W"
+      ],
+      "tree": "Valor",
+      "key": "Réplica"
+    },
+    "Taric": {
+      "max": "E > Q > W",
+      "lvl13": [
+        "E",
+        "W",
+        "Q"
+      ],
+      "tree": "Valor",
+      "key": "Guardián"
+    },
+    "Tahm Kench": {
+      "max": "Q > W > E",
+      "lvl13": [
+        "Q",
+        "W",
+        "E"
+      ],
+      "tree": "Valor",
+      "key": "Guardián"
+    },
+    "Swain": {
+      "max": "Q > E > W",
+      "lvl13": [
+        "E",
+        "W",
+        "Q"
+      ],
+      "tree": "Precisión",
+      "key": "Conquistador"
+    },
+    "Morgana": {
+      "max": "Q > W > E",
+      "lvl13": [
+        "Q",
+        "W",
+        "E"
+      ],
+      "tree": "Brujería",
+      "key": "Cometa Arcano"
+    },
+    "Brand": {
+      "max": "W > E > Q",
+      "lvl13": [
+        "W",
+        "Q",
+        "E"
+      ],
+      "tree": "Brujería",
+      "key": "Cometa Arcano"
+    },
+    "Zyra": {
+      "max": "E > Q > W",
+      "lvl13": [
+        "Q",
+        "W",
+        "E"
+      ],
+      "tree": "Brujería",
+      "key": "Cometa Arcano"
+    },
+    "Xerath": {
+      "max": "Q > W > E",
+      "lvl13": [
+        "Q",
+        "W",
+        "E"
+      ],
+      "tree": "Brujería",
+      "key": "Cometa Arcano"
+    },
+    "Vel'Koz": {
+      "max": "Q > W > E",
+      "lvl13": [
+        "Q",
+        "W",
+        "E"
+      ],
+      "tree": "Brujería",
+      "key": "Cometa Arcano"
+    },
+    "Karma": {
+      "max": "Q > E > W",
+      "lvl13": [
+        "Q",
+        "E",
+        "W"
+      ],
+      "tree": "Brujería",
+      "key": "Cometa Arcano"
+    },
+    "Renata Glasc": {
+      "max": "E > W > Q",
+      "lvl13": [
+        "E",
+        "Q",
+        "W"
+      ],
+      "tree": "Valor",
+      "key": "Guardián"
+    },
+    "Seraphine": {
+      "max": "Q > E > W",
+      "lvl13": [
+        "Q",
+        "E",
+        "W"
+      ],
+      "tree": "Brujería",
+      "key": "Invocar a Aery"
+    },
+    "Janna": {
+      "max": "W > E > Q",
+      "lvl13": [
+        "W",
+        "Q",
+        "E"
+      ],
+      "tree": "Brujería",
+      "key": "Invocar a Aery"
+    },
+    "Sona": {
+      "max": "Q > W > E",
+      "lvl13": [
+        "Q",
+        "W",
+        "E"
+      ],
+      "tree": "Brujería",
+      "key": "Invocar a Aery"
+    },
+    "Yuumi": {
+      "max": "E > Q > W",
+      "lvl13": [
+        "Q",
+        "E",
+        "W"
+      ],
+      "tree": "Brujería",
+      "key": "Invocar a Aery"
+    },
+    "Nidalee": {
+      "max": "Q > E > W",
+      "lvl13": [
+        "Q",
+        "W",
+        "E"
+      ],
+      "tree": "Precisión",
+      "key": "Conquistador"
+    },
+    "Elise": {
+      "max": "Q > W > E",
+      "lvl13": [
+        "W",
+        "Q",
+        "E"
+      ],
+      "tree": "Dominación",
+      "key": "Electrocutar"
+    },
+    "Jayce": {
+      "max": "Q > W > E",
+      "lvl13": [
+        "Q",
+        "E",
+        "W"
+      ],
+      "tree": "Precisión",
+      "key": "Conquistador"
+    },
+    "Gnar": {
+      "max": "Q > W > E",
+      "lvl13": [
+        "Q",
+        "W",
+        "E"
+      ],
+      "tree": "Precisión",
+      "key": "Pies Veloces"
+    },
+    "Kayle": {
+      "max": "E > Q > W",
+      "lvl13": [
+        "E",
+        "Q",
+        "W"
+      ],
+      "tree": "Precisión",
+      "key": "Ataque Intensificado"
+    },
+    "Kayn": {
+      "max": "Q > W > E",
+      "lvl13": [
+        "Q",
+        "E",
+        "W"
+      ],
+      "tree": "Precisión",
+      "key": "Conquistador"
     }
   },
   "opponent_punish_windows": {

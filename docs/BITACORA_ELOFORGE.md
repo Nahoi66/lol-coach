@@ -1,12 +1,12 @@
 # Bitácora Técnica de EloForge
 
-**Versión actual:** `v1.8.2` *(candidata interna de pruebas)*  
+**Versión actual:** `v1.8.3`  
 **Parche objetivo:** Temporada 2026 (`26.24` / Data Dragon `16.24.1`, es_MX) · Listo para Temporada 2027 (`27.01`)  
 **Última actualización:** 2026-12-29
 
 ---
 
-## 1. Estado actual (`v1.8.2` — Candidata interna)
+## 1. Estado actual (`v1.8.3`)
 
 EloForge es un asistente de entrenamiento y análisis para League of Legends (escritorio Windows + segunda pantalla móvil por Wi-Fi), diseñado bajo el enfoque **Coach First**, universal para los **5 roles** (`TOP`, `JUNGLA`, `MID`, `ADC`, `SOPORTE`) y 100% alineado con **Riot Game Integrity** (cero lectura de memoria, cero timers de enfriamiento enemigos, cero shotcalling IA en partida y respeto estricto al Modo Streamer).
 

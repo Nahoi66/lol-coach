@@ -108,11 +108,53 @@ SUPPORT_TANK_CHAMPS = {
     "Rakan", "Tahm Kench", "Taric", "Poppy", "Maokai",
 }
 
-SUPPORT_MAGE_ENCHANTER_CHAMPS = {
-    "Neeko", "Lux", "Brand", "Xerath", "Zyra", "Morgana", "Karma", "Nami",
-    "Lulu", "Soraka", "Janna", "Sona", "Seraphine", "Milio", "Yuumi", "Senna",
-    "Renata Glasc", "Bard", "Vel'Koz", "Zilean",
+# Separación real de roles de vanguardia: tanque resistente (frontline soak) vs iniciador/engage
+PURE_FRONTLINE_TANK_CHAMPS = {
+    "Ornn", "Malphite", "Sion", "Dr. Mundo", "Cho'Gath", "Maokai", "Sejuani",
+    "Amumu", "Rammus", "Zac", "Shen", "Poppy", "K'Sante", "Tahm Kench",
+    "Leona", "Nautilus", "Braum", "Alistar", "Rell", "Galio", "Skarner",
+    "Taric", "Udyr", "Volibear", "Mordekaiser", "Nasus", "Garen", "Darius",
+    "Sett", "Urgot", "Illaoi", "Swain", "Gnar", "Kled", "Gragas",
 }
+
+ENGAGE_INITIATOR_CHAMPS = {
+    # Soportes iniciadores / catchers (incluye iniciadores móviles no-tanque como Rakan/Pyke/Thresh)
+    "Rakan", "Leona", "Nautilus", "Rell", "Alistar", "Blitzcrank", "Thresh",
+    "Pyke", "Bard", "Maokai", "Amumu", "Galio", "Neeko", "Poppy", "Taric",
+    # Tanques / luchadores / magos con iniciación primaria
+    "Ornn", "Malphite", "Sion", "Sejuani", "Zac", "Rammus", "Skarner",
+    "Jarvan IV", "Vi", "Wukong", "Hecarim", "Nocturne", "Lissandra",
+    "Kennen", "Kled", "Gnar", "Gragas", "Volibear", "Sett", "Annie",
+    "Ashe", "Varus", "Renata Glasc", "Seraphine", "Swain",
+}
+
+# Sub-arquetipos de Soporte basados en kit real (no solo en daño AP/AD ni rango de 1 habilidad)
+SUPPORT_TANK_WARDEN_CHAMPS = {
+    "Leona", "Nautilus", "Rell", "Alistar", "Braum", "Tahm Kench", "Taric",
+    "Poppy", "Maokai", "Amumu", "Galio", "Blitzcrank",
+}
+SUPPORT_ENGAGE_PLAYMAKER_CHAMPS = {
+    "Rakan", "Thresh", "Pyke",
+}
+SUPPORT_ENCHANTER_CHAMPS = {
+    "Lulu", "Nami", "Soraka", "Janna", "Sona", "Milio", "Yuumi",
+    "Renata Glasc", "Seraphine", "Karma", "Ivern", "Zilean",
+}
+SUPPORT_POKE_MAGE_CHAMPS = {
+    "Lux", "Neeko", "Brand", "Zyra", "Xerath", "Vel'Koz", "Morgana",
+    "Swain", "Hwei", "Mel", "Heimerdinger",
+}
+SUPPORT_HYBRID_UTILITY_CHAMPS = {
+    "Bard", "Senna", "Ashe", "Pantheon", "Camille",
+}
+
+# Asesinos / escaramuzadores AP que no son magos de poke (evita Cometa Arcano en Nidalee/Elise/etc.)
+AP_ASSASSIN_SKIRMISHER_CHAMPS = {
+    "Nidalee", "Elise", "Evelynn", "Ekko", "Diana", "Fizz", "Katarina",
+    "Akali", "LeBlanc", "Sylas", "Gwen", "Lillia", "Shyvana", "Aurora",
+}
+
+SUPPORT_MAGE_ENCHANTER_CHAMPS = SUPPORT_ENCHANTER_CHAMPS | SUPPORT_POKE_MAGE_CHAMPS | {"Senna", "Bard"}
 
 # Palabras clave de ítems defensivos/armadura/curación (ES e EN por compatibilidad del cliente)
 ARMOR_ITEM_KEYWORDS = (
@@ -191,11 +233,16 @@ def load_ddragon_champions() -> dict[int, str]:
         cid = int(champ_info["key"])
         cname = str(champ_info["name"])
         info = champ_info.get("info", {})
+        stats = champ_info.get("stats", {}) or {}
+        atk_range = float(stats.get("attackrange", 175) or 175)
         meta = {
             "tags": list(champ_info.get("tags", [])),
             "attack": int(info.get("attack", 5)),
             "magic": int(info.get("magic", 5)),
             "defense": int(info.get("defense", 5)),
+            "attackrange": atk_range,
+            "is_melee": atk_range <= 325.0,
+            "partype": str(champ_info.get("partype", "") or ""),
             "id": champ_key,
         }
         id_to_name[cid] = cname
@@ -225,22 +272,78 @@ def get_champion_meta(champ_name: str) -> dict | None:
     return None
 
 
+def is_champion_melee(champ_name: str) -> bool:
+    """Usa el attackrange oficial de Data Dragon (<= 325 incluye melees extendidos como Rakan 300 / Lillia 325)."""
+    c = normalize_champ_name(champ_name)
+    meta = get_champion_meta(c)
+    if meta and "attackrange" in meta:
+        return bool(meta.get("is_melee"))
+    return c in (TANK_CHAMPS | SUPPORT_TANK_WARDEN_CHAMPS | {"Rakan", "Pyke"})
+
+
+def get_support_subarchetype(champ_name: str) -> str:
+    """
+    Diferencia con precisión los 5 perfiles reales de Soporte usando kit, tags y attackrange de Data Dragon:
+    - 'tank_warden'     : Tanque resistente / frontline (Nautilus, Leona, Rell, Alistar, Braum, Taric, etc.)
+    - 'engage_catcher'  : Iniciador / playmaker móvil (Rakan, Thresh, Pyke)
+    - 'enchanter'       : Encantador de escudos/curaciones (Lulu, Nami, Soraka, Janna, Milio, Sona, etc.)
+    - 'poke_mage'       : Mago de poke / control AP (Lux, Neeko, Brand, Zyra, Xerath, Vel'Koz, Swain, Morgana)
+    - 'hybrid_utility'  : Utilidad híbrida / roam / tirador soporte (Bard, Senna, Ashe, Pantheon)
+    """
+    c = normalize_champ_name(champ_name)
+    if c in SUPPORT_ENGAGE_PLAYMAKER_CHAMPS:
+        return "engage_catcher"
+    if c in SUPPORT_TANK_WARDEN_CHAMPS:
+        return "tank_warden"
+    if c in SUPPORT_HYBRID_UTILITY_CHAMPS:
+        return "hybrid_utility"
+    if c in SUPPORT_POKE_MAGE_CHAMPS:
+        return "poke_mage"
+    if c in SUPPORT_ENCHANTER_CHAMPS:
+        return "enchanter"
+
+    # Regla general automática para cualquier campeón nuevo o fuera de lista usando Data Dragon
+    meta = get_champion_meta(c)
+    if meta:
+        tags = meta.get("tags", [])
+        is_melee = bool(meta.get("is_melee"))
+        defn = int(meta.get("defense", 5))
+        if "Tank" in tags or (is_melee and defn >= 6):
+            return "tank_warden"
+        if "Assassin" in tags or is_melee:
+            return "engage_catcher"
+        if "Marksman" in tags:
+            return "hybrid_utility"
+        if tags and tags[0] == "Mage":
+            return "poke_mage"
+    return "enchanter"
+
+
 def get_champion_archetype(champ_name: str, role: str = "") -> str:
     """
     Devuelve el arquetipo real de CUALQUIER campeón:
     'Tirador AD' | 'Luchador AD' | 'Asesino AD' | 'Mago AP' | 'Tanque' | 'Soporte'
+    Usa tags, stats (attackrange/melee) y kit real en lugar de inferir solo por AP/AD.
     """
     c = normalize_champ_name(champ_name)
     r = (role or "").upper()
 
     if c in ("Ashe", "Varus"):
         return "Tirador AD"
-    if c == "Vex":
-        return "Mago AP"
-    if c == "Neeko":
+    if c in ("Vex", "Neeko"):
         return "Mago AP"
     if c == "Braum":
         return "Tanque"
+
+    # Soportes con identidad de kit clara (evita clasificar melees/asesinos/magos de poke como Enchanter)
+    if c == "Pyke":
+        return "Asesino AD"
+    if c == "Senna":
+        return "Tirador AD"
+    if c in SUPPORT_TANK_WARDEN_CHAMPS:
+        return "Tanque"
+    if c in SUPPORT_POKE_MAGE_CHAMPS and c not in SUPPORT_ENCHANTER_CHAMPS:
+        return "Mago AP"
 
     meta = get_champion_meta(c)
     if meta:
@@ -248,12 +351,19 @@ def get_champion_archetype(champ_name: str, role: str = "") -> str:
         atk = int(meta.get("attack", 5))
         mag = int(meta.get("magic", 5))
         defn = int(meta.get("defense", 5))
+        is_melee = bool(meta.get("is_melee"))
         primary = tags[0] if tags else ""
 
         if primary == "Marksman":
             return "Mago AP" if (mag >= 7 and atk <= 4) else "Tirador AD"
         if primary == "Support":
-            return "Tanque" if ("Tank" in tags and defn >= 6) else "Soporte"
+            if "Assassin" in tags:
+                return "Asesino AD"
+            if "Marksman" in tags:
+                return "Tirador AD"
+            if "Tank" in tags and (defn >= 6 or is_melee):
+                return "Tanque"
+            return "Soporte"
         if primary == "Tank":
             return "Tanque"
         if primary == "Assassin":
@@ -263,7 +373,7 @@ def get_champion_archetype(champ_name: str, role: str = "") -> str:
                 return "Tanque"
             return "Mago AP" if ((mag > atk and c in AP_THREAT_CHAMPS) or (mag >= atk + 2 and "Mage" in tags)) else "Luchador AD"
         if primary == "Mage":
-            if "Support" in tags and r in ("SUPPORT", "UTILITY"):
+            if "Support" in tags and r in ("SUPPORT", "UTILITY") and c in SUPPORT_ENCHANTER_CHAMPS:
                 return "Soporte"
             return "Mago AP"
 

@@ -44,7 +44,7 @@ function maybeAutoAnalyzeProfile(prof) {
   }
   if (!hadData && atEl && !atEl.textContent.includes('Cargando')) {
     atEl.textContent = '⏳ Actualizando perfil desde servidor...';
-    atEl.style.color = '#93c5fd';
+    atEl.style.color = 'var(--accent-text)';
   }
   fetch('/api/analyze-profile', {
     method: 'POST',
@@ -102,7 +102,7 @@ function initCompactMode() {
 
 function renderStageSvg(key) {
   const k = String(key || 'early').toLowerCase();
-  const cOn = k === 'late' ? '#e2b15b' : '#38bdf8';
+  const cOn = k === 'late' ? 'var(--gold)' : 'var(--accent)';
   const cOff = 'rgba(148, 163, 184, 0.28)';
   const b1 = cOn;
   const b2 = (k === 'mid' || k === 'late') ? cOn : cOff;
@@ -132,7 +132,7 @@ async function selectDashQueue(q) {
   if (selectedDashQueue === 'flex') {
     if (atEl) {
       atEl.textContent = '⏳ Cargando datos de Flexible...';
-      atEl.style.color = '#93c5fd';
+      atEl.style.color = 'var(--accent-text)';
     }
     try {
       const res = await fetch('/api/analyze-profile', {
@@ -2082,8 +2082,13 @@ function renderLiveGame(data) {
   const mFillEl = document.getElementById('live-mission-bar-fill');
   const mLiveEl = document.getElementById('live-mission-live-status');
   const mcObj = data.micro_challenge || {};
-  const tmObj = (data.block && data.block.training_mission) ? data.block.training_mission : null;
+  const lmObj = data.live_mission || null;
+  const tmObj = lmObj || ((data.block && data.block.training_mission) ? data.block.training_mission : null);
   const tmAct = (tmObj && tmObj.active) ? tmObj.active : null;
+  const isMissionPaused = Boolean(
+    (lmObj && lmObj.paused)
+    || (mcObj && (mcObj.paused || /misi[oó]n pausada|fuera del rol de tu misi[oó]n/i.test(String(mcObj.title || '') + ' ' + String(mcObj.detail || ''))))
+  );
   if (mTitleEl && mStepEl && mDotsEl && mFillEl && mLiveEl) {
     if (isAramLive) {
       mStepEl.textContent = '❄️ ARAM';
@@ -2091,14 +2096,17 @@ function renderLiveGame(data) {
       mDotsEl.innerHTML = '';
       mFillEl.style.width = `${Math.min(100, Math.round((Number(me.kp_pct || 0) / 60) * 100))}%`;
       mLiveEl.textContent = `Llevas ${me.kp_pct}% KP`;
-    } else if (mcObj && /fuera del rol de tu misi[oó]n/i.test(String(mcObj.title || '') + ' ' + String(mcObj.detail || ''))) {
+      mLiveEl.removeAttribute('data-tip');
+    } else if (isMissionPaused) {
       const prog = tmAct ? Number(tmAct.progress || 0) : 0;
       const tg = tmAct ? Number(tmAct.target_games || 5) : 5;
-      mStepEl.textContent = tmAct ? `${prog}/${tg}` : 'Info';
-      mTitleEl.textContent = tmAct ? tmAct.title : (mcObj.title || 'Fuera del rol de tu misión');
+      mStepEl.textContent = tmAct ? `${prog}/${tg}` : 'Pausada';
+      mTitleEl.textContent = tmAct ? tmAct.title : 'Misión pausada · rol/cola diferente';
       mDotsEl.innerHTML = Array.from({ length: tg }, (_, i) => `<span class="lh-dot ${i < prog ? 'done' : ''}"></span>`).join('');
       mFillEl.style.width = `${Math.round((prog / Math.max(1, tg)) * 100)}%`;
-      mLiveEl.textContent = 'Fuera del rol de tu misión';
+      mLiveEl.textContent = (lmObj && lmObj.pause_label) || 'Misión pausada · rol/cola diferente';
+      const pDet = (lmObj && lmObj.pause_detail) || mcObj.detail || 'El rol o la cola de esta partida difiere de tu Misión Prioritaria. Tu progreso original se mantiene intacto.';
+      mLiveEl.setAttribute('data-tip', pDet);
     } else if (tmAct) {
       const prog = Number(tmAct.progress || 0);
       const tg = Number(tmAct.target_games || 5);
@@ -2106,6 +2114,7 @@ function renderLiveGame(data) {
       mTitleEl.textContent = tmAct.title || mcObj.title || 'Misión Prioritaria';
       mDotsEl.innerHTML = Array.from({ length: tg }, (_, i) => `<span class="lh-dot ${i < prog ? 'done' : ''}"></span>`).join('');
       mFillEl.style.width = `${Math.round((prog / Math.max(1, tg)) * 100)}%`;
+      mLiveEl.removeAttribute('data-tip');
       const mk = tmAct.metric_key;
       if (mk === 'pinks') {
         mLiveEl.textContent = 'Se confirma al terminar vía Match-V5';
@@ -2154,7 +2163,8 @@ function renderLiveGame(data) {
       if (ep.first_back) {
         const fIco = ep.first_back.icon ? `<img class="ep-ico" src="${ep.first_back.icon}" alt="${ep.first_back.name}" />` : '';
         const altPart = ep.first_back.alt ? ` <span class="muted">· alt: ${ep.first_back.alt}</span>` : '';
-        parts.push(`<span class="ep-seg" data-tip-title="Objetivo de 1er Back" data-tip="Componente principal de tu 1º Núcleo (receta oficial Data Dragon)."><span class="ep-lbl">🎯 1er Back:</span> ${fIco}<strong>${ep.first_back.name}</strong> <span class="ep-gold">(${ep.first_back.gold}g)</span>${altPart}</span>`);
+        const fbTarget = ep.first_back.core_item_name ? `Componente principal de ${ep.first_back.core_item_name} (receta oficial Data Dragon).` : 'Componente principal de tu 1º Núcleo (receta oficial Data Dragon).';
+        parts.push(`<span class="ep-seg" data-tip-title="Objetivo de 1er Back" data-tip="${fbTarget.replace(/"/g, '&quot;')}"><span class="ep-lbl">🎯 1er Back:</span> ${fIco}<strong>${ep.first_back.name}</strong> <span class="ep-gold">(${ep.first_back.gold}g)</span>${altPart}</span>`);
       }
       earlyBar.innerHTML = parts.join('<span class="ep-sep">|</span>');
       earlyBar.classList.remove('hidden');
@@ -2865,7 +2875,7 @@ function renderBlock(block) {
       <div class="trend-grid">
         ${renderTrendSparkline(pts, 'deaths', 'Muertes por partida (menor es mejor)', '#f87171', maxD, ' D')}
         ${renderTrendSparkline(pts, 'cs_min', 'Farmeo (CS/min)', '#6ee7b7', minCs, ' CS/m')}
-        ${renderTrendSparkline(pts, 'kp', 'Participación (KP%)', '#8ab4f8', block.adaptive ? block.adaptive.min_kp : 52, '%')}
+        ${renderTrendSparkline(pts, 'kp', 'Participación (KP%)', (getComputedStyle(document.documentElement).getPropertyValue('--accent-text').trim() || '#8ab4f8'), block.adaptive ? block.adaptive.min_kp : 52, '%')}
       </div>
     `;
   } else if (trendBox) {
@@ -3358,7 +3368,7 @@ function renderIdleDashboard(prof) {
            <div class="style-split-row"><span class="style-tag-imp" data-tip-title="Qué mejorar" data-tip="Ajuste prioritario para subir tu consistencia e impacto en tu rol principal.">Qué mejorar:</span> ${ps.what_to_improve}</div>`
         : `<div class="muted" style="font-size:0.86rem;margin-top:4px;">${ps.tactical_note || ''}</div>`;
       inner += `<div class="plan-box" style="margin-bottom:10px;padding:12px 14px;">
-        <div style="font-weight:700;font-size:0.95rem;color:#8ab4f8;">${ps.archetype}</div>
+        <div style="font-weight:700;font-size:0.95rem;color:var(--accent-text);">${ps.archetype}</div>
         ${styleBody}
       </div>`;
     }
@@ -4092,7 +4102,7 @@ async function refreshProfileInline() {
   if (txt) txt.textContent = '🔄 Analizando...';
   if (atEl) {
     atEl.textContent = `🔄 Analizando ${q === 'flex' ? 'Flexible' : 'Solo/Dúo'}...`;
-    atEl.style.color = '#93c5fd';
+    atEl.style.color = 'var(--accent-text)';
   }
   try {
     const res = await fetch('/api/analyze-profile', {
@@ -4335,7 +4345,7 @@ async function resetAccountDataClean() {
   if (btn) { btn.disabled = true; btn.textContent = '⏳ Limpiando...'; }
   if (st) {
     st.classList.remove('hidden');
-    st.style.color = '#93c5fd';
+    st.style.color = 'var(--accent-text)';
     st.textContent = '⏳ Limpiando archivos locales y descargando tu historial fresco desde Riot API...';
   }
   try {
@@ -4752,7 +4762,7 @@ async function checkAppUpdates(force = false) {
     if (btn) btn.disabled = true;
     if (statusEl) {
       statusEl.textContent = '⏳ Buscando actualizaciones en GitHub...';
-      statusEl.style.color = '#93c5fd';
+      statusEl.style.color = 'var(--accent-text)';
       statusEl.classList.remove('hidden');
     }
   }

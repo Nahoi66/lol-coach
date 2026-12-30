@@ -39,20 +39,25 @@ from champion_data import (
     AD_ASSASSIN_DIVE_CHAMPS,
     AD_ITEM_KEYWORDS,
     ADC_CHAMPS,
+    AP_ASSASSIN_SKIRMISHER_CHAMPS,
     AP_ITEM_KEYWORDS,
     AP_THREAT_CHAMPS,
     AP_TANK_SUPPORT_CHAMPS,
     ARMOR_ITEM_KEYWORDS,
+    ENGAGE_INITIATOR_CHAMPS,
     HEALING_CHAMPS,
     HEALING_ITEM_KEYWORDS,
     HEAVY_CC_CHAMPS,
     MR_ITEM_KEYWORDS,
     POKE_CHAMPS,
+    PURE_FRONTLINE_TANK_CHAMPS,
     SUPPORT_MAGE_ENCHANTER_CHAMPS,
     SUPPORT_TANK_CHAMPS,
     TANK_CHAMPS,
     get_champion_archetype,
+    get_support_subarchetype,
     infer_role_from_champ,
+    is_champion_melee,
     normalize_champ_name,
 )
 
@@ -495,17 +500,24 @@ def _request_gemini_counterpick_async(cache_key: str, prompt: str):
 
 
 def analyze_ally_comp(allies: list[str] | None) -> dict:
-    """Analiza myTeam para detectar balance de daño (Full AD / Full AP) y falta de frontline/engage."""
+    """
+    Analiza myTeam para detectar balance de daño (Full AD / Full AP) y diferenciar
+    tanque frontline resistente vs. iniciador/engage y CC real.
+    """
     clean = [normalize_champ_name(a) for a in (allies or []) if a and a != "Sin elegir"]
     ap_allies = [c for c in clean if c in AP_THREAT_CHAMPS]
     ad_allies = [c for c in clean if c not in AP_THREAT_CHAMPS]
-    tanks = [c for c in clean if c in TANK_CHAMPS or c in SUPPORT_TANK_CHAMPS]
+    frontline_tanks = [c for c in clean if c in PURE_FRONTLINE_TANK_CHAMPS]
+    engagers = [c for c in clean if c in ENGAGE_INITIATOR_CHAMPS]
     cc_engage = [c for c in clean if c in HEAVY_CC_CHAMPS]
 
     needs: list[str] = []
     need_ap = False
     need_ad = False
     need_frontline = False
+    has_frontline = len(frontline_tanks) > 0
+    has_engage = len(engagers) > 0
+    has_cc = len(cc_engage) > 0
 
     if len(clean) >= 2:
         if len(ap_allies) == 0:
@@ -514,17 +526,25 @@ def analyze_ally_comp(allies: list[str] | None) -> dict:
         elif len(ad_allies) == 0:
             need_ad = True
             needs.append("Equipo Full AP → falta daño AD")
-        if len(tanks) == 0:
+        if not has_frontline and not has_engage:
             need_frontline = True
-            needs.append("Sin tanque / iniciación")
-        elif len(cc_engage) == 0:
-            needs.append("Poco CC / engage")
+            needs.append("Sin tanque ni iniciación")
+        elif not has_frontline and has_engage:
+            need_frontline = True
+            needs.append(f"Con iniciación ({engagers[0]}), falta tanque frontline")
+        elif not has_engage and not has_cc:
+            needs.append("Poco CC / iniciación")
 
     return {
         "allies_count": len(clean),
         "need_ap": need_ap,
         "need_ad": need_ad,
         "need_frontline": need_frontline,
+        "has_frontline": has_frontline,
+        "has_engage": has_engage,
+        "has_cc": has_cc,
+        "frontline_tanks": frontline_tanks,
+        "engagers": engagers,
         "needs": needs,
         "summary": " · ".join(needs) if needs else "Composición balanceada",
     }
@@ -891,6 +911,12 @@ def get_draft_counterpick(
     )
     clean_enemies = [normalize_champ_name(e) for e in enemies if e and e != "Sin elegir"]
     clean_allies = [normalize_champ_name(a) for a in (allies or []) if a and a != "Sin elegir"]
+    my_champ_norm = normalize_champ_name(my_champ) if (my_champ and my_champ != "Sin elegir") else ""
+    # Composición aliada efectiva: incluye tu propio campeón una vez elegido/preseleccionado
+    # para contabilizar su iniciación, CC y daño sin bloquearlo en Tus Mains.
+    effective_allies = list(clean_allies)
+    if my_champ_norm and all(a.lower() != my_champ_norm.lower() for a in effective_allies):
+        effective_allies.append(my_champ_norm)
     unavailable = {
         normalize_champ_name(c).lower()
         for c in (banned_champs or []) + clean_enemies + clean_allies
@@ -900,7 +926,7 @@ def get_draft_counterpick(
     opp = normalize_champ_name(direct_opponent) if direct_opponent else None
     memory = get_coach_memory()
     hot_pool = set(memory.get("hot_pool", []))
-    comp = analyze_ally_comp(clean_allies)
+    comp = analyze_ally_comp(effective_allies)
 
     # Advertencia si el jugador tiene pre-seleccionado un Pick frío (quema LP)
     cold_warning = None
@@ -915,8 +941,8 @@ def get_draft_counterpick(
     poke = _count_matches(clean_enemies, POKE_CHAMPS)
     ap_enemies = _count_matches(clean_enemies, AP_THREAT_CHAMPS)
     ad_enemy_count = max(0, len(clean_enemies) - len(ap_enemies))
-    ap_allies = _count_matches(clean_allies, AP_THREAT_CHAMPS)
-    cc_allies = _count_matches(clean_allies, HEAVY_CC_CHAMPS)
+    ap_allies = _count_matches(effective_allies, AP_THREAT_CHAMPS)
+    cc_allies = _count_matches(effective_allies, HEAVY_CC_CHAMPS)
 
     def _pick_first_available(options: list[tuple[str, str]], role_label: str) -> dict:
         # Priorizar campeones en forma (hot_pool) que estén disponibles
@@ -1597,11 +1623,12 @@ def get_draft_counterpick(
     comp_meter = [
         {"label": "AD", "ok": not comp.get("need_ad", False)},
         {"label": "AP", "ok": not comp.get("need_ap", False)},
-        {"label": "Frontline", "ok": not comp.get("need_frontline", False)},
-        {"label": "CC", "ok": len(cc_allies) >= 1 or len(clean_allies) < 2},
+        {"label": "Frontline", "ok": comp.get("has_frontline", False) or len(effective_allies) < 2},
+        {"label": "Engage", "ok": comp.get("has_engage", False) or len(effective_allies) < 2},
+        {"label": "CC", "ok": len(cc_allies) >= 1 or len(effective_allies) < 2},
     ]
 
-    ally_damage_mix = compute_ally_damage_mix(clean_allies)
+    ally_damage_mix = compute_ally_damage_mix(effective_allies)
 
     # 5) Pestaña 1 estilo iTero: ⭐ Tus Mains (#1 → #N) estrictamente aislados al rol actual
     mains_candidates: list[dict] = []
@@ -2455,32 +2482,93 @@ def get_champ_select_advice(
                 "Lvl 3: Absorbe presión y guarda tu CC/R para ganar las peleas de equipo.",
             ]
         elif archetype == "Soporte":
-            runes = {
-                "primaria": "Brujería",
-                "clave": "Invocar a Aery",
-                "menores_primarias": ["Banda de Maná", "Trascendencia", "Quemadura"],
-                "secundaria": "Valor",
-                "menores_secundarias": ["Revestimiento de Huesos", "Revitalizar"],
-                "fragmentos": ["Velocidad de Habilidad", "Fuerza Adaptable", "Vida Progresiva"],
-            }
+            sup_sub = get_support_subarchetype(champ)
+            if sup_sub == "engage_catcher":
+                # Soportes de iniciación / movilidad / protección (ej. Rakan, Thresh)
+                is_guard_pref = champ in ("Rakan", "Braum", "Taric")
+                val_r1 = "Fuente de Vida"
+                val_r2 = "Segundo Aire" if vs_poke_lane else "Revestimiento de Huesos"
+                val_r3 = "Revitalizar" if champ in ("Rakan", "Taric") else "Sobrecrecimiento"
+                runes = {
+                    "primaria": "Valor",
+                    "clave": "Guardián" if is_guard_pref else "Réplica",
+                    "menores_primarias": [val_r1, val_r2, val_r3],
+                    "secundaria": "Inspiración" if vs_poke_lane else "Brujería",
+                    "menores_secundarias": (
+                        ["Entrega de Galletas", "Perspicacia Cósmica"]
+                        if vs_poke_lane
+                        else ["Capa del Nimbo", "Trascendencia"]
+                    ),
+                    "fragmentos": ["Velocidad de Habilidad", "Vida Progresiva", "Vida Fija"],
+                }
+                plan = [
+                    "Lvl 1–2: Protege el nivel 2 en botlane sin regalar desgaste innecesario; busca ángulo de engage al subir a nivel 2.",
+                    "Lvl 3: Combina tu iniciación/CC con escudo de regreso o peel sobre tu ADC y controla la visión del río.",
+                ]
+            elif sup_sub == "hybrid_utility":
+                # Utilidad híbrida / roam (ej. Bard)
+                runes = {
+                    "primaria": "Dominación",
+                    "clave": "Electrocutar",
+                    "menores_primarias": ["Golpe Bajo", "Recuerdo Siniestro", "Cazador Implacable"],
+                    "secundaria": "Valor" if vs_poke_lane else "Brujería",
+                    "menores_secundarias": (
+                        ["Segundo Aire", "Sobrecrecimiento"]
+                        if vs_poke_lane
+                        else ["Celeridad", "Caminata Sobre Agua"]
+                    ),
+                    "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
+                }
+                plan = [
+                    "Lvl 1–2: Busca trades cortos con tu pasiva y CC para presionar la línea.",
+                    "Lvl 3: Aprovecha ventanas de oleada empujada para roamear con visión profunda en río.",
+                ]
+            else:
+                # Encantadores reales (escudos/curaciones a distancia: Lulu, Nami, Soraka, Janna, Milio, Sona, etc.)
+                runes = {
+                    "primaria": "Brujería",
+                    "clave": "Invocar a Aery",
+                    "menores_primarias": ["Banda de Maná", "Trascendencia", "Quemadura"],
+                    "secundaria": "Inspiración" if vs_poke_lane else "Valor",
+                    "menores_secundarias": (
+                        ["Entrega de Galletas", "Perspicacia Cósmica"]
+                        if vs_poke_lane
+                        else ["Revestimiento de Huesos", "Revitalizar"]
+                    ),
+                    "fragmentos": ["Velocidad de Habilidad", "Fuerza Adaptable", "Vida Progresiva"],
+                }
+                plan = [
+                    "Lvl 1–2: Protege el push de nivel 2 y pokéa con seguridad sin quedar mal parado.",
+                    "Lvl 3: Guarda tus escudos/curaciones para el trade fuerte y wardeá el río.",
+                ]
             summoner = {
-                "hechizo": "Destello + Extenuación" if dive_enemies else "Destello + Curación",
-                "razon": "Protección de carry y utilidad en línea.",
+                "hechizo": "Destello + Extenuación" if dive_enemies else "Destello + Prender",
+                "razon": "Protección de carry y presión de línea.",
             }
-            plan = [
-                "Lvl 1–2: Protege el push de nivel 2 y pokéa con seguridad sin quedar mal parado.",
-                "Lvl 3: Guarda tus escudos/curaciones para el trade fuerte y wardeá el río.",
-            ]
         else:
-            # Mago AP
-            runes = {
-                "primaria": "Brujería",
-                "clave": "Cometa Arcano",
-                "menores_primarias": ["Banda de Maná", "Trascendencia", "Quemadura"],
-                "secundaria": "Inspiración",
-                "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
-                "fragmentos": ["Velocidad de Habilidad", "Fuerza Adaptable", "Vida Progresiva"],
-            }
+            # Mago AP (diferenciar asesinos/escaramuzadores AP de magos de poke)
+            if champ in AP_ASSASSIN_SKIRMISHER_CHAMPS:
+                runes = {
+                    "primaria": "Dominación",
+                    "clave": "Electrocutar",
+                    "menores_primarias": ["Impacto Súbito", "Recuerdo Siniestro", "Cazador Definitivo"],
+                    "secundaria": "Inspiración" if role == "Jungla" else ("Valor" if vs_poke_lane else "Brujería"),
+                    "menores_secundarias": (
+                        ["Calzado Mágico", "Perspicacia Cósmica"]
+                        if role == "Jungla"
+                        else (["Segundo Aire", "Sobrecrecimiento"] if vs_poke_lane else ["Trascendencia", "Quemadura"])
+                    ),
+                    "fragmentos": ["Fuerza Adaptable", "Fuerza Adaptable", "Vida Progresiva"],
+                }
+            else:
+                runes = {
+                    "primaria": "Brujería",
+                    "clave": "Cometa Arcano",
+                    "menores_primarias": ["Banda de Maná", "Trascendencia", "Quemadura"],
+                    "secundaria": "Inspiración",
+                    "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
+                    "fragmentos": ["Velocidad de Habilidad", "Fuerza Adaptable", "Vida Progresiva"],
+                }
             summoner = {
                 "hechizo": "Destello + Teletransporte",
                 "razon": "Estabilidad en línea y presencia en mapa.",
@@ -2493,21 +2581,31 @@ def get_champ_select_advice(
     # Garantizar coherencia absoluta del hechizo con la línea asignada y nombres LAS
     summoner = _get_coherent_summoner_for_role(role, opp, cc_enemies, dive_enemies, tank_enemies, heal_enemies)
 
-    # Orden de habilidades + runa clave específica del campeón (ej. Jhin -> Pies Veloces, Xayah -> E > W > Q)
+    # Orden de habilidades + runa clave específica del campeón (solo sobrescribir si existe entrada explícita en meta_patch.json)
     arch_for_cs = get_champion_archetype(champ, role)
     sr_prof = get_skill_and_runes(champ, arch_for_cs)
     skill_order = {"max": sr_prof["max"], "lvl13": sr_prof["lvl13"]}
-    if champ not in ("Ashe", "Varus", "Vex", "Neeko", "Braum", "Ezreal"):
+    from meta_loader import get_meta_section as _get_meta_sec
+    explicit_sr = champ in (_get_meta_sec("skill_and_runes", {}) or {})
+    if explicit_sr and champ not in ("Ashe", "Varus", "Vex", "Neeko", "Braum", "Ezreal"):
+        # Respetar rol real: jamás imponer Aliento del Agónico (Top) a un Soporte/Jungla
+        sr_tree = sr_prof["tree"]
+        sr_key = sr_prof["key"]
+        if role == "Support" and sr_key == "Aliento del Agónico":
+            sr_tree, sr_key = "Valor", "Réplica"
         old_prim = runes.get("primaria")
-        new_prim = sr_prof["tree"]
+        new_prim = sr_tree
         runes["primaria"] = new_prim
-        runes["clave"] = sr_prof["key"]
+        runes["clave"] = sr_key
         if new_prim != old_prim:
+            val_r1 = "Fuente de Vida" if role in ("Support", "Jungla") else "Demoler"
+            val_r2 = "Segundo Aire" if vs_poke_lane else "Revestimiento de Huesos"
+            val_r3 = "Revitalizar" if champ in ("Rakan", "Taric", "Renata Glasc") else "Sobrecrecimiento"
             _TREE_DEFAULT_MINORS = {
-                "Precisión": ["Triunfo", "Leyenda: Celeridad", "Golpe de Gracia"],
-                "Dominación": ["Golpe Bajo", "Recuerdo Siniestro", "Cazador Definitivo"],
+                "Precisión": ["Triunfo" if _is_non_mana_champ(champ) else "Presencia de Mente", "Leyenda: Celeridad", "Golpe de Gracia"],
+                "Dominación": ["Impacto Súbito" if is_champion_melee(champ) else "Golpe Bajo", "Recuerdo Siniestro", "Cazador Definitivo"],
                 "Brujería": ["Banda de Maná", "Trascendencia", "Quemadura"],
-                "Valor": ["Demoler", "Revestimiento de Huesos", "Sobrecrecimiento"],
+                "Valor": [val_r1, val_r2, val_r3],
                 "Inspiración": ["Calzado Mágico", "Entrega de Galletas", "Perspicacia Cósmica"],
             }
             if new_prim in _TREE_DEFAULT_MINORS:
@@ -2516,7 +2614,7 @@ def get_champ_select_advice(
                 fallback_sec = "Valor" if new_prim != "Valor" else "Inspiración"
                 runes["secundaria"] = fallback_sec
                 runes["menores_secundarias"] = (
-                    ["Revestimiento de Huesos", "Sobrecrecimiento"]
+                    ["Segundo Aire" if vs_poke_lane else "Revestimiento de Huesos", "Sobrecrecimiento"]
                     if fallback_sec == "Valor"
                     else ["Entrega de Galletas", "Perspicacia Cósmica"]
                 )
@@ -2743,7 +2841,7 @@ def get_champ_select_advice(
             minor_synergies.append("Calzado Mágico ahorra 300g y da +10 Vel. de Movimiento")
 
     syn_tail = f" · {minor_synergies[0]}." if minor_synergies else "."
-    synergy_note = f"Lectura ({enemy_profile['label']}): {key_mech}{syn_tail}"
+    synergy_note = f"Lectura vs. {enemy_profile['label']}: {key_mech}{syn_tail}"
 
     rune_icons = {
         "primaria": get_rune_icon(runes.get("primaria")),
@@ -2834,7 +2932,7 @@ def get_champ_select_advice(
             }
         if cn and cn in alt_presets:
             ap = alt_presets[cn]
-            alt_r = dict(ap["runes"])
+            alt_r = _sanitize_impossible_runes(dict(ap["runes"]), cn, rl)
             if alt_r.get("clave") != base_runes.get("clave"):
                 return {
                     "id": "alt",
@@ -2844,16 +2942,47 @@ def get_champ_select_advice(
                     "rune_matrix": build_visual_rune_matrix(alt_r),
                     "alt_items": ap.get("items") or [],
                 }
-        # Fallback inteligente por arquetipo/rama (sin hardcodear listas por campeón)
+        # Fallback inteligente por arquetipo/rama y rol (sin hardcodear listas por campeón)
         prim = str(base_runes.get("primaria") or "Precisión")
-        if rl == "ADC" or prim == "Precisión":
+        sup_sub = get_support_subarchetype(cn) if (rl == "Support" and cn) else ""
+        if rl == "Support" and sup_sub == "hybrid_utility" and cn == "Senna":
+            alt_r = {
+                "primaria": "Precisión",
+                "clave": "Ataque Intensificado",
+                "menores_primarias": ["Presencia de Mente", "Leyenda: Celeridad", "Corte"],
+                "secundaria": "Inspiración",
+                "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
+                "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
+            }
+            sub = "Mayor daño en trades cortos y presión de línea con Q + básicos"
+        elif rl == "Support" and prim == "Dominación":
+            # Soportes de Dominación (ej. Pyke Lluvia de Cuchillas, Bard Electrocutar) -> Valor defensivo/engage
+            alt_key = "Réplica" if is_champion_melee(cn) else "Guardián"
+            alt_r = {
+                "primaria": "Valor",
+                "clave": alt_key,
+                "menores_primarias": [
+                    "Fuente de Vida",
+                    "Segundo Aire" if is_poke_threat else "Revestimiento de Huesos",
+                    "Sobrecrecimiento",
+                ],
+                "secundaria": "Inspiración",
+                "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
+                "fragmentos": ["Velocidad de Habilidad", "Fuerza Adaptable", "Vida Fija"],
+            }
+            sub = "Mayor aguante al iniciar o proteger al ADC en matchups difíciles"
+        elif rl == "ADC" or prim == "Precisión":
             if base_runes.get("clave") == "Pies Veloces":
                 alt_r = {
                     "primaria": "Precisión",
                     "clave": "Cadencia Letal",
                     "menores_primarias": ["Presencia de Mente", "Leyenda: Celeridad", "Golpe de Gracia"],
-                    "secundaria": "Valor",
-                    "menores_secundarias": ["Revestimiento de Huesos", "Sobrecrecimiento"],
+                    "secundaria": "Inspiración" if is_poke_threat else "Valor",
+                    "menores_secundarias": (
+                        ["Entrega de Galletas", "Perspicacia Cósmica"]
+                        if is_poke_threat
+                        else ["Revestimiento de Huesos", "Sobrecrecimiento"]
+                    ),
                     "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Progresiva"],
                 }
                 sub = "Máximo DPS sostenido contra composiciones con frontline"
@@ -2862,8 +2991,12 @@ def get_champ_select_advice(
                     "primaria": "Precisión",
                     "clave": "Pies Veloces",
                     "menores_primarias": ["Presencia de Mente", "Leyenda: Linaje", "Golpe de Gracia"],
-                    "secundaria": "Valor",
-                    "menores_secundarias": ["Segundo Aire", "Sobrecrecimiento"],
+                    "secundaria": "Inspiración" if is_poke_threat else "Valor",
+                    "menores_secundarias": (
+                        ["Calzado Mágico", "Perspicacia Cósmica"]
+                        if rl == "Jungla"
+                        else (["Entrega de Galletas", "Perspicacia Cósmica"] if is_poke_threat else ["Segundo Aire", "Sobrecrecimiento"])
+                    ),
                     "fragmentos": ["Velocidad de Ataque", "Fuerza Adaptable", "Vida Fija"],
                 }
                 sub = "Sustain y movilidad segura para líneas de poke o matchups difíciles"
@@ -2878,26 +3011,61 @@ def get_champ_select_advice(
             }
             sub = "Mayor daño explosivo (burst) para trades cortos y snowball"
         elif prim == "Dominación":
-            alt_r = {
-                "primaria": "Brujería",
-                "clave": "Cometa Arcano",
-                "menores_primarias": ["Banda de Maná", "Trascendencia", "Quemadura"],
-                "secundaria": "Valor",
-                "menores_secundarias": ["Revestimiento de Huesos", "Sobrecrecimiento"],
-                "fragmentos": ["Velocidad de Habilidad", "Fuerza Adaptable", "Vida Fija"],
-            }
-            sub = "Poke seguro a distancia + aguante extra en línea difícil"
+            if rl == "Jungla":
+                alt_r = {
+                    "primaria": "Precisión",
+                    "clave": "Conquistador",
+                    "menores_primarias": ["Triunfo", "Leyenda: Celeridad", "Golpe de Gracia"],
+                    "secundaria": "Inspiración",
+                    "menores_secundarias": ["Calzado Mágico", "Perspicacia Cósmica"],
+                    "fragmentos": ["Fuerza Adaptable", "Fuerza Adaptable", "Vida Progresiva"],
+                }
+                sub = "Mejor desempeño en escaramuzas largas contra composiciones con frontline"
+            else:
+                alt_r = {
+                    "primaria": "Brujería",
+                    "clave": "Cometa Arcano",
+                    "menores_primarias": ["Banda de Maná", "Trascendencia", "Quemadura"],
+                    "secundaria": "Inspiración" if is_poke_threat else "Valor",
+                    "menores_secundarias": (
+                        ["Entrega de Galletas", "Perspicacia Cósmica"]
+                        if is_poke_threat
+                        else ["Revestimiento de Huesos", "Sobrecrecimiento"]
+                    ),
+                    "fragmentos": ["Velocidad de Habilidad", "Fuerza Adaptable", "Vida Fija"],
+                }
+                sub = "Poke seguro a distancia + aguante extra en línea difícil"
         elif prim == "Valor":
-            alt_key = "Réplica" if (rl == "Support" and base_runes.get("clave") == "Guardián") else ("Guardián" if rl == "Support" else "Aliento del Agónico")
-            alt_r = {
-                "primaria": "Valor",
-                "clave": alt_key,
-                "menores_primarias": ["Demoler" if rl != "Support" else "Fuente de Vida", "Segundo Aire", "Sobrecrecimiento"],
-                "secundaria": "Inspiración",
-                "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
-                "fragmentos": ["Velocidad de Habilidad", "Vida Progresiva", "Vida Fija"],
-            }
-            sub = "Aguante y sustain prolongado para sobrevivir línea y escalar"
+            if rl == "Jungla":
+                # Tanques de jungla (ej. Amumu, Sejuani, Zac): alternativa Conquistador (cero runas de línea)
+                alt_r = {
+                    "primaria": "Precisión",
+                    "clave": "Conquistador",
+                    "menores_primarias": ["Triunfo", "Leyenda: Celeridad", "Último Esfuerzo"],
+                    "secundaria": "Inspiración",
+                    "menores_secundarias": ["Calzado Mágico", "Perspicacia Cósmica"],
+                    "fragmentos": ["Velocidad de Habilidad", "Fuerza Adaptable", "Vida Progresiva"],
+                }
+                sub = "Más daño y curación en escaramuzas prolongadas contra composiciones con frontline"
+            else:
+                alt_key = "Réplica" if (rl == "Support" and base_runes.get("clave") == "Guardián") else ("Guardián" if rl == "Support" else "Aliento del Agónico")
+                alt_r = {
+                    "primaria": "Valor",
+                    "clave": alt_key,
+                    "menores_primarias": [
+                        "Fuente de Vida" if rl == "Support" else "Demoler",
+                        "Segundo Aire" if is_poke_threat else "Revestimiento de Huesos",
+                        "Revitalizar" if cn in ("Rakan", "Taric", "Braum") else "Sobrecrecimiento",
+                    ],
+                    "secundaria": "Inspiración",
+                    "menores_secundarias": ["Entrega de Galletas", "Perspicacia Cósmica"],
+                    "fragmentos": ["Velocidad de Habilidad", "Vida Progresiva", "Vida Fija"],
+                }
+                sub = (
+                    "Resistencias bonus al iniciar con W/R para aguantar el foco enemigo"
+                    if alt_key == "Réplica"
+                    else "Escudo protector para salvar a tu ADC frente a burst o poke"
+                )
         else:
             alt_r = {
                 "primaria": "Valor",
@@ -3456,7 +3624,52 @@ _REASON_ITEM_SIGNATURES: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
     (("mandato imperial",), ("mandato",)),
     (("canción de batalla de shurelya", "cancion de batalla de shurelya", "shurelya"), ("shurelya",)),
     (("ecos de helia", "helia"), ("helia",)),
+    (("abrecaminos", "pionero", "trailblazer"), ("abrecaminos", "pionero", "trailblazer")),
+    (("placa del hombre muerto", "hombre muerto", "dead man"), ("hombre muerto", "dead man")),
+    (("desesperanza eterna", "desesperación eterna", "unending despair"), ("desesperanza", "desesperación", "despair")),
+    (("rostro espiritual", "spirit visage"), ("rostro espiritual", "visage")),
+    (("armadura de warmog", "warmog"), ("warmog",)),
+    (("máscara abisal", "mascara abisal", "abyssal"), ("abisal", "abyssal")),
+    (("fuerza de la naturaleza", "force of nature"), ("naturaleza",)),
+    (("guantelete de hielo", "iceborn"), ("guantelete de hielo", "iceborn")),
+    (("resplandor vacío", "resplandor vacio", "hollow radiance"), ("resplandor", "radiance")),
+    (("malignidad", "maldad", "malignance"), ("malignidad", "maldad", "malignance")),
+    (("final del ingenio", "wit's end"), ("ingenio", "wit's end")),
+    (("rompeavances", "stridebreaker"), ("rompeavances", "stridebreaker")),
+    (("filo de la tormenta", "stormrazor"), ("filo de la tormenta", "stormrazor")),
+    (("cetro de cristal de rylai", "rylai"), ("rylai",)),
+    (("enfoque al horizonte", "horizon focus"), ("horizonte", "horizon")),
+    (("colmillos de serpiente", "serpent's fang"), ("serpiente", "serpent")),
+    (("abrazo del serafín", "abrazo del serafin", "serafín", "serafin", "báculo del arcángel", "arcángel", "arcangel"), ("serafín", "serafin", "arcángel", "arcangel")),
 ]
+
+_DDRAGON_COMPLETED_ITEM_NAMES_CACHE: list[str] | None = None
+
+
+def _get_ddragon_completed_item_names() -> list[str]:
+    """Carga una sola vez los nombres oficiales es_MX de ítems completos (>= 1800g) desde Data Dragon."""
+    global _DDRAGON_COMPLETED_ITEM_NAMES_CACHE
+    if _DDRAGON_COMPLETED_ITEM_NAMES_CACHE is None:
+        names: list[str] = []
+        try:
+            from ddragon_sync import ITEM_ES_MX_PATH, read_json_cache
+            raw = read_json_cache(ITEM_ES_MX_PATH)
+            data = raw.get("data", {}) if isinstance(raw, dict) else {}
+            seen: set[str] = set()
+            for obj in data.values():
+                if not isinstance(obj, dict):
+                    continue
+                gold = int((obj.get("gold") or {}).get("total", 0) or 0)
+                if gold < 1800:
+                    continue
+                nm = str(obj.get("name") or "").strip().lower()
+                if len(nm) >= 6 and nm not in seen:
+                    seen.add(nm)
+                    names.append(nm)
+        except Exception:
+            pass
+        _DDRAGON_COMPLETED_ITEM_NAMES_CACHE = names
+    return _DDRAGON_COMPLETED_ITEM_NAMES_CACHE
 
 
 def _describe_actual_item_reason(item_name: str, threats: dict) -> str:
@@ -3478,7 +3691,7 @@ def _describe_actual_item_reason(item_name: str, threats: dict) -> str:
         return f"{item_name} reduce la velocidad de ataque de los auto-atacantes rivales y suma armadura + maná."
     if "randuin" in low:
         return f"{item_name} reduce el daño crítico recibido y frena a los carries AD rivales con su activa."
-    if any(k in low for k in ("hombre muerto", "pionero")):
+    if any(k in low for k in ("hombre muerto", "pionero", "abrecaminos", "trailblazer")):
         return f"{item_name} suma velocidad de movimiento y armadura para rotar primero y forzar engages."
     if any(k in low for k in ("máscara abisal", "mascara abisal")):
         return f"{item_name} reduce la resistencia mágica cercana para amplificar el daño AP de tu equipo mientras tanqueas."
@@ -3550,6 +3763,7 @@ def _ensure_reasons_match_build(
     """
     actual_names = [str(x.get("name") or "").strip() for x in resolved_items if x and x.get("name")]
     actual_joined = " | ".join(actual_names).lower()
+    dd_completed_names = _get_ddragon_completed_item_names()
 
     filtered: list[str] = []
     seen_item_sigs: set[int] = set()
@@ -3568,6 +3782,12 @@ def _ensure_reasons_match_build(
                     has_ghost_item = True
                     break
                 matched_sigs.append(sig_idx)
+        # Barrido dinámico contra Data Dragon: cualquier ítem completo (>=1800g) mencionado que NO esté en la build final
+        if not has_ghost_item and dd_completed_names:
+            for dd_nm in dd_completed_names:
+                if dd_nm in t_low and dd_nm not in actual_joined:
+                    has_ghost_item = True
+                    break
         # Evitar dos viñetas hablando del mismo ítem (ej. Zhonya repetido en 2 líneas en Locke)
         if not has_ghost_item and matched_sigs and any(si in seen_item_sigs for si in matched_sigs):
             continue
@@ -3575,8 +3795,13 @@ def _ensure_reasons_match_build(
             filtered.append(t_clean)
             seen_item_sigs.update(matched_sigs)
 
-    # Completar hasta 2 razones coherentes usando los ítems situacionales reales (slots 3, 4, 5)
-    sit_candidates = [x.get("name", "") for x in resolved_items[3:] if x and x.get("name")]
+    # Completar hasta 2 razones coherentes usando exclusivamente ítems reales de la build mostrada (situacionales primero, luego núcleo)
+    non_boot_names = [
+        str(x.get("name") or "").strip()
+        for x in resolved_items
+        if x and x.get("name") and str(x.get("slot") or "").lower() != "botas"
+    ]
+    sit_candidates = non_boot_names[2:] + non_boot_names[:2]
     for cname in sit_candidates:
         if len(filtered) >= 2:
             break
@@ -5092,12 +5317,13 @@ def get_live_build_advice(
         and (len(owned_completed_ids) >= 1 or float(game_time_sec or 0.0) >= 600.0)
     )
 
-    # Ítem Inicial + Objetivo de 1er Back (Early Pathing — 100% pasivo/educativo, solo Grieta del Invocador)
+    # Ítem Inicial + Objetivo de 1er Back (Early Pathing — derivado estrictamente del 1er ítem real mostrado en ordered_slots)
     early_pathing = None
-    if mode_upper == "CLASSIC" and core_objs:
+    first_core_slot = next((s for s in ordered_slots if s is not boots_obj and s.get("id")), None)
+    if mode_upper == "CLASSIC" and first_core_slot:
         _STARTER_IDS = {"1054", "1055", "1056", "1086", "1120", "3070", "3865", "3866", "3867", "1101", "1102", "1103", "1082", "1083"}
         has_starter = bool(owned_ids & _STARTER_IDS)
-        core1_obj = core_objs[0]
+        core1_obj = first_core_slot
         core1_id = str(core1_obj.get("id") or "").strip()
         core1_bought = core1_obj.get("status") == "bought"
 
@@ -5196,6 +5422,8 @@ def get_live_build_advice(
                         "icon": top_all.get("icon"),
                         "gold": int(top_all.get("gold", 0) or 0),
                         "alt": alt_label,
+                        "core_item_id": core1_id,
+                        "core_item_name": str(core1_obj.get("name") or ""),
                     }
 
         if starter_info or first_back_info:
